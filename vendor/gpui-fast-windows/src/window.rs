@@ -81,6 +81,13 @@ pub struct WindowsWindowState {
     /// Shared with [`WindowsPlatformState::cursor_visible`].
     pub cursor_visible: Arc<AtomicBool>,
     pub nc_button_pressed: Cell<Option<u32>>,
+    /// Colet's patch: set when a left press in the client area of an inactive window was let through
+    /// without activating it (see `mouse_activate_answer` in `events.rs`). The window is activated when
+    /// that button is released over it; a press that became a drag into another program never is.
+    pub activate_on_release: Cell<bool>,
+    /// Colet's patch: buttons pressed in the client area and not yet released, one bit each (see
+    /// `handle_capture_changed_msg` in `events.rs`).
+    pub pressed_buttons: Cell<u8>,
 
     pub display: Cell<WindowsDisplay>,
     /// Flag to instruct the `VSyncProvider` thread to invalidate the directx devices
@@ -189,6 +196,8 @@ impl WindowsWindowState {
             current_cursor: Cell::new(current_cursor),
             cursor_visible,
             nc_button_pressed: Cell::new(nc_button_pressed),
+            activate_on_release: Cell::new(false),
+            pressed_buttons: Cell::new(0),
             display: Cell::new(display),
             fullscreen: Cell::new(fullscreen),
             initial_placement: Cell::new(initial_placement),

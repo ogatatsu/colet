@@ -95,8 +95,12 @@ impl WindowsWindowInner {
             // whichever window was active before the click. If that handler consumes the
             // press, `DefWindowProc` never sees it, so the window is never activated at all.
             // So, let's eagerly activate the window.
-            WM_MOUSEACTIVATE => Some(MA_ACTIVATE as isize),
-            WM_ACTIVATE => self.handle_activate_msg(wparam),
+            // Colet's patch: a left press in the client area is the exception, see `mouse_activate_answer`.
+            WM_MOUSEACTIVATE => Some(self.handle_mouse_activate_msg(lparam)),
+            WM_ACTIVATE => {
+                self.state.activate_on_release.set(false);
+                self.handle_activate_msg(wparam)
+            }
             WM_CREATE => self.handle_create_msg(handle),
             WM_MOVE => self.handle_move_msg(handle, lparam),
             WM_SIZE => self.handle_size_msg(wparam, lparam),
@@ -147,6 +151,7 @@ impl WindowsWindowInner {
             WM_XBUTTONUP => {
                 self.handle_xbutton_msg(handle, wparam, lparam, Self::handle_mouse_up_msg)
             }
+            WM_CAPTURECHANGED => self.handle_capture_changed_msg(lparam),
             WM_MOUSEWHEEL => self.handle_mouse_wheel_msg(handle, wparam, lparam),
             WM_MOUSEHWHEEL => self.handle_mouse_horizontal_wheel_msg(handle, wparam, lparam),
             WM_SYSKEYUP => self.handle_syskeyup_msg(wparam, lparam),
@@ -366,6 +371,20 @@ impl WindowsWindowInner {
             }
             _ => None,
         };
+        // Colet's patch: a button this move shows up was released somewhere else.
+        let down = MODIFIERKEYS_FLAGS(wparam.loword() as u32);
+        let still = [
+            (MK_LBUTTON, MouseButton::Left),
+            (MK_RBUTTON, MouseButton::Right),
+            (MK_MBUTTON, MouseButton::Middle),
+            (MK_XBUTTON1, MouseButton::Navigate(NavigationDirection::Back)),
+            (MK_XBUTTON2, MouseButton::Navigate(NavigationDirection::Forward)),
+        ]
+        .into_iter()
+        .filter(|(flag, _)| down.contains(*flag))
+        .fold(0, |bits, (_, button)| bits | button_bit(button));
+        let pressed = &self.state.pressed_buttons;
+        pressed.set(pressed.get() & still);
 
         // Suppress synthetic WM_MOUSEMOVE events that Windows fires when a window
         // repaints under the cursor (e.g. command palette opening). These are not
@@ -477,6 +496,13 @@ impl WindowsWindowInner {
         Some(0)
     }
 
+    /// Colet's patch: what a press on an inactive window does to it (see `mouse_activate_answer`).
+    fn handle_mouse_activate_msg(&self, lparam: LPARAM) -> isize {
+        let answer = mouse_activate_answer(u32::from(lparam.loword()), u32::from(lparam.hiword()));
+        self.state.activate_on_release.set(answer == MA_NOACTIVATE);
+        answer as isize
+    }
+
     fn handle_mouse_down_msg(
         &self,
         handle: HWND,
@@ -484,6 +510,8 @@ impl WindowsWindowInner {
         lparam: LPARAM,
     ) -> Option<isize> {
         unsafe { SetCapture(handle) };
+        let pressed = &self.state.pressed_buttons;
+        pressed.set(pressed.get() | button_bit(button));
 
         let Some(mut func) = self.state.callbacks.input.take() else {
             return Some(1);
@@ -499,7 +527,8 @@ impl WindowsWindowInner {
             position: logical_point(x as f32, y as f32, scale_factor),
             modifiers: current_modifiers(),
             click_count,
-            first_mouse: false,
+            // Colet's patch: the press on an inactive window that activates it on release.
+            first_mouse: button == MouseButton::Left && self.state.activate_on_release.get(),
         });
         let handled = !func(input).propagate;
         self.state.callbacks.input.set(Some(func));
@@ -509,11 +538,26 @@ impl WindowsWindowInner {
 
     fn handle_mouse_up_msg(
         &self,
-        _handle: HWND,
+        handle: HWND,
         button: MouseButton,
         lparam: LPARAM,
     ) -> Option<isize> {
+        // Colet's patch: before releasing the capture, which sends `WM_CAPTURECHANGED`, so this release
+        // is not taken for a press lost to another program.
+        let pressed = &self.state.pressed_buttons;
+        pressed.set(pressed.get() & !button_bit(button));
         unsafe { ReleaseCapture().log_err() };
+        if button == MouseButton::Left && self.state.activate_on_release.take() {
+            // Colet's patch: the press that skipped activation ended on this window (a click, or a drag
+            // that stayed in it). Activate now, before the release reaches GPUI, so click handlers run in
+            // an active window as they did when the press activated it. This process got the input, so it
+            // may take the foreground.
+            unsafe {
+                if GetForegroundWindow() != handle {
+                    let _ = SetForegroundWindow(handle);
+                }
+            }
+        }
 
         let Some(mut func) = self.state.callbacks.input.take() else {
             return Some(1);
@@ -533,6 +577,50 @@ impl WindowsWindowInner {
         self.state.callbacks.input.set(Some(func));
 
         if handled { Some(0) } else { Some(1) }
+    }
+
+    /// Colet's patch: GPUI keeps a press armed (a click, or a drag once the mouse moves) until it hears a
+    /// mouse up. When another program takes the capture in the middle of a press (a program opened by a
+    /// double-click coming up under the pointer), the release goes there, and the press stayed armed: the
+    /// next move with no button down started a drag, and the next click dropped it. So each button still
+    /// down is released here, far outside the window so nothing takes it as a click or a drop, and with
+    /// `click_count` 0 so it can be told from a real release.
+    ///
+    /// A window of this thread taking the capture (a menu loop, OLE drag and drop, the window's own move
+    /// loop) is part of the press and is left alone; so is a change while an event is being dispatched,
+    /// where GPUI can't take another. The next move then shows the button is up.
+    fn handle_capture_changed_msg(&self, lparam: LPARAM) -> Option<isize> {
+        let pressed = self.state.pressed_buttons.get();
+        if pressed == 0 {
+            return None;
+        }
+        let to = HWND(lparam.0 as _);
+        if !to.is_invalid()
+            && unsafe { GetWindowThreadProcessId(to, None) }
+                == unsafe { windows::Win32::System::Threading::GetCurrentThreadId() }
+        {
+            return None;
+        }
+        let mut func = self.state.callbacks.input.take()?;
+        self.state.pressed_buttons.set(0);
+        for button in [
+            MouseButton::Left,
+            MouseButton::Right,
+            MouseButton::Middle,
+            MouseButton::Navigate(NavigationDirection::Back),
+            MouseButton::Navigate(NavigationDirection::Forward),
+        ] {
+            if pressed & button_bit(button) != 0 {
+                func(PlatformInput::MouseUp(MouseUpEvent {
+                    button,
+                    position: point(px(-100_000.), px(-100_000.)),
+                    modifiers: current_modifiers(),
+                    click_count: 0,
+                }));
+            }
+        }
+        self.state.callbacks.input.set(Some(func));
+        None
     }
 
     fn handle_xbutton_msg(
@@ -1880,6 +1968,32 @@ fn get_frame_thicknessy(dpi: u32) -> i32 {
     let resize_frame_thickness = unsafe { GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) };
     let padding_thickness = unsafe { GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi) };
     resize_frame_thickness + padding_thickness
+}
+
+/// Colet's patch: what `WM_MOUSEACTIVATE` answers for a press on an inactive window, from the hit-test
+/// code and the mouse message (the low and high words of its `lParam`).
+///
+/// A left press in the client area doesn't activate the window yet, as in File Explorer: a row can be
+/// dragged from a window behind another program onto that program, and the window stays behind instead
+/// of coming to the front and covering it. The window is activated when the button is released over it.
+/// Every other press (title bar, caption buttons, borders, right and middle button) activates at once.
+pub(crate) fn mouse_activate_answer(hit_test: u32, mouse_message: u32) -> u32 {
+    if hit_test == HTCLIENT && mouse_message == WM_LBUTTONDOWN {
+        MA_NOACTIVATE
+    } else {
+        MA_ACTIVATE
+    }
+}
+
+/// Colet's patch: one bit per mouse button, for the window state's `pressed_buttons`.
+const fn button_bit(button: MouseButton) -> u8 {
+    match button {
+        MouseButton::Left => 1,
+        MouseButton::Right => 2,
+        MouseButton::Middle => 4,
+        MouseButton::Navigate(NavigationDirection::Back) => 8,
+        MouseButton::Navigate(NavigationDirection::Forward) => 16,
+    }
 }
 
 fn notify_frame_changed(handle: HWND) {
