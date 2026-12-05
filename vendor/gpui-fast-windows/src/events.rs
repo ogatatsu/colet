@@ -1066,67 +1066,70 @@ impl WindowsWindowInner {
             return None;
         }
 
-        let callback = self.state.callbacks.hit_test_window_control.take();
-        let drag_area = if let Some(mut callback) = callback {
-            let area = callback();
-            self.state
-                .callbacks
-                .hit_test_window_control
-                .set(Some(callback));
-            area.and_then(|area| match area {
-                WindowControlArea::Drag if self.is_movable => Some(HTCAPTION as _),
-                WindowControlArea::Drag => None,
-                WindowControlArea::Close => Some(HTCLOSE as _),
-                WindowControlArea::Max if self.is_resizable => Some(HTMAXBUTTON as _),
-                WindowControlArea::Max if self.is_movable => Some(HTCAPTION as _),
-                WindowControlArea::Max => Some(HTNOWHERE as _),
-                WindowControlArea::Min if self.is_minimizable => Some(HTMINBUTTON as _),
-                WindowControlArea::Min if self.is_movable => Some(HTCAPTION as _),
-                WindowControlArea::Min => Some(HTNOWHERE as _),
-            })
-        } else {
-            None
-        };
-
-        if !self.hide_title_bar {
-            // If the OS draws the title bar, we don't need to handle hit test messages.
-            return drag_area;
-        }
-
-        let dpi = unsafe { GetDpiForWindow(handle) };
-        // We do not use the OS title bar, so the default `DefWindowProcW` will only register a 1px edge for resizes
-        // We need to calculate the frame thickness ourselves and do the hit test manually.
-        let frame_y = get_frame_thicknessx(dpi);
-        let frame_x = get_frame_thicknessy(dpi);
         let mut cursor_point = POINT {
             x: lparam.signed_loword().into(),
             y: lparam.signed_hiword().into(),
         };
-
         unsafe { ScreenToClient(handle, &mut cursor_point).ok().log_err() };
-        if self.is_resizable
-            && !self.state.is_maximized()
-            && 0 <= cursor_point.y
-            && cursor_point.y <= frame_y
-        {
-            // x-axis actually goes from -frame_x to 0
-            return Some(if cursor_point.x <= 0 {
-                HTTOPLEFT
-            } else {
-                let mut rect = Default::default();
-                unsafe { GetWindowRect(handle, &mut rect) }.log_err();
-                // right and bottom bounds of RECT are exclusive, thus `-1`
-                let right = rect.right - rect.left - 1;
-                // the bounds include the padding frames, so accommodate for both of them
-                if right - 2 * frame_x <= cursor_point.x {
-                    HTTOPRIGHT
+
+        if self.hide_title_bar {
+            let dpi = unsafe { GetDpiForWindow(handle) };
+            // We do not use the OS title bar, so the default `DefWindowProcW` will only register a 1px edge for resizes
+            // We need to calculate the frame thickness ourselves and do the hit test manually.
+            let frame_y = get_frame_thicknessx(dpi);
+            let frame_x = get_frame_thicknessy(dpi);
+            if self.is_resizable
+                && !self.state.is_maximized()
+                && 0 <= cursor_point.y
+                && cursor_point.y <= frame_y
+            {
+                // x-axis actually goes from -frame_x to 0
+                return Some(if cursor_point.x <= 0 {
+                    HTTOPLEFT
                 } else {
-                    HTTOP
-                }
-            } as _);
+                    let mut rect = Default::default();
+                    unsafe { GetWindowRect(handle, &mut rect) }.log_err();
+                    // right and bottom bounds of RECT are exclusive, thus `-1`
+                    let right = rect.right - rect.left - 1;
+                    // the bounds include the padding frames, so accommodate for both of them
+                    if right - 2 * frame_x <= cursor_point.x {
+                        HTTOPRIGHT
+                    } else {
+                        HTTOP
+                    }
+                } as _);
+            }
         }
 
-        drag_area
+        // Colet's patch, ported from Arke's: the frame around the client area (the resize borders left,
+        // right and below, and the system's title bar when it draws one) is the system's to answer. The
+        // window controls are areas of the client, and the app answers for the point where it last saw
+        // the pointer, not this one: asked out here, the tab strip the pointer just left could take the
+        // resize border's place. So it isn't asked.
+        let mut client = RECT::default();
+        if unsafe { GetClientRect(handle, &mut client) }.is_ok()
+            && !in_client_area(cursor_point, &client)
+        {
+            return None;
+        }
+
+        let mut callback = self.state.callbacks.hit_test_window_control.take()?;
+        let area = callback();
+        self.state
+            .callbacks
+            .hit_test_window_control
+            .set(Some(callback));
+        area.and_then(|area| match area {
+            WindowControlArea::Drag if self.is_movable => Some(HTCAPTION as _),
+            WindowControlArea::Drag => None,
+            WindowControlArea::Close => Some(HTCLOSE as _),
+            WindowControlArea::Max if self.is_resizable => Some(HTMAXBUTTON as _),
+            WindowControlArea::Max if self.is_movable => Some(HTCAPTION as _),
+            WindowControlArea::Max => Some(HTNOWHERE as _),
+            WindowControlArea::Min if self.is_minimizable => Some(HTMINBUTTON as _),
+            WindowControlArea::Min if self.is_movable => Some(HTCAPTION as _),
+            WindowControlArea::Min => Some(HTNOWHERE as _),
+        })
     }
 
     fn handle_nc_mouse_move_msg(&self, handle: HWND, lparam: LPARAM) -> Option<isize> {
@@ -1159,6 +1162,13 @@ impl WindowsWindowInner {
         wparam: WPARAM,
         lparam: LPARAM,
     ) -> Option<isize> {
+        // Colet's patch, ported from Arke's (as in zed-industries/zed#67410): a left press on a resize
+        // border starts the system's resize loop in `DefWindowProc`, which also takes the release. It
+        // doesn't reach GPUI: a listener that kept it (stopped its propagation) would leave the window
+        // unable to resize, and the others would be left holding a press with no release.
+        if button == MouseButton::Left && is_resize_border(wparam.0 as u32) {
+            return None;
+        }
         if let Some(mut func) = self.state.callbacks.input.take() {
             let scale_factor = self.state.scale_factor.get();
             let mut cursor_point = POINT {
@@ -1283,17 +1293,7 @@ impl WindowsWindowInner {
 
     fn handle_set_cursor(&self, handle: HWND, lparam: LPARAM) -> Option<isize> {
         if unsafe { !IsWindowEnabled(handle).as_bool() }
-            || matches!(
-                lparam.loword() as u32,
-                HTLEFT
-                    | HTRIGHT
-                    | HTTOP
-                    | HTTOPLEFT
-                    | HTTOPRIGHT
-                    | HTBOTTOM
-                    | HTBOTTOMLEFT
-                    | HTBOTTOMRIGHT
-            )
+            || is_resize_border(u32::from(lparam.loword()))
         {
             return None;
         }
@@ -1968,6 +1968,22 @@ fn get_frame_thicknessy(dpi: u32) -> i32 {
     let resize_frame_thickness = unsafe { GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) };
     let padding_thickness = unsafe { GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi) };
     resize_frame_thickness + padding_thickness
+}
+
+/// Colet's patch, from Arke's: whether hit-test code `hit` is one of the resize borders, where the
+/// system shows the resize cursor and a left press starts its resize loop.
+pub(crate) const fn is_resize_border(hit: u32) -> bool {
+    matches!(
+        hit,
+        HTLEFT | HTRIGHT | HTTOP | HTTOPLEFT | HTTOPRIGHT | HTBOTTOM | HTBOTTOMLEFT | HTBOTTOMRIGHT
+    )
+}
+
+/// Colet's patch, from Arke's: whether `at`, in client coordinates, is in the client area `client`
+/// (from `GetClientRect`; right and bottom exclusive). Outside it is the window's frame, which the
+/// system hit-tests (see `handle_hit_test_msg`).
+pub(crate) const fn in_client_area(at: POINT, client: &RECT) -> bool {
+    client.left <= at.x && at.x < client.right && client.top <= at.y && at.y < client.bottom
 }
 
 /// Colet's patch: what `WM_MOUSEACTIVATE` answers for a press on an inactive window, from the hit-test
