@@ -1,2 +1,7 @@
 // The window and taskbar icon: GPUI loads icon resource 1 from the exe.
 1 ICON "colet.ico"
+
+// The application manifest. gpui-kit tells GPUI Fast the host brings it, and only upstream GPUI,
+// which Colet leaves out, would bring it otherwise.
+#define RT_MANIFEST 24
+1 RT_MANIFEST "colet.manifest"

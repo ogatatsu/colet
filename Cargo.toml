@@ -9,7 +9,9 @@ publish = false
 
 [workspace.dependencies]
 # Built on GPUI Fast rather than upstream GPUI; imports stay `gpui_kit::*` either way.
-gpui-kit = { version = "=0.11.0", features = ["gpui-fast"] }
+# Default features off, so upstream GPUI (`gpui-pre`), X11 and wasm's Web Worker threads stay out of the build.
+# Upstream GPUI's build script was what put the Windows manifest in the exe; Colet's own build script does now.
+gpui-kit = { version = "=0.12.0", default-features = false, features = ["gpui-fast", "component", "assets"] }
 # Kept on the version gpui's Windows backend uses, so Colet shares its copy
 # (gpui-base and gpui-component still pull in an older windows of their own).
 windows = "0.62"
