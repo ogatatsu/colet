@@ -124,7 +124,7 @@ fn main() {
             }
             None => (None, WindowBounds::Windowed(Bounds::centered(None, size(px(app::FIRST_WINDOW.0), px(app::FIRST_WINDOW.1)), cx))),
         };
-        open_window(
+        let opening = open_window(
             WindowOptions {
                 window_bounds: Some(window_bounds),
                 window_min_size: Some(size(px(app::MIN_WINDOW.0), px(app::MIN_WINDOW.1))),
@@ -141,8 +141,16 @@ fn main() {
                 }
                 cx.new(|cx| app::Colet::new(live, settings, sorts, window, cx))
             },
-        )
-        .expect("failed to open window");
-        cx.activate(true);
+        );
+        // The window opens on a later turn of the loop. One that never opens leaves nothing to show for the
+        // process, so it ends rather than lingering unseen.
+        cx.spawn(async move |cx| match opening.await {
+            Ok(_) => cx.update(|cx| cx.activate(true)),
+            Err(error) => {
+                eprintln!("failed to open window: {error:#}");
+                cx.update(|cx| cx.quit());
+            }
+        })
+        .detach();
     });
 }

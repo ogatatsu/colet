@@ -499,21 +499,21 @@ fn open(cx: &mut TestAppContext, fake: Arc<Fake>) -> Ui {
         cx.set_reduce_motion(true);
         crate::app::bind_keys(cx);
     });
-    let (window, view) = cx
-        .update(|cx| {
-            gpui_kit::open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(Bounds::new(Default::default(), size(px(1200.), px(800.))))),
-                    ..Default::default()
-                },
-                cx,
-                |window, cx| {
-                    let (settings, sorts) = (fake.load_settings(), fake.load_sorts());
-                    cx.new(|cx| Colet::new(fake, settings, sorts, window, cx))
-                },
-            )
-        })
-        .expect("open the window");
+    let opening = cx.update(|cx| {
+        gpui_kit::open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(Default::default(), size(px(1200.), px(800.))))),
+                ..Default::default()
+            },
+            cx,
+            |window, cx| {
+                let (settings, sorts) = (fake.load_settings(), fake.load_sorts());
+                cx.new(|cx| Colet::new(fake, settings, sorts, window, cx))
+            },
+        )
+    });
+    // The window opens on a later turn of the loop.
+    let (window, view) = cx.foreground_executor().block_test(opening).expect("open the window");
     // In front, as a window just opened is: the focus listeners only hear of the keys in an active window.
     cx.update_window(window, |_, window, _| window.activate_window()).unwrap();
     settle(cx);

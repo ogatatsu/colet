@@ -11,22 +11,22 @@ publish = false
 # Built on GPUI Fast rather than upstream GPUI; imports stay `gpui_kit::*` either way.
 # Default features off, so upstream GPUI (`gpui-pre`), X11 and wasm's Web Worker threads stay out of the build.
 # Upstream GPUI's build script was what put the Windows manifest in the exe; Colet's own build script does now.
-gpui-kit = { version = "=0.12.0", default-features = false, features = ["gpui-fast", "component", "assets"] }
+gpui-kit = { version = "=0.13.0", default-features = false, features = ["gpui-fast", "component", "assets"] }
 # Kept on the version gpui's Windows backend uses, so Colet shares its copy
 # (gpui-base and gpui-component still pull in an older windows of their own).
 windows = "0.62"
 windows-core = "0.62"
 
 # GPUI Fast's Windows backend, patched (each change is marked "Colet's patch" in its source):
-# - the pointer leaving the window clears what it hovered (`send_pointer_left` in events.rs);
 # - a left press in an inactive window activates it only on release, so a row dragged out of a window
 #   behind another program leaves it behind (`mouse_activate_answer`);
 # - a press whose release another program took is released, far outside the window and with
 #   `click_count` 0 (`handle_capture_changed_msg`);
 # - the frame outside the client area is hit-tested by the system without asking for window controls
 #   (`in_client_area`), and a left press on a resize border never reaches GPUI (`is_resize_border`).
-# All but the first are ported from Arke's patches to the same backend (github.com/Koimsurai/Arke,
-# third_party/gpui-pre-windows, Apache-2.0 like the backend). On moving gpui-kit to a release with
+# Ported from Arke's patches to the same backend (github.com/Koimsurai/Arke,
+# third_party/gpui-pre-windows, Apache-2.0 like the backend). The pointer leaving the window clearing
+# what it hovered was a patch here too, until 0.1.22 did it upstream (`fast/pointer_exit.rs`). On moving gpui-kit to a release with
 # another gpui-fast-windows, copy that version in afresh and carry the patches over, or cargo warns the
 # patch went unused and drops it. The backend's own tests don't build here (a GPUI Fast fixture is missing).
 [patch.crates-io]
