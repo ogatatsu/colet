@@ -15,16 +15,17 @@ pub fn local(unix_ms: u64) -> Option<SYSTEMTIME> {
     Some(local)
 }
 
-/// `2026/10/16 9:05`: [`date_time`] without the seconds, for a row.
+/// `2026/05/02 09:05`: [`date_time`] without the seconds, for a row. Every field is padded, so every date
+/// has the same figures and the times line up down a column.
 pub fn date_minute(unix_ms: u64) -> Option<String> {
     let t = local(unix_ms)?;
-    Some(format!("{}/{}/{} {}:{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute))
+    Some(format!("{}/{:02}/{:02} {:02}:{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute))
 }
 
-/// `2026/10/16 9:05:03`, as `toLocaleString("ja-JP")` writes it.
+/// `2026/05/02 09:05:03`, padded as [`date_minute`] is.
 pub fn date_time(unix_ms: u64) -> Option<String> {
     let t = local(unix_ms)?;
-    Some(format!("{}/{}/{} {}:{:02}:{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond))
+    Some(format!("{}/{:02}/{:02} {:02}:{:02}:{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond))
 }
 
 /// `1.5 MB`: bytes below a kilobyte, kilobytes whole, the rest to one place.
@@ -90,5 +91,18 @@ mod tests {
         assert!(text.starts_with("2023/11/1"), "{text}");
         let minute = date_minute(1_700_000_000_000).unwrap();
         assert_eq!(format!("{minute}:{}", &text[text.len() - 2..]), text);
+    }
+
+    #[test]
+    fn pads_dates_to_one_width() {
+        // 2001-02-03 04:05:06 UTC: a one-figure month, day, hour, minute and second, which any zone keeps
+        // in early February.
+        let (minute, text) = (date_minute(981_173_106_000).unwrap(), date_time(981_173_106_000).unwrap());
+        assert_eq!(minute.len(), "2001/02/03 04:05".len(), "{minute}");
+        assert_eq!(text.len(), "2001/02/03 04:05:06".len(), "{text}");
+        assert!(minute.starts_with("2001/02/0"), "{minute}");
+        for (at, c) in [(4, '/'), (7, '/'), (10, ' '), (13, ':')] {
+            assert_eq!(minute.as_bytes()[at] as char, c, "{minute}");
+        }
     }
 }
