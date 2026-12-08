@@ -920,19 +920,38 @@ fn slides_once_to_leave_no_room_past_the_last_as_home_folds_after_the_folders_co
         }
         assert_eq!(ui.read(cx, |v| v.scrolls.sideways.slide.is_some()), still_sliding);
         ui.press(cx, "right");
-        let mut seen = vec![ui.read(cx, |v| v.scrolls.sideways.offset())];
+        // Where the columns stand, and where a slide under way makes for, after each sample. How far one
+        // sample moves them is the clock's: frames held up under load each count up to two, and a sample
+        // can take in several. So a leap is told by where the slide makes for, not by how far a sample goes.
+        let sample = |ui: &Ui, cx: &mut TestAppContext| {
+            ui.read(cx, |v| (v.scrolls.sideways.offset(), v.scrolls.sideways.slide.as_ref().map(|s| s.target)))
+        };
+        let mut seen = vec![sample(&ui, cx)];
         for _ in 0..40 {
             std::thread::sleep(Duration::from_millis(16));
             ui.act(cx, |_, _| ());
             settle(cx);
-            seen.push(ui.read(cx, |v| v.scrolls.sideways.offset()));
+            seen.push(sample(&ui, cx));
         }
         assert!(ui.act(cx, |window, _| window.try_find("home-strip").is_some()));
-        let steps: Vec<f32> = seen.windows(2).map(|w| w[1] - w[0]).filter(|step| step.abs() >= 0.5).collect();
-        assert!(steps.iter().all(|&s| s < 0.), "{still_sliding}: one way only: {seen:?}");
-        assert!(steps.iter().all(|&s| s > -100.), "{still_sliding}: no leap: {seen:?}");
         let room = room_past_last(&ui, cx);
         assert!(room.abs() < 1., "{still_sliding}: {room}");
+        assert!(ui.read(cx, |v| v.scrolls.sideways.slide.is_none()), "{still_sliding}: at rest: {seen:?}");
+        let rest_at = seen.last().unwrap().0;
+        // Set sliding as → is pressed, and all the way to where it comes to rest: a slide left making for
+        // somewhere short of it would end there, and the next layout would leap the rest.
+        assert!(seen[0].1.is_some(), "{still_sliding}: sliding: {seen:?}");
+        assert!(
+            seen.iter().filter_map(|&(_, target)| target).all(|target| (target - rest_at).abs() < 1.),
+            "{still_sliding}: one slide, to where it rests: {seen:?}"
+        );
+        let steps: Vec<f32> = seen.windows(2).map(|w| w[1].0 - w[0].0).filter(|step| step.abs() >= 0.5).collect();
+        assert!(steps.iter().all(|&s| s < 0.), "{still_sliding}: one way only: {seen:?}");
+        // Every move the slide's: none after it has come to rest.
+        assert!(
+            seen.windows(2).all(|w| w[0].1.is_some() || (w[1].0 - w[0].0).abs() < 0.5),
+            "{still_sliding}: no move once at rest: {seen:?}"
+        );
     }
 }
 
