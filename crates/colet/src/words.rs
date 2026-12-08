@@ -1071,6 +1071,23 @@ pub mod status {
         format!("Everything {}{manual}", connection.version)
     }
 
+    /// How many a column holds, said in full: in the status bar, and in the tip of its heading's count.
+    pub fn items(count: &str) -> String {
+        match spoken() {
+            Japanese => format!("{count} 項目"),
+            English if count == "1" => "1 item".into(),
+            English => format!("{count} items"),
+        }
+    }
+
+    /// How many show of how many a column holds, while it is narrowed.
+    pub fn items_of(shown: &str, of: &str) -> String {
+        match spoken() {
+            Japanese => format!("{shown} / {of} 項目"),
+            English => format!("{shown} of {of} items"),
+        }
+    }
+
     pub fn selected(count: usize) -> String {
         match spoken() {
             Japanese => format!("{count} 項目を選択"),

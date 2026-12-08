@@ -12,6 +12,7 @@ mod column;
 mod rows;
 mod scrolling;
 
+pub(crate) use column::count_said;
 pub(crate) use rows::{CHEVRON, MODIFIED_WIDTH, PAGE_AHEAD, SIZE_TRAIL, SIZE_WIDTH, row_height, rows_in_sight};
 #[cfg(test)]
 pub(crate) use rows::{row_id, row_part_id};

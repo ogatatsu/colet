@@ -21,6 +21,8 @@ impl Colet {
             Kind::Search => words::search_results().into(),
             Kind::Home => words::home().into(),
         };
+        // How many it holds, as its heading says it, kept beside what is picked of them.
+        let count = crate::columns::count_said(active);
         // What a filter hides is not counted, nor acted on.
         let shown_selected = active.shown_selected();
         // Only one picked row is looked up: each is a search through the rows, done on every frame.
@@ -65,6 +67,9 @@ impl Colet {
                     .child(place)
                     .test_support(),
             )
+            .when_some(count, |bar, count| {
+                bar.right(div().id("count").role(Role::Status).aria_label(count.clone()).flex_none().child(count).test_support())
+            })
             .right(div().flex_none().child(detail))
             .right(
                 div()

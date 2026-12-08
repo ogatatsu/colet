@@ -350,3 +350,33 @@ fn the_keys_that_move_through_the_rows_move_nothing_from_its_field_or_a_button(c
     ui.press(cx, "up");
     assert_eq!(ui.selected(cx, 2), [r"D:\work\a.txt"]);
 }
+
+/// How many the column worked in holds, as the status bar says it.
+fn status_count(ui: &Ui, cx: &mut TestAppContext) -> Option<String> {
+    ui.act(cx, |window, _| window.try_find("count").and_then(|count| count.label().map(str::to_owned)))
+}
+
+#[gpui_kit::test]
+fn tells_how_many_the_column_holds_in_the_status_bar_and_narrowed_of_how_many(cx: &mut TestAppContext) {
+    let fake = Arc::new(Fake {
+        roots: vec![Entry::folder(r"D:\", "データ (D:)")],
+        ..Fake::default().with_folders(&[(r"D:\", vec![folder(r"D:\alpha"), folder(r"D:\apple"), file(r"D:\beta.txt")])])
+    });
+    let ui = open(cx, fake);
+    // Home worked in: no count.
+    assert_eq!(status_count(&ui, cx), None);
+    ui.click(cx, row(r"D:\"));
+    ui.press(cx, "right");
+    assert_eq!(status_count(&ui, cx), Some(crate::words::status::items("3")));
+    // Kept with a row picked, beside what the row is.
+    ui.press(cx, "down");
+    assert_eq!(ui.selected(cx, 1).len(), 1);
+    assert_eq!(status_count(&ui, cx), Some(crate::words::status::items("3")));
+    // Narrowed: how many show, of how many.
+    ui.input(cx, "ap");
+    assert_eq!(status_count(&ui, cx), Some(crate::words::status::items_of("1", "3")));
+    // The heading's count says the same in full.
+    let id = ui.read(cx, |v| v.state.columns[1].id);
+    let heading = ui.act(cx, |window, _| window.try_find(("count", id)).and_then(|count| count.label().map(str::to_owned)));
+    assert_eq!(heading, Some(crate::words::status::items_of("1", "3")));
+}

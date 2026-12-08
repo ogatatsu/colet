@@ -26,12 +26,31 @@ use super::{CHEVRON, MODIFIED_WIDTH, SIZE_TRAIL, SIZE_WIDTH};
 /// How many the column holds, in its heading: narrowed, how many show of how many in all. Nothing while it
 /// cannot be listed or has not been yet.
 fn count_text(c: &Column) -> String {
+    match counts(c) {
+        Some((shown, Some(of))) => format!("{shown} / {of}"),
+        Some((shown, None)) => shown,
+        None => String::new(),
+    }
+}
+
+/// How many the column holds, said in full, with what they are: the status bar's count and the tip of
+/// the heading's. Nothing while it cannot be listed or has not been yet, nor for home.
+pub(crate) fn count_said(c: &Column) -> Option<String> {
+    Some(match counts(c)? {
+        (shown, Some(of)) => words::status::items_of(&shown, &of),
+        (shown, None) => words::status::items(&shown),
+    })
+}
+
+/// How many show, and narrowed, of how many in all.
+fn counts(c: &Column) -> Option<(String, Option<String>)> {
+    let n = |n: usize| time::count(n as u64);
     match &c.narrow {
-        _ if c.error.is_some() || c.unread() => String::new(),
+        _ if c.kind == Kind::Home || c.error.is_some() || c.unread() => None,
         // Everything narrows the results: how many it lets through, of how many the search finds.
-        Some(n) if c.kind == Kind::Search => format!("{} / {}", time::count(c.total as u64), time::count(n.whole as u64)),
-        Some(n) if !n.text().is_empty() => format!("{} / {}", time::count(c.entries.len() as u64), time::count(c.shown_total() as u64)),
-        _ => time::count(c.shown_total() as u64),
+        Some(w) if c.kind == Kind::Search => Some((n(c.total), Some(n(w.whole)))),
+        Some(w) if !w.text().is_empty() => Some((n(c.entries.len()), Some(n(c.shown_total())))),
+        _ => Some((n(c.shown_total()), None)),
     }
 }
 
@@ -297,6 +316,7 @@ impl Colet {
         let title = c.title().into_owned();
         let header_title = title.clone();
         let count = count_text(c);
+        let count_tip = count_said(c);
         let narrowed = c.is_narrowed();
         let field = self.narrow_fields.input(id);
         let path = shown(&c.path);
@@ -364,7 +384,15 @@ impl Colet {
                             .when(!path.is_empty(), |d| d.tip(path))
                             .child(header_title),
                     )
-                    .child(div().text_xs().text_color(p.text_faint).child(count))
+                    .child(
+                        div()
+                            .id(("count", id))
+                            .text_xs()
+                            .text_color(p.text_faint)
+                            .when_some(count_tip, |d, said| d.aria_label(said.clone()).tip(said))
+                            .child(count)
+                            .test_support(),
+                    )
                     .child(sort_button)
                     .child(star)
                     .when(index == self.state.active, |d| {
