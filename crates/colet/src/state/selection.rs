@@ -285,9 +285,10 @@ impl State {
         }
     }
 
-    /// Ctrl+A: picks every row listed so far.
+    /// Ctrl+A: picks every row listed so far. A column that could not be listed has none, and keeps what
+    /// it had picked, to come back once it lists again.
     pub fn select_all(&mut self, index: usize) {
-        let Some(c) = self.columns.get(index) else { return };
+        let Some(c) = self.columns.get(index).filter(|c| c.error.is_none()) else { return };
         let focused = c.focused.clone();
         let all: Vec<PathBuf> = c.entries.iter().map(|e| e.path.clone()).collect();
         self.select(index, all);

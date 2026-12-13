@@ -50,17 +50,18 @@ impl Colet {
             Some(reason) => self.refuse(words::paste(), reason, cx),
             None => {
                 let paste = Paste { destination: self.destination().unwrap_or_default(), tab: self.current_tab() };
-                if let Some(paste) = self.operations.update(cx, |operations, _| operations.clipboard.paste(paste)) {
-                    self.run_paste(paste, cx);
+                if let Some(pasting) = self.operations.update(cx, |operations, _| operations.paste(paste)) {
+                    self.run_paste(pasting, cx);
                 }
             }
         }
     }
 
-    /// Pastes as `paste` asks, for the tab it was asked in, whichever is in front now: that tab picks what
-    /// it pastes, unless closed since.
-    pub(super) fn run_paste(&mut self, paste: Paste, cx: &mut Context<Self>) {
+    /// Pastes as `pasting` asks, what it read off the clipboard, for the tab it was asked in, whichever is
+    /// in front now: that tab picks what it pastes, unless closed since.
+    pub(super) fn run_paste(&mut self, pasting: Pasting, cx: &mut Context<Self>) {
+        let Pasting { paste, files, .. } = pasting;
         let request = Request { kind: Kind::Paste, paths: Vec::new(), destination: paste.destination, name: String::new() };
-        self.run_in(request, paste.tab, cx);
+        self.run_in(request, paste.tab, Some(files), cx);
     }
 }

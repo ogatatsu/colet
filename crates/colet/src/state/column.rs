@@ -147,12 +147,16 @@ impl Column {
     }
 
     /// The picks it shows, which are what is acted on: those a filter hides stay picked only to keep what
-    /// they opened open.
+    /// they opened open. Told by what it lists, not by whether a filter is set: the search results
+    /// let go of their filter before Everything answers, and still list only what it let through.
     pub fn shown_selected(&self) -> Cow<'_, [PathBuf]> {
-        if self.narrow.is_none() {
+        if self.selected.is_empty() {
             return Cow::Borrowed(&self.selected);
         }
         let listed: HashSet<&Path> = self.entries.iter().map(|e| e.path.as_path()).collect();
+        if self.selected.iter().all(|p| listed.contains(p.as_path())) {
+            return Cow::Borrowed(&self.selected);
+        }
         self.selected.iter().filter(|p| listed.contains(p.as_path())).cloned().collect()
     }
 }

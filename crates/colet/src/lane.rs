@@ -21,9 +21,9 @@ impl Default for Lane {
 }
 
 impl Lane {
-    /// Queues `work` behind what was sent before; the receiver hears how it went, or is disconnected
+    /// Queues `work` behind what was sent before; the receiver hears what it gave, or is disconnected
     /// when it panicked.
-    pub fn run(&self, work: impl FnOnce() -> Result<(), String> + Send + 'static) -> mpsc::Receiver<Result<(), String>> {
+    pub fn run<T: Send + 'static>(&self, work: impl FnOnce() -> T + Send + 'static) -> mpsc::Receiver<T> {
         let (done, result) = mpsc::channel();
         let _ = self.0.send(Box::new(move || {
             let _ = done.send(work());
@@ -39,9 +39,9 @@ mod tests {
     #[test]
     fn keeps_running_what_comes_after_a_piece_that_panics() {
         let lane = Lane::default();
-        let panicked = lane.run(|| panic!("broken"));
-        let after = lane.run(|| Ok(()));
+        let panicked = lane.run(|| -> u32 { panic!("broken") });
+        let after = lane.run(|| 7);
         assert!(panicked.recv().is_err());
-        assert_eq!(after.recv(), Ok(Ok(())));
+        assert_eq!(after.recv(), Ok(7));
     }
 }

@@ -69,6 +69,25 @@ fn pastes_a_copy_still_being_written_once_it_is_on_the_clipboard(cx: &mut TestAp
 }
 
 #[gpui_kit::test]
+fn a_waiting_paste_pastes_the_copy_before_it_not_a_cut_asked_after(cx: &mut TestAppContext) {
+    let (fake, ui) = in_work(cx);
+    // Copy a.txt, paste, then cut b.txt, before the copy is written.
+    ui.view.update(cx, |v, cx| {
+        v.copy(false, cx);
+        v.paste(cx);
+        v.state.select(2, vec![r"D:\work\b.txt".into()]);
+        v.copy(true, cx);
+    });
+    settle(cx);
+    let asked = fake.operations.lock().unwrap().clone();
+    assert_eq!((asked.len(), asked[0].kind), (1, Operation::Paste));
+    let work: Vec<String> = fake.folders.lock().unwrap()[r"D:\work"].iter().map(|e| e.name.clone()).collect();
+    assert!(work.iter().any(|n| n == "a.txt - コピー") && work.iter().any(|n| n == "b.txt"), "{work:?}");
+    // The cut is on the clipboard still, for the next paste.
+    assert!(ui.ops(cx, |o| o.clipboard.files.cut && texts(&o.clipboard.files.paths) == [r"D:\work\b.txt"]));
+}
+
+#[gpui_kit::test]
 fn picks_what_a_waiting_paste_pasted_in_the_tab_it_was_asked_in_not_the_one_in_front(cx: &mut TestAppContext) {
     let (fake, ui) = in_work(cx);
     let asked_in = ui.read(cx, |v| v.current_tab());

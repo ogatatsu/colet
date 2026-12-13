@@ -897,6 +897,65 @@ fn keeps_the_result_a_filter_takes_the_keys_off_to_go_back_to_once_it_shows() {
 }
 
 #[test]
+fn acts_only_on_the_results_listed_while_everything_answers_a_filter_lifted() {
+    let results = vec![file(r"D:\a.txt"), file(r"D:\b.txt")];
+    let mut s = State::new();
+    s.set_query("txt");
+    let id = s.columns[1].id;
+    let answer = |s: &mut State, request: u64, entries: &[Entry]| {
+        s.load(id, request, true);
+        s.page(id, request, entries.to_vec(), entries.len(), 0, &HashSet::new());
+    };
+    answer(&mut s, 1, &results);
+    s.select(1, all(&[r"D:\a.txt", r"D:\b.txt"]));
+    s.set_narrowing(1, Some("b"));
+    answer(&mut s, 2, &results[1..]);
+    assert_eq!(s.columns[1].shown_selected().as_ref(), one(r"D:\b.txt"));
+    // Lifted, the results still list only what the filter let through until Everything answers: what it
+    // hid stays picked, out of reach of what is done to the picks.
+    s.set_narrowing(1, None);
+    assert_eq!(s.columns[1].selected.len(), 2);
+    assert_eq!(s.columns[1].shown_selected().as_ref(), one(r"D:\b.txt"));
+    answer(&mut s, 3, &results);
+    let mut shown = s.columns[1].shown_selected().into_owned();
+    shown.sort();
+    assert_eq!(shown, all(&[r"D:\a.txt", r"D:\b.txt"]));
+}
+
+#[test]
+fn a_column_that_could_not_be_listed_offers_no_row_and_picks_them_again_once_listed() {
+    for (kind, folder) in [(Kind::Search, ""), (Kind::Folder, r"D:\work")] {
+        let entries = vec![file(r"D:\work\a.txt"), file(r"D:\work\b.txt")];
+        let mut s = State::new();
+        let mut c = s.column(kind, Path::new(folder), None);
+        c.request = 1;
+        let id = c.id;
+        s.columns = vec![c];
+        s.active = 0;
+        s.page(id, 1, entries.clone(), 2, 0, &HashSet::new());
+        s.select(0, one(r"D:\work\a.txt"));
+        s.load(id, 2, true);
+        s.error(id, 2, "gone".into());
+        // It shows why it lists nothing, and lists nothing: nothing to act on, and no key or Ctrl+A picks
+        // what it no longer shows.
+        let c = &s.columns[0];
+        assert!(c.entries.is_empty() && c.shown_selected().is_empty() && s.keys_on().is_none(), "{kind:?}");
+        s.select_all(0);
+        s.step(1);
+        s.toggle_focused();
+        assert_eq!(s.columns[0].selected, one(r"D:\work\a.txt"), "{kind:?}");
+        // Listed again, what was picked is again, the keys on it.
+        s.load(id, 3, true);
+        s.page(id, 3, entries, 2, 0, &HashSet::new());
+        let c = &s.columns[0];
+        assert_eq!(
+            (c.shown_selected().as_ref(), c.focused.as_deref()),
+            (one(r"D:\work\a.txt").as_slice(), Some(Path::new(r"D:\work\a.txt")))
+        );
+    }
+}
+
+#[test]
 fn lifts_the_filter_for_what_is_made_or_renamed_here_that_it_would_hide() {
     let mut s = drive(vec![file(r"D:\beta.txt"), file(r"D:\gamma")]);
     s.set_narrowing(1, Some("ta"));

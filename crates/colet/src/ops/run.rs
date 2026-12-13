@@ -32,7 +32,11 @@ impl Colet {
     pub(crate) fn on_operations_event(&mut self, event: &OperationsEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             OperationsEvent::Notice(text, tone) => self.notify(text.clone(), *tone, cx),
-            OperationsEvent::PasteReady(paste) => self.run_paste(paste.clone(), cx),
+            OperationsEvent::PasteReady => {
+                if let Some(pasting) = self.operations.update(cx, |operations, _| operations.clipboard.take_ready()) {
+                    self.run_paste(pasting, cx);
+                }
+            }
             OperationsEvent::SendTargetsChanged => {
                 if self.menu().is_some() {
                     self.show_menu(window, cx);
@@ -47,24 +51,30 @@ impl Colet {
     /// Runs one file operation and keeps it in the history; a second waits for none, it is refused.
     pub fn run(&mut self, request: Request, cx: &mut Context<Self>) {
         let tab = self.current_tab();
-        self.run_in(request, tab, cx);
+        self.run_in(request, tab, None, cx);
     }
 
-    /// Runs `request` for the tab `tab`, which picks what it makes.
-    pub(super) fn run_in(&mut self, request: Request, tab: crate::tabs::TabId, cx: &mut Context<Self>) {
+    /// Runs `request` for the tab `tab`, which picks what it makes; a paste, with what it reads off the
+    /// clipboard as `files`.
+    pub(super) fn run_in(
+        &mut self,
+        request: Request,
+        tab: crate::tabs::TabId,
+        files: Option<std::sync::mpsc::Receiver<Option<colet_core::shell::clipboard::ClipboardFiles>>>,
+        cx: &mut Context<Self>,
+    ) {
         let Some(events) = self.operations.update(cx, |operations, cx| operations.begin(&request, tab, cx)) else {
             self.refuse(words::ops::title(request.kind), busy(), cx);
             return;
         };
         let (backend, owner, asked, wake) = (self.backend.clone(), self.owner, request.clone(), self.wake.clone());
         cx.spawn(async move |this, cx| {
-            // A paste reads the clipboard once, and both lets go of and pastes what it read: what was last
-            // seen on it may be a moment old.
-            let clipboard = if asked.kind == Kind::Paste {
-                let backend = backend.clone();
-                cx.background_executor().spawn(async move { backend.clipboard_files() }).await
-            } else {
-                None
+            // A paste reads the clipboard once, in its turn among Colet's own writes, and both lets go of
+            // and pastes what it read: what was last seen on it may be a moment old. Unread, as when the read
+            // panicked, it is read again as it pastes.
+            let clipboard = match files {
+                Some(files) => cx.background_executor().spawn(async move { files.recv().ok().flatten() }).await,
+                None => None,
             };
             // What leaves its place goes unwatched first, with the folders inside it.
             let Ok(released) = this.update(cx, |this, cx| {

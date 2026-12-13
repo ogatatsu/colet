@@ -34,6 +34,14 @@ impl State {
         }
         c.loading = false;
         c.error = Some(error);
+        // It shows why it lists nothing, so it lists nothing: no key, Ctrl+A or operation reaches a row out
+        // of sight. What was picked and the keys' row stay, to come back once it lists again.
+        c.entries.clear();
+        c.total = 0;
+        if let Some(filter) = &mut c.narrow {
+            filter.all.clear();
+            filter.concealed = 0;
+        }
     }
 
     /// A listing arrived: `entries` from `offset` on, of `total`. A page after the first adds to what is

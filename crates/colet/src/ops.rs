@@ -29,7 +29,7 @@ use crate::words;
 use crate::{
     app::Colet,
     backend::{self, PathKind},
-    clipboard::{Clipboard, Paste},
+    clipboard::{Clipboard, Paste, Pasting},
     dialogs::{Dialog, DialogParts, field, field_problem, label, push},
     metrics,
     notices::Tone,
@@ -88,8 +88,9 @@ pub struct Operations {
 pub enum OperationsEvent {
     /// A line to put up in the window.
     Notice(String, Tone),
-    /// The clipboard writes a paste waited on are done: paste now, for the tab it was asked in.
-    PasteReady(Paste),
+    /// The clipboard writes a paste waited on are done: paste now, for the tab it was asked in, what
+    /// [`Clipboard::take_ready`] gives.
+    PasteReady,
     /// What Send To offers changed: a file menu open shows it afresh.
     SendTargetsChanged,
     /// A send to Send To ended: what it moved has left its folder, and what it let go of, by the number
@@ -326,6 +327,13 @@ impl Operations {
         self.write_clipboard(move || backend.copy_files(&paths, cut, owner).map_err(|e| words::windows_failure(e.code())), done, cx);
     }
 
+    /// Asks for `paste`: the clipboard is read for it in its turn among the writes, so it pastes what was
+    /// put on it before, never what is put on it after. To run now, or none while it waits for them.
+    pub fn paste(&mut self, paste: Paste) -> Option<Pasting> {
+        let backend = self.backend.clone();
+        self.clipboard.paste(paste, move || backend.clipboard_files())
+    }
+
     /// Puts `text`, the paths of `count` items, on the clipboard.
     pub fn copy_text(&mut self, text: OsString, count: usize, cx: &mut Context<Self>) {
         let (backend, owner) = (self.backend.clone(), self.owner);
@@ -354,8 +362,8 @@ impl Operations {
                     Ok(()) => OperationsEvent::Notice(done, Tone::Info),
                     Err(error) => OperationsEvent::Notice(error, Tone::Error),
                 });
-                if let Some(paste) = this.clipboard.write_ended(which, written) {
-                    cx.emit(OperationsEvent::PasteReady(paste));
+                if this.clipboard.write_ended(which, written) {
+                    cx.emit(OperationsEvent::PasteReady);
                 }
             })
             .ok();

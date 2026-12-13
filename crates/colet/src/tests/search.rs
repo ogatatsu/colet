@@ -87,6 +87,31 @@ fn reports_a_failed_search_as_one_and_retries(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn acts_on_none_of_the_results_a_search_that_failed_since_no_longer_shows(cx: &mut TestAppContext) {
+    let fake = Arc::new(Fake::default().with_results(vec![file(r"D:\x.txt")]));
+    let ui = open(cx, fake.clone());
+    ui.input(cx, "x");
+    ui.press(cx, "down");
+    assert_eq!((ui.active(cx), ui.selected(cx, 1)), (1, vec![r"D:\x.txt".to_owned()]));
+    *fake.failing.lock().unwrap() = Some(SearchError::CannotConnect);
+    ui.press(cx, "f5");
+    assert!(ui.read(cx, |v| v.state.columns[1].error.is_some()));
+    // The keys still in the results, which list nothing now: no key reaches the result out of sight.
+    ui.view.update(cx, |v, _| v.state.set_active(1));
+    for key in ["delete", "shift-delete", "ctrl-x", "ctrl-a"] {
+        ui.press(cx, key);
+    }
+    settle(cx);
+    assert!(fake.operations.lock().unwrap().is_empty());
+    assert!(fake.clipboard.lock().unwrap().paths.is_empty());
+    // Searched again, it is picked as it was.
+    *fake.failing.lock().unwrap() = None;
+    let id = ui.read(cx, |v| v.state.columns[1].id);
+    ui.click(cx, ("retry", id));
+    assert_eq!(ui.selected(cx, 1), [r"D:\x.txt"]);
+}
+
+#[gpui_kit::test]
 fn warns_once_a_connection_of_what_everything_does_not_index_and_keeps_the_warning_up(cx: &mut TestAppContext) {
     let fake = Arc::new(Fake::default().with_results(vec![file(r"D:\x.txt"), file(r"D:\y.txt")]));
     *fake.warning.lock().unwrap() = Some(SlowProperties { unindexed: vec![Sort::Size], unsorted: vec![] });
