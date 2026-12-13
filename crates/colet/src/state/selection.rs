@@ -65,7 +65,7 @@ impl State {
             c.focused = paths.last().cloned();
             c.anchor = paths.last().cloned();
             c.base = None;
-            c.selected = paths;
+            c.selected = paths.into();
             c.highlight = None;
             c.pick = None;
         }
@@ -225,7 +225,7 @@ impl State {
     /// it is picked alone.
     pub fn toggle(&mut self, index: usize, path: &Path) {
         let Some(c) = self.columns.get(index) else { return };
-        let mut selected = c.selected.clone();
+        let mut selected = c.selected.to_vec();
         if let Some(at) = selected.iter().position(|p| p == path) {
             selected.remove(at);
         } else if c.kind == Kind::Home {
@@ -253,7 +253,7 @@ impl State {
     pub fn add_range(&mut self, index: usize, path: &Path) {
         let Some(c) = self.columns.get(index) else { return };
         let Some((anchor, range)) = c.range_to(path) else { return };
-        let base = c.base.clone().unwrap_or_else(|| c.selected.clone());
+        let base = c.base.clone().unwrap_or_else(|| c.selected.to_vec());
         let kept: HashSet<&PathBuf> = base.iter().collect();
         let mut picked = base.clone();
         picked.extend(range.into_iter().filter(|p| !kept.contains(p)));

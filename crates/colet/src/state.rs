@@ -27,6 +27,7 @@ mod listing;
 mod narrowing;
 mod navigation;
 mod opening;
+mod path_list;
 mod search;
 mod selection;
 
@@ -39,6 +40,7 @@ pub use narrowing::{Narrowing, Needles, holds, narrow_words, narrowing, room_for
 use navigation::Location;
 pub use navigation::{Fold, Folded, Kept};
 use opening::{Spec, reveal_chain};
+pub use path_list::PathList;
 
 #[derive(Clone)]
 pub struct State {

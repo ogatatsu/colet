@@ -4,16 +4,25 @@ use super::*;
 use crate::words;
 
 impl State {
-    /// Picks what the column waits to pick, once it lists any of it.
+    /// Picks what the column waits to pick, once it lists any of it: all of it it lists, as more of it
+    /// comes, as the shell writes out some after the others. It waits on for the rest, until the user
+    /// picks something else.
     pub(super) fn pick_listed(&mut self, index: usize) -> bool {
         let c = &self.columns[index];
         let Some(keys) = &c.pick else { return false };
-        let keys: HashSet<&OsString> = keys.iter().collect();
-        let paths: Vec<PathBuf> = c.entries.iter().filter(|e| keys.contains(&path_key(&e.path))).map(|e| e.path.clone()).collect();
+        let wanted: HashSet<&OsString> = keys.iter().collect();
+        let paths: Vec<PathBuf> = c.entries.iter().filter(|e| wanted.contains(&path_key(&e.path))).map(|e| e.path.clone()).collect();
         if paths.is_empty() {
             return false;
         }
-        self.select(index, paths);
+        let listed: HashSet<OsString> = paths.iter().map(|p| path_key(p)).collect();
+        let waiting = keys.iter().any(|k| !listed.contains(k)).then(|| keys.clone());
+        // Picked as they are already: the keys stay where they are.
+        let picked: HashSet<&Path> = c.selected.iter().map(PathBuf::as_path).collect();
+        if paths.len() != c.selected.len() || !paths.iter().all(|p| picked.contains(p.as_path())) {
+            self.select(index, paths);
+        }
+        self.columns[index].pick = waiting;
         true
     }
 
@@ -38,6 +47,7 @@ impl State {
         // of sight. What was picked and the keys' row stay, to come back once it lists again.
         c.entries.clear();
         c.total = 0;
+        c.fetched = 0;
         if let Some(filter) = &mut c.narrow {
             filter.all.clear();
             filter.concealed = 0;
@@ -79,16 +89,16 @@ impl State {
         }
         // The listing stands for all the column lists; the filter narrows it again after.
         let text = c.narrow.take().map(|f| {
-            c.entries = f.all;
+            c.entries = f.all.into();
             f.text
         });
-        let waiting = c.pick.is_some();
+        let waiting: Option<HashSet<OsString>> = c.pick.as_ref().map(|keys| keys.iter().cloned().collect());
         self.list(index, entries, total, offset, departed);
         let mut text = text.unwrap_or_default();
         let c = &self.columns[index];
-        // What was just pasted here shows picked, as a new folder does: the filter's text goes when it hides
-        // any.
-        let picked = waiting && c.pick.is_none() && index == self.active;
+        // What was just pasted here shows picked, as a new folder does, all of it or what has come of it so
+        // far: the filter's text goes when it hides any.
+        let picked = index == self.active && waiting.is_some_and(|keys| c.selected.iter().any(|p| keys.contains(&path_key(p))));
         let needles = Needles::new(&text);
         if picked && c.selected.iter().any(|p| c.entry(p).is_some_and(|e| needles.holds(&e.name).is_none())) {
             text.clear();
@@ -141,6 +151,9 @@ impl State {
     pub(super) fn list(&mut self, index: usize, entries: Vec<Entry>, total: usize, offset: usize, departed: &HashSet<OsString>) {
         let c = &mut self.columns[index];
         let old = std::mem::take(&mut c.entries);
+        // Read so far, counting what a page brought that was listed already. A page past the first that
+        // brought nothing is the end, whatever the total said.
+        c.fetched = if offset > 0 && entries.is_empty() { total } else { offset + entries.len() };
         if offset > 0 {
             let known: HashSet<&PathBuf> = old.iter().map(|e| &e.path).collect();
             let fresh: Vec<Arc<Entry>> = entries.into_iter().filter(|e| !known.contains(&e.path)).map(Arc::new).collect();

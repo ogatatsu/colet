@@ -86,8 +86,8 @@ pub struct FolderWatcher {
 }
 
 enum WatchCommand {
-    /// With who to tell once the watches are as asked.
-    Set(Vec<PathBuf>, mpsc::Sender<()>),
+    /// With who to tell once the watches are as asked, of the folders newly watched.
+    Set(Vec<PathBuf>, mpsc::Sender<Vec<PathBuf>>),
     /// Path keys.
     Repair(Vec<OsString>),
     Stop,
@@ -186,6 +186,9 @@ impl FolderWatcher {
                     }
                 }
                 let mut checked = HashSet::new();
+                // Watched from now, and listed most likely while not yet watched, as a column opens: told
+                // to whoever set them, to be listed again for what changed in between.
+                let mut fresh = Vec::new();
                 if let Some(paths) = next {
                     wanted = paths.into_iter().map(|p| (path_key(&p), p)).collect();
                     *desired.lock().unwrap_or_else(|e| e.into_inner()) = wanted.keys().cloned().collect();
@@ -210,6 +213,9 @@ impl FolderWatcher {
                         let folder = path.as_path();
                         let watched = watcher.watch(folder, RecursiveMode::NonRecursive).is_ok();
                         checked.insert(key.clone());
+                        if watched && wanted.contains_key(&key) {
+                            fresh.push(path.clone());
+                        }
                         asked.insert(key, (path, watched));
                     }
                 }
@@ -246,7 +252,7 @@ impl FolderWatcher {
                     unwatched(failed);
                 }
                 for tell in told {
-                    let _ = tell.send(());
+                    let _ = tell.send(fresh.clone());
                 }
             }
         })?;
@@ -254,9 +260,10 @@ impl FolderWatcher {
     }
 
     /// Watches exactly `paths` from now on: the new ones are watched, the ones gone let go. Returns at
-    /// once; the receiver hears when that is done. A folder to be moved or deleted waits for it: Windows
-    /// keeps a folder in place while a folder inside it is watched.
-    pub fn set(&self, paths: Vec<PathBuf>) -> mpsc::Receiver<()> {
+    /// once; the receiver hears when that is done, with the folders newly watched, which changed unseen
+    /// if they were listed before. A folder to be moved or deleted waits for it: Windows keeps a folder
+    /// in place while a folder inside it is watched.
+    pub fn set(&self, paths: Vec<PathBuf>) -> mpsc::Receiver<Vec<PathBuf>> {
         let (tell, told) = mpsc::channel();
         let _ = self.wanted.send(WatchCommand::Set(paths, tell));
         told
@@ -335,6 +342,12 @@ mod tests {
         None
     }
 
+    /// What the watcher tells once it watches what it was set to: the folders newly watched, which
+    /// changed unseen while they were listed and not yet watched.
+    fn listed_again(told: mpsc::Receiver<Vec<PathBuf>>) -> Vec<PathBuf> {
+        told.recv().unwrap()
+    }
+
     /// Waits out the batches still arriving.
     fn drain(changes: &Mutex<Changes>, quiet: Duration) {
         while next(changes, quiet).is_some() {}
@@ -363,9 +376,9 @@ mod tests {
         let (missed, unwatched) = mpsc::channel();
         let watcher = FolderWatcher::new(changes.clone(), || {}, move |paths| missed.send(paths).unwrap()).unwrap();
         let path = |dir: &tempfile::TempDir| dir.path().to_owned();
-        watcher.set(vec![path(&a)]);
+        assert_eq!(listed_again(watcher.set(vec![path(&a)])), [path(&a)]);
         assert!(reported(a.path(), &changes));
-        watcher.set(vec![path(&b)]);
+        assert_eq!(listed_again(watcher.set(vec![path(&b)])), [path(&b)]);
         assert!(reported(b.path(), &changes));
         // Let go of, `a` reports nothing more. `b` itself may still turn up: its parent, watched for a
         // folder taking its place, tells of it whenever Windows gets round to updating the folder's times.
@@ -397,7 +410,7 @@ mod tests {
         std::fs::create_dir(&path).unwrap();
         let changes = Arc::new(Mutex::new(Changes::default()));
         let watcher = FolderWatcher::new(changes.clone(), || {}, |_| {}).unwrap();
-        watcher.set(vec![path.clone()]);
+        assert_eq!(listed_again(watcher.set(vec![path.clone()])), std::slice::from_ref(&path));
         assert!(reported(&path, &changes));
         std::fs::rename(&path, dir.path().join("old")).unwrap();
         std::fs::create_dir(&path).unwrap();

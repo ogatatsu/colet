@@ -26,6 +26,26 @@ fn reloads_only_the_folders_a_change_names(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn lists_a_folder_again_once_it_is_watched_for_what_changed_before(cx: &mut TestAppContext) {
+    // A folder on disk, which the watcher watches, beside one it cannot.
+    let dir = tempfile::tempdir().unwrap();
+    let real = dir.path().to_str().unwrap().to_owned();
+    let gone = r"Q:\not-there";
+    let fake = Arc::new(Fake {
+        roots: vec![Entry::folder(&real, "real"), Entry::folder(gone, "gone")],
+        ..Fake::default().with_folders(&[(&real, vec![]), (gone, vec![])])
+    });
+    let ui = open(cx, fake.clone());
+    ui.click(cx, row(real.as_str()));
+    settle(cx);
+    // Listed as it opened, and again once watched: what came in between shows.
+    assert_eq!(listings_of(&fake, &real), 2);
+    ui.click(cx, row(gone));
+    settle(cx);
+    assert_eq!(listings_of(&fake, gone), 1);
+}
+
+#[gpui_kit::test]
 fn reloads_the_results_when_everything_says_they_changed(cx: &mut TestAppContext) {
     let fake = Arc::new(Fake::default().with_results(vec![file(r"D:\x.txt")]));
     let ui = open(cx, fake.clone());
@@ -63,7 +83,7 @@ fn refreshes_the_pages_in_sight_and_picked_after_a_change_overtaken_by_paginatio
     let id = ui.read(cx, |v| v.state.columns[1].id);
     ui.view.update(cx, |v, _| {
         let c = &mut v.state.columns[1];
-        c.selected = vec![r"D:\0400.txt".into()];
+        c.selected = vec![r"D:\0400.txt".into()].into();
         c.focused = c.selected.first().cloned();
     });
     fake.results.lock().unwrap().remove(0);
@@ -85,7 +105,7 @@ fn refreshes_the_pages_in_sight_and_picked_after_a_change_overtaken_by_paginatio
     settle(cx);
     ui.view.update(cx, |v, _| {
         let c = &mut v.state.columns[1];
-        c.selected = vec![r"D:\0700.txt".into()];
+        c.selected = vec![r"D:\0700.txt".into()].into();
         c.focused = c.selected.first().cloned();
     });
     fake.hear_change();

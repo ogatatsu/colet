@@ -84,7 +84,7 @@ impl State {
         }
         let (query, filter, narrow) = (query.to_owned(), filter.map(str::to_owned), narrow.map(str::to_owned));
         let mut home = self.columns.swap_remove(0);
-        home.selected = vec![path.clone()];
+        home.selected = vec![path.clone()].into();
         home.focused = Some(path);
         let search = self.column(Kind::Search, Path::new(""), None);
         self.columns = vec![home, search];

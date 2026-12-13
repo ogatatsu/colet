@@ -5,8 +5,9 @@ use std::path::PathBuf;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Ole::{DROPEFFECT_COPY, DROPEFFECT_LINK, DROPEFFECT_MOVE, IDropSource, RevokeDragDrop};
 use windows::Win32::UI::HiDpi::GetSystemMetricsForDpi;
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
 use windows::Win32::UI::Shell::{IDataObjectAsyncCapability, SHDoDragDrop};
-use windows::Win32::UI::WindowsAndMessaging::{SM_CXDRAG, SM_CYDRAG};
+use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXDRAG, SM_CYDRAG, SM_SWAPBUTTON};
 use windows::core::{Interface, Result};
 
 use super::Owner;
@@ -43,6 +44,14 @@ impl Dragged {
 /// Windows' own drags do: out of a box this wide and high centered on where it was pressed.
 pub fn drag_distance(dpi: u32) -> (i32, i32) {
     unsafe { ((GetSystemMetricsForDpi(SM_CXDRAG, dpi) / 2).max(1), (GetSystemMetricsForDpi(SM_CYDRAG, dpi) / 2).max(1)) }
+}
+
+/// The button a drag is held by, the left one unless the mouse's buttons are swapped, is down now.
+pub fn drag_button_down() -> bool {
+    let button = if unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0 { VK_RBUTTON } else { VK_LBUTTON };
+    // The high bit: down as of now, not as of the last message read.
+    let state = unsafe { GetAsyncKeyState(button.0 as i32) };
+    state < 0
 }
 
 /// Takes nothing dropped on the window `owner`: Colet opens nothing dropped on it, so a drag over it,

@@ -201,6 +201,7 @@ impl Colet {
         let Some(Parked { front: incoming, keys }) = self.tabs.take_parked(index) else { return };
         let left = self.keys(window, cx);
         let outgoing = self.swap_in(incoming, cx);
+        self.redress_narrow_fields(window, cx);
         self.tabs.bring_to_front(index, Parked { front: outgoing, keys: left });
         let query = self.state.query.clone();
         self.search.update(cx, |search, cx| search.show(&query, window, cx));

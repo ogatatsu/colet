@@ -80,7 +80,7 @@ impl State {
         let mut state = Self::new();
         let id = state.columns[0].id;
         state.columns[0] =
-            Column { id, selected: Vec::new(), focused: None, hid: None, anchor: None, base: None, pick: None, ..home.clone() };
+            Column { id, selected: PathList::default(), focused: None, hid: None, anchor: None, base: None, pick: None, ..home.clone() };
         state.select(0, vec![key.to_owned()]);
         state.past.clear();
         state
@@ -111,11 +111,11 @@ impl State {
             match self.columns.get(index + 1 + k) {
                 Some(old) if old.path == spec.path => {
                     let mut old = old.clone();
-                    let same_selection = spec.selected.as_ref().is_none_or(|s| *s == old.selected);
+                    let same_selection = spec.selected.as_ref().is_none_or(|s| *s == *old.selected);
                     if !(same_selection && old.highlight == spec.highlight) {
                         unchanged = false;
                         if let Some(selected) = spec.selected {
-                            old.selected = selected;
+                            old.selected = selected.into();
                         }
                         old.focused = spec.highlight.clone().or_else(|| old.selected.last().cloned());
                         old.highlight = spec.highlight;
@@ -125,7 +125,7 @@ impl State {
                 _ => {
                     unchanged = false;
                     let mut fresh = self.column(Kind::Folder, &spec.path, spec.highlight);
-                    fresh.selected = spec.selected.unwrap_or_default();
+                    fresh.selected = spec.selected.unwrap_or_default().into();
                     fresh.focused = fresh.selected.last().cloned();
                     next.push(fresh);
                 }
@@ -145,7 +145,7 @@ impl State {
         let mut columns = vec![home];
         for spec in reveal_chain(&entry) {
             let mut c = self.column(Kind::Folder, &spec.path, spec.highlight.clone());
-            c.selected = spec.selected.unwrap_or_default();
+            c.selected = spec.selected.unwrap_or_default().into();
             c.focused = spec.highlight.or_else(|| c.selected.last().cloned());
             columns.push(c);
         }
@@ -184,14 +184,14 @@ impl State {
         // The deepest folder points on toward the path, then the folders below it open.
         if let Some(spec) = specs.next() {
             let c = &mut self.columns[index];
-            c.selected = spec.selected.unwrap_or_default();
+            c.selected = spec.selected.unwrap_or_default().into();
             c.focused = spec.highlight.clone().or_else(|| c.selected.last().cloned());
             c.highlight = spec.highlight;
         }
         self.columns.truncate(index + 1);
         for spec in specs {
             let mut c = self.column(Kind::Folder, &spec.path, spec.highlight.clone());
-            c.selected = spec.selected.unwrap_or_default();
+            c.selected = spec.selected.unwrap_or_default().into();
             c.focused = spec.highlight.or_else(|| c.selected.last().cloned());
             self.columns.push(c);
         }

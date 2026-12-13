@@ -109,7 +109,9 @@ impl Colet {
             let target = child(parent, &name);
             *checking = Some(name.clone());
             let (backend, dialog) = (self.backend.clone(), input.entity_id());
-            let asked = cx.background_executor().spawn(async move { backend.path_kind(&target) != PathKind::Gone });
+            // Taken only when found: one that could not be told is sent, and the shell says what it finds.
+            let asked =
+                cx.background_executor().spawn(async move { matches!(backend.path_kind(&target), PathKind::Folder | PathKind::File) });
             cx.spawn_in(window, async move |this, cx| {
                 let exists = asked.await;
                 this.update_in(cx, |this, window, cx| this.name_checked(dialog, name, exists, window, cx)).ok();

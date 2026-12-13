@@ -52,6 +52,18 @@ fn lets_go_of_what_it_drags_until_the_app_dropped_in_is_done_with_it(cx: &mut Te
 }
 
 #[gpui_kit::test]
+fn starts_no_drag_once_the_button_is_let_go_of_before_the_watcher_lets_go(cx: &mut TestAppContext) {
+    let (fake, ui) = in_work(cx);
+    fake.drag_let_go.store(true, Ordering::Relaxed);
+    // A folder open beside, which the watcher lets go of before a drag may start.
+    ui.press_and_move(cx, row(r"D:\work"), far());
+    settle(cx);
+    assert!(fake.dragged.lock().unwrap().is_empty());
+    // What it let go of is watched again.
+    assert!(ui.read(cx, |v| v.watching.carried.is_empty()));
+}
+
+#[gpui_kit::test]
 fn picks_a_row_out_of_the_selection_and_drags_it_alone(cx: &mut TestAppContext) {
     let (fake, ui) = in_work(cx);
     ui.click_with(cx, row(r"D:\work\b.txt"), Modifiers::control());

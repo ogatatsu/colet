@@ -2,14 +2,19 @@
 //! pressed and moved far enough carries the selection if it is part of it, or else is picked and carried
 //! alone. Windows runs the drag; nothing is dropped back in Colet.
 use std::path::PathBuf;
+use std::sync::mpsc;
 
 use gpui_kit::*;
 
 use crate::words;
-use crate::{app::Colet, notices::Tone, state::HomeKey};
+use crate::{app::Colet, notices::Tone, ops::Carried, state::HomeKey};
 
 /// How often it asks whether the app the rows were dropped in is done writing them out.
 const WRITING_POLL: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// How long it waits at a time for the watcher to let go of what it drags, before it asks whether the
+/// button is still down.
+const RELEASE_POLL: std::time::Duration = std::time::Duration::from_millis(15);
 
 /// A row the left button went down on, which a drag may start from.
 #[derive(Clone, Debug)]
@@ -50,7 +55,7 @@ impl Colet {
     fn drag_out(&mut self, press: Press, window: &mut Window, cx: &mut Context<Self>) {
         let Press { index, path, .. } = press;
         let Some(column) = self.state.columns.get(index) else { return };
-        let paths: Vec<PathBuf> = if column.selected.contains(&path) {
+        let paths: Vec<PathBuf> = if column.selected.holds(&path) {
             column.shown_selected().iter().map(|p| HomeKey::on_disk(p).into_owned()).collect()
         } else {
             self.pick(index, path.clone(), window, cx);
@@ -58,12 +63,36 @@ impl Colet {
         };
         cx.notify();
         // The app it is dropped in may move it: it goes unwatched, with the folders inside it, until that
-        // app is done. Let go of by the time it is dropped, as the watcher closes them at once.
-        let carry = self.carry(&paths, cx).id;
+        // app is done.
+        let Carried { id: carry, released } = self.carry(&paths, cx);
         let (backend, owner) = (self.backend.clone(), self.owner);
         // Out of this update, on this thread: the drag runs the window's messages until it ends, and
         // they draw the window and reach the app meanwhile.
         cx.spawn(async move |this, cx| {
+            // It starts once the watcher has let go, which a share slow to answer may hold up, and not at
+            // all once the button is let go of meanwhile: the shell would drop it where the pointer is.
+            let mut released = released;
+            loop {
+                if !backend.drag_button_down() {
+                    this.update(cx, |this, cx| {
+                        this.let_go_of_home(cx);
+                        this.put_down(carry, cx);
+                    })
+                    .ok();
+                    return;
+                }
+                let Some(waiting) = released.take() else { break };
+                let (waiting, done) = cx
+                    .background_executor()
+                    .spawn(async move {
+                        let heard = waiting.recv_timeout(RELEASE_POLL);
+                        (waiting, !matches!(heard, Err(mpsc::RecvTimeoutError::Timeout)))
+                    })
+                    .await;
+                if !done {
+                    released = Some(waiting);
+                }
+            }
             let dragged = backend.drag_out(&paths, owner);
             // Dropped: the button is up, though Windows kept its release from the window.
             this.update(cx, |this, cx| this.let_go_of_home(cx)).ok();

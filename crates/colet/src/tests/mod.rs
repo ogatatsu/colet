@@ -108,6 +108,8 @@ struct Fake {
     opened: Mutex<Vec<String>>,
     /// Paths that Windows has no app to open with.
     unopenable: Mutex<Vec<String>>,
+    /// Paths that cannot be told there or gone, as access to them is denied.
+    unreachable: Mutex<Vec<String>>,
     /// What each Explorer window was asked to show selected.
     revealed: Mutex<Vec<Vec<String>>>,
     /// What each properties dialog was asked to show.
@@ -118,6 +120,8 @@ struct Fake {
     sent: Mutex<Vec<(String, Vec<String>, bool)>>,
     /// What each drag out carried.
     dragged: Mutex<Vec<Vec<String>>>,
+    /// The button a drag is held by was let go of, while set: a drag waiting to start starts not.
+    drag_let_go: AtomicBool,
     /// The app the drag was dropped in is still writing it out, while set.
     drag_writing: Arc<AtomicBool>,
     /// What QuickLook was told, in order; it is not running while `no_quick_look` is set.
@@ -383,6 +387,9 @@ impl Backend for Fake {
     }
 
     fn path_kind(&self, path: &Path) -> PathKind {
+        if self.unreachable.lock().unwrap().iter().any(|p| Path::new(p) == path) {
+            return PathKind::Unknown;
+        }
         let folders = self.folders.lock().unwrap();
         match folders.values().flatten().find(|e| e.path == path) {
             Some(e) if e.directory => PathKind::Folder,
@@ -419,6 +426,10 @@ impl Backend for Fake {
         self.dragged.lock().unwrap().push(paths.iter().map(|p| text(p)).collect());
         let writing = self.drag_writing.clone();
         Ok(Box::new(move || writing.load(Ordering::Relaxed)))
+    }
+
+    fn drag_button_down(&self) -> bool {
+        !self.drag_let_go.load(Ordering::Relaxed)
     }
 
     fn quick_look(&self, message: QuickLookMessage, path: PathBuf) -> mpsc::Receiver<Result<(), QuickLookError>> {

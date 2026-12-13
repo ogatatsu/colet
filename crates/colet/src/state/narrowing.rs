@@ -210,7 +210,7 @@ impl State {
             return;
         }
         if let Some(filter) = c.narrow.take() {
-            c.entries = filter.all;
+            c.entries = filter.all.into();
             // All show again: the keys go back to the row the filter took them off, unless it hides it
             // still.
             if text.is_none() {

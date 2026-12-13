@@ -137,7 +137,7 @@ impl Colet {
     fn row_look(&self, index: usize, entry: &Entry, marked: bool, keys: bool, cx: &App) -> RowLook {
         let c = &self.state.columns[index];
         let kind = c.kind;
-        let selected = c.selected.contains(&entry.path);
+        let selected = c.selected.holds(&entry.path);
         let key = HomeKey::of(&entry.path);
         // Home lights the saved search that is running, narrowed and ordered as it was kept.
         let highlighted = c.highlight.as_ref() == Some(&entry.path)
@@ -241,7 +241,7 @@ impl Colet {
                 MouseButton::Right,
                 cx.listener(move |this, event: &MouseDownEvent, window, cx| {
                     cx.stop_propagation();
-                    let selected = this.state.columns.get(index).is_some_and(|c| c.selected.contains(&menu_path));
+                    let selected = this.state.columns.get(index).is_some_and(|c| c.selected.holds(&menu_path));
                     let paths = (!selected).then(|| vec![menu_path.clone()]);
                     this.open_menu(index, paths, event.position, window, cx);
                 }),

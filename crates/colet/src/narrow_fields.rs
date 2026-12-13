@@ -108,6 +108,15 @@ impl NarrowFields {
 }
 
 impl Colet {
+    /// The fields of a tab brought to the front take the language and the theme as they are now: made
+    /// while it was in front before, they missed what changed while it was behind.
+    pub fn redress_narrow_fields(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        for input in self.narrow_fields.values().map(|field| field.input.clone()).collect::<Vec<_>>() {
+            input.update(cx, |input, cx| input.set_placeholder(words::column::narrow_placeholder(), window, cx));
+            cx.palette().style_input(&input, cx);
+        }
+    }
+
     /// Keeps the columns' fields in step with the columns; see [`NarrowFields::sync`].
     pub fn sync_narrow_fields(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.narrow_fields.sync(&self.state.columns, window, cx);
@@ -197,7 +206,7 @@ impl Colet {
         let c = &self.state.columns[index];
         let shown = c.focused.clone().filter(|path| c.entry(path).is_some());
         let Some(path) = shown.or_else(|| c.entries.first().map(|e| e.path.clone())) else { return };
-        if c.selected.contains(&path) {
+        if c.selected.holds(&path) {
             self.state.columns[index].focused = Some(path);
             self.leave_narrow_field(id, window, cx);
         } else {

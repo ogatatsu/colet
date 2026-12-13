@@ -54,6 +54,12 @@ impl SavedSearch {
     pub fn key(&self) -> PathBuf {
         HomeKey::search(&self.query, self.filter.as_deref(), self.narrow.as_deref(), self.order).key()
     }
+
+    /// What tells it apart from another, its key as text exactly: compared as a path, a query's slashes
+    /// would be taken for separators, and one ending in a slash for one without.
+    pub fn pin(&self) -> std::ffi::OsString {
+        self.key().into_os_string()
+    }
 }
 
 /// A folder kept in home, narrowed to some names or not. An empty name shows the folder's own.
@@ -284,12 +290,12 @@ impl Settings {
             search.narrow = search.narrow.as_deref().and_then(narrowing);
             // Its pin follows it to the search it is now.
             let is = search.key();
-            for pin in self.pinned.iter_mut().filter(|pin| **pin == was) {
+            for pin in self.pinned.iter_mut().filter(|pin| pin.as_os_str() == was.as_os_str()) {
                 *pin = is.clone();
             }
         }
         let mut seen = std::collections::HashSet::new();
-        self.saved_searches.retain(|s| !s.query.trim().is_empty() && seen.insert(s.key()));
+        self.saved_searches.retain(|s| !s.query.trim().is_empty() && seen.insert(s.pin()));
         for favorite in &mut self.favorites {
             let was = favorite.home_key().pin();
             favorite.narrow = favorite.narrow.as_deref().and_then(narrowing);
@@ -304,7 +310,7 @@ impl Settings {
         let mut seen = std::collections::HashSet::new();
         self.favorites.retain(|f| !f.path.as_os_str().is_empty() && seen.insert(f.home_key().pin()));
         // A pin is one of each row, and goes with the saved search or narrowed favorite it pins.
-        let saved: std::collections::HashSet<PathBuf> = self.saved_searches.iter().map(SavedSearch::key).collect();
+        let saved: std::collections::HashSet<std::ffi::OsString> = self.saved_searches.iter().map(SavedSearch::pin).collect();
         let narrowed: std::collections::HashSet<std::ffi::OsString> =
             self.favorites.iter().filter(|f| f.narrow.is_some()).map(|f| f.home_key().pin()).collect();
         let mut seen = std::collections::HashSet::new();
@@ -312,7 +318,7 @@ impl Settings {
             let key = HomeKey::of(pin);
             !pin.as_os_str().is_empty()
                 && match &key {
-                    HomeKey::Search { .. } => saved.contains(pin),
+                    HomeKey::Search { .. } => saved.contains(pin.as_os_str()),
                     HomeKey::Folder { narrow: Some(_), .. } => narrowed.contains(&key.pin()),
                     HomeKey::Folder { narrow: None, .. } => true,
                 }
@@ -745,6 +751,23 @@ mod tests {
         );
         let written = serde_json::to_string(&settings).unwrap();
         assert_eq!(serde_json::from_str::<Settings>(&written).unwrap().pinned, settings.pinned);
+    }
+
+    #[test]
+    fn keeps_saved_searches_apart_that_differ_only_in_slashes() {
+        let search =
+            |query: &str| SavedSearch { name: String::new(), query: query.into(), filter: None, narrow: None, order: Order::default() };
+        // As paths, these would be one: a slash either way, a trailing one, and a repeated one alike.
+        let queries = [r"regex:a/b", r"regex:a\b", r"regex:a/b/", r"regex:a//b"];
+        let mut settings = Settings {
+            saved_searches: queries.iter().map(|q| search(q)).collect(),
+            pinned: vec![search(r"regex:a/b/").key(), search(r"regex:a\b").key()],
+            ..Settings::default()
+        };
+        settings.normalize();
+        assert_eq!(settings.saved_searches.iter().map(|s| s.query.as_str()).collect::<Vec<_>>(), queries);
+        assert_eq!(settings.pinned, [search(r"regex:a/b/").key(), search(r"regex:a\b").key()]);
+        assert_eq!(settings.saved(r"regex:a//b", None, None, Order::default()).map(|s| s.query.as_str()), Some(r"regex:a//b"));
     }
 
     #[test]

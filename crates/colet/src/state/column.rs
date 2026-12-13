@@ -21,10 +21,13 @@ pub struct Column {
     /// The folder a folder column lists; empty for the others.
     pub path: PathBuf,
     /// Shared, so a filter, a page or a frame takes them up without copying them.
-    pub entries: Vec<Arc<Entry>>,
+    pub entries: PathList<Arc<Entry>>,
     /// How many there are in all, of which `entries` may be the first pages.
     pub total: usize,
-    pub selected: Vec<PathBuf>,
+    /// How many of them the listings read so far, where the next page starts: more than `entries` holds
+    /// when a page brought some it listed already, as results added above them push them down a page.
+    pub(super) fetched: usize,
+    pub selected: PathList<PathBuf>,
     /// The row the keys are on.
     pub focused: Option<PathBuf>,
     /// The row the keys were on until a filter hid it: they go back to it once it shows again, unless
@@ -49,6 +52,17 @@ pub struct Column {
     pub entering: bool,
     /// A column narrowed to some names: `entries` then holds only those.
     pub narrow: Option<Narrowing>,
+    /// What the picks are to the rows, told for the lists as they stand: asked on every frame.
+    pub(super) fit: std::cell::Cell<Option<Fit>>,
+}
+
+/// Whether every pick is among the rows, and every row picked, for the rows and the picks of two
+/// generations.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Fit {
+    lists: (u64, u64),
+    all_listed: bool,
+    all_picked: bool,
 }
 
 impl Column {
@@ -65,9 +79,10 @@ impl Column {
             id,
             kind,
             path: path.into(),
-            entries: Vec::new(),
+            entries: PathList::default(),
             total: 0,
-            selected: Vec::new(),
+            fetched: 0,
+            selected: PathList::default(),
             focused: None,
             hid: None,
             loading: true,
@@ -79,6 +94,7 @@ impl Column {
             pick: None,
             entering: false,
             narrow: None,
+            fit: std::cell::Cell::new(None),
         }
     }
 
@@ -106,12 +122,28 @@ impl Column {
 
     /// Every row it shows is picked, and it shows some.
     pub fn all_selected(&self) -> bool {
-        if self.entries.is_empty() || self.selected.len() < self.entries.len() {
-            return false;
+        self.fit().all_picked
+    }
+
+    /// What the picks are to the rows: worked out once for the lists as they stand, each pick or row looked
+    /// up in the other rather than searched for, and kept until either changes.
+    fn fit(&self) -> Fit {
+        let lists = (self.entries.generation(), self.selected.generation());
+        if let Some(fit) = self.fit.get().filter(|fit| fit.lists == lists) {
+            return fit;
         }
-        // Asked on every frame, so a set: a list searched per row is quadratic in a large folder.
-        let selected: HashSet<&Path> = self.selected.iter().map(PathBuf::as_path).collect();
-        self.entries.iter().all(|e| selected.contains(e.path.as_path()))
+        let all_listed = self.selected.iter().all(|p| self.entries.holds(p));
+        let all_picked = !self.entries.is_empty()
+            && self.selected.len() >= self.entries.len()
+            && self.entries.iter().all(|e| self.selected.holds(&e.path));
+        let fit = Fit { lists, all_listed, all_picked };
+        self.fit.set(Some(fit));
+        fit
+    }
+
+    /// Where the search results' next page starts, while they have more to read and nothing on its way.
+    pub fn next_page(&self) -> Option<usize> {
+        (self.kind == Kind::Search && self.error.is_none() && !self.loading && self.fetched < self.total).then_some(self.fetched)
     }
 
     /// Loading with nothing listed yet: its total is not known, not 0.
@@ -128,7 +160,7 @@ impl Column {
     }
 
     pub fn entry(&self, path: &Path) -> Option<&Entry> {
-        self.entries.iter().find(|e| e.path == path).map(|e| &**e)
+        self.entries.find(path).map(|e| &**e)
     }
 
     /// What it is narrowed to, as a favorite or saved search keeps it.
@@ -150,13 +182,10 @@ impl Column {
     /// they opened open. Told by what it lists, not by whether a filter is set: the search results
     /// let go of their filter before Everything answers, and still list only what it let through.
     pub fn shown_selected(&self) -> Cow<'_, [PathBuf]> {
-        if self.selected.is_empty() {
+        // Asked on every frame: told once for the lists as they stand, rather than the rows gathered anew.
+        if self.fit().all_listed {
             return Cow::Borrowed(&self.selected);
         }
-        let listed: HashSet<&Path> = self.entries.iter().map(|e| e.path.as_path()).collect();
-        if self.selected.iter().all(|p| listed.contains(p.as_path())) {
-            return Cow::Borrowed(&self.selected);
-        }
-        self.selected.iter().filter(|p| listed.contains(p.as_path())).cloned().collect()
+        self.selected.iter().filter(|p| self.entries.holds(p)).cloned().collect()
     }
 }

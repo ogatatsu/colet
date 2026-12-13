@@ -478,9 +478,7 @@ impl Colet {
     /// The search results load their next page once the list nears its end.
     pub fn more(&mut self, id: ColumnId, cx: &mut Context<Self>) {
         let Some(index) = self.state.index_of(id) else { return };
-        let c = &self.state.columns[index];
-        if c.kind == Kind::Search && c.error.is_none() && !c.loading && c.entries.len() < c.total {
-            let offset = c.entries.len();
+        if let Some(offset) = self.state.columns[index].next_page() {
             self.load(id, offset, true, cx);
         }
     }
@@ -491,7 +489,7 @@ impl Colet {
     /// shares, which no change tells of, are read again with F5 only.
     ///
     /// [`Watching::set`]: crate::watching::Watching::set
-    pub(crate) fn watch(&mut self, cx: &mut Context<Self>) -> Option<mpsc::Receiver<()>> {
+    pub(crate) fn watch(&mut self, cx: &mut Context<Self>) -> Option<mpsc::Receiver<Vec<PathBuf>>> {
         let paths: Vec<PathBuf> = self
             .state
             .columns
@@ -503,6 +501,21 @@ impl Colet {
             self.notify(words::window::cannot_start_watching(&error), Tone::Error, cx);
             None
         })
+    }
+
+    /// Watches as [`watch`](Self::watch) does, and lists again the folders newly watched once they are:
+    /// listed as their columns opened, before the watch on them began, they may have changed unseen in
+    /// between.
+    pub(crate) fn watch_and_list_again(&mut self, cx: &mut Context<Self>) {
+        let Some(told) = self.watch(cx) else { return };
+        let fresh = cx.background_executor().spawn(async move { told.recv().unwrap_or_default() });
+        cx.spawn(async move |this, cx| {
+            let fresh = fresh.await;
+            if !fresh.is_empty() {
+                this.update(cx, |this, cx| this.files_changed(Changes::Paths(fresh.into_iter().collect()), cx)).ok();
+            }
+        })
+        .detach();
     }
 
     /// The tab in front searches no more, as another without a search came to the front, or its search

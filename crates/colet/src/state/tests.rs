@@ -33,7 +33,7 @@ fn paths(s: &State) -> Vec<&str> {
 
 /// Each folder column after home: its path, selection and highlight.
 fn chain(s: &State) -> Vec<(PathBuf, Vec<PathBuf>, Option<PathBuf>)> {
-    s.columns[1..].iter().map(|c| (c.path.clone(), c.selected.clone(), c.highlight.clone())).collect()
+    s.columns[1..].iter().map(|c| (c.path.clone(), c.selected.to_vec(), c.highlight.clone())).collect()
 }
 
 fn link(path: &str, selected: &[&str], highlight: Option<&Path>) -> (PathBuf, Vec<PathBuf>, Option<PathBuf>) {
@@ -54,8 +54,8 @@ fn removes_vanished_selection_and_focus_after_a_refresh() {
         let mut s = State::new();
         let (kept, gone) = (file(r"D:\kept"), file(r"D:\gone"));
         let mut c = s.column(kind, Path::new(""), None);
-        c.entries = vec![Arc::new(kept.clone()), Arc::new(gone.clone())];
-        c.selected = vec![kept.path.clone(), gone.path.clone()];
+        c.entries = vec![Arc::new(kept.clone()), Arc::new(gone.clone())].into();
+        c.selected = vec![kept.path.clone(), gone.path.clone()].into();
         c.focused = Some(gone.path.clone());
         c.request = 2;
         let id = c.id;
@@ -93,7 +93,7 @@ fn keeps_selections_on_appended_pages_but_drops_unloaded_selections_on_refresh()
     let id = s.columns[1].id;
     s.load(id, 2, false);
     s.page(id, 2, entries[..500].to_vec(), 501, 0, &HashSet::new());
-    s.columns[1].selected = one(&first);
+    s.columns[1].selected = one(&first).into();
     s.columns[1].focused = Some(first.clone());
     s.page(id, 2, entries[500..].to_vec(), 501, 500, &HashSet::new());
     assert_eq!(s.columns[1].entries.len(), 501);
@@ -482,7 +482,7 @@ fn runs_a_saved_search_picked_in_home_keeping_homes_pick() {
 fn makes_the_search_afresh_on_reset_and_leaves_home_be() {
     let mut s = State::new();
     s.set_query("x");
-    s.columns[1].selected = one(r"D:\x");
+    s.columns[1].selected = one(r"D:\x").into();
     let (home, search) = (s.columns[0].id, s.columns[1].id);
     s.reset_search();
     assert_eq!(s.columns[0].id, home);
@@ -636,6 +636,33 @@ fn picks_what_was_pasted_once_listed() {
     s.page(id, 5, vec![file(r"D:\a"), file(r"D:\a - コピー"), file(r"D:\b")], 3, 0, &HashSet::new());
     assert_eq!(s.columns[1].selected, all(&[r"D:\a - コピー", r"D:\b"]));
     assert!(s.columns[1].pick.is_none());
+}
+
+#[test]
+fn picks_what_was_pasted_as_each_of_it_is_listed_until_something_else_is_picked() {
+    let mut s = drive(vec![file(r"D:\x")]);
+    s.set_active(1);
+    let id = s.columns[1].id;
+    let answer = |s: &mut State, request: u64, names: &[&str]| {
+        s.load(id, request, true);
+        let entries: Vec<Entry> = names.iter().map(|n| file(n)).collect();
+        s.page(id, request, entries, names.len(), 0, &HashSet::new());
+    };
+    // Written out one at a time, as the shell writes Outlook's attachments.
+    s.pasted(Path::new(r"D:\"), &[r"D:\a.pdf".into(), r"D:\b.pdf".into(), r"D:\c.pdf".into()]);
+    answer(&mut s, 2, &[r"D:\a.pdf", r"D:\x"]);
+    assert_eq!(s.columns[1].selected, one(r"D:\a.pdf"));
+    answer(&mut s, 3, &[r"D:\a.pdf", r"D:\b.pdf", r"D:\x"]);
+    assert_eq!(s.columns[1].selected, all(&[r"D:\a.pdf", r"D:\b.pdf"]));
+    answer(&mut s, 4, &[r"D:\a.pdf", r"D:\b.pdf", r"D:\c.pdf", r"D:\x"]);
+    assert_eq!(s.columns[1].selected, all(&[r"D:\a.pdf", r"D:\b.pdf", r"D:\c.pdf"]));
+    assert!(s.columns[1].pick.is_none());
+    // Picking something else meanwhile lets go of the rest.
+    s.pasted(Path::new(r"D:\"), &[r"D:\d.pdf".into(), r"D:\e.pdf".into()]);
+    answer(&mut s, 5, &[r"D:\d.pdf", r"D:\x"]);
+    s.select(1, one(r"D:\x"));
+    answer(&mut s, 6, &[r"D:\d.pdf", r"D:\e.pdf", r"D:\x"]);
+    assert_eq!(s.columns[1].selected, one(r"D:\x"));
 }
 
 #[test]
@@ -897,6 +924,43 @@ fn keeps_the_result_a_filter_takes_the_keys_off_to_go_back_to_once_it_shows() {
 }
 
 #[test]
+fn reads_the_next_page_of_results_past_what_it_read_not_past_what_it_lists() {
+    let result = |i: usize| file(&format!(r"D:\r{i}.txt"));
+    let mut s = State::new();
+    s.set_query("r");
+    let id = s.columns[1].id;
+    let answer = |s: &mut State, request: u64, offset: usize, entries: Vec<Entry>, total: usize| {
+        s.load(id, request, true);
+        s.page(id, request, entries, total, offset, &HashSet::new());
+    };
+    answer(&mut s, 1, 0, (0..2).map(result).collect(), 5);
+    assert_eq!(s.columns[1].next_page(), Some(2));
+    // One added above pushed r1 into the next page: it is listed once, and the page after starts past it.
+    answer(&mut s, 2, 2, vec![result(1), result(2)], 6);
+    assert_eq!(s.columns[1].entries.len(), 3);
+    assert_eq!(s.columns[1].next_page(), Some(4));
+    // A page of only what it lists already moves on all the same, here to the end.
+    answer(&mut s, 3, 4, vec![result(0), result(2)], 6);
+    assert_eq!((s.columns[1].entries.len(), s.columns[1].next_page()), (3, None));
+    // A page past the first that brings nothing is the end, whatever the total says.
+    let mut s = State::new();
+    s.set_query("r");
+    let id = s.columns[1].id;
+    s.load(id, 1, true);
+    s.page(id, 1, (0..2).map(result).collect(), 5, 0, &HashSet::new());
+    s.load(id, 2, true);
+    s.page(id, 2, Vec::new(), 5, 2, &HashSet::new());
+    assert_eq!(s.columns[1].next_page(), None);
+    // Loading, or unable to search, it reads nothing more.
+    s.load(id, 3, true);
+    s.page(id, 3, (0..2).map(result).collect(), 5, 0, &HashSet::new());
+    s.load(id, 4, false);
+    assert_eq!(s.columns[1].next_page(), None);
+    s.error(id, 4, "gone".into());
+    assert_eq!(s.columns[1].next_page(), None);
+}
+
+#[test]
 fn acts_only_on_the_results_listed_while_everything_answers_a_filter_lifted() {
     let results = vec![file(r"D:\a.txt"), file(r"D:\b.txt")];
     let mut s = State::new();
@@ -953,6 +1017,30 @@ fn a_column_that_could_not_be_listed_offers_no_row_and_picks_them_again_once_lis
             (one(r"D:\work\a.txt").as_slice(), Some(Path::new(r"D:\work\a.txt")))
         );
     }
+}
+
+#[test]
+fn lifts_the_results_filter_for_a_result_renamed_to_a_name_it_would_hide() {
+    let mut s = State::new();
+    s.set_query("txt");
+    let id = s.columns[1].id;
+    let answer = |s: &mut State, request: u64, entries: Vec<Entry>| {
+        s.load(id, request, true);
+        let total = entries.len();
+        s.page(id, request, entries, total, 0, &HashSet::new());
+    };
+    answer(&mut s, 1, vec![file(r"D:\report.txt"), file(r"D:\notes.txt")]);
+    s.set_narrowing(1, Some("rep"));
+    answer(&mut s, 2, vec![file(r"D:\report.txt")]);
+    s.select(1, one(r"D:\report.txt"));
+    // A name the filter still lets through keeps it.
+    s.renamed(Path::new(r"D:\report.txt"), Path::new(r"D:\report2.txt"));
+    assert_eq!(s.columns[1].narrowing().as_deref(), Some("rep"));
+    // One it would hide lifts it, so the search asked again finds it, picked.
+    s.renamed(Path::new(r"D:\report2.txt"), Path::new(r"D:\memo.txt"));
+    assert!(s.columns[1].narrow.is_none());
+    answer(&mut s, 3, vec![file(r"D:\memo.txt"), file(r"D:\notes.txt")]);
+    assert_eq!(s.columns[1].shown_selected().as_ref(), one(r"D:\memo.txt"));
 }
 
 #[test]

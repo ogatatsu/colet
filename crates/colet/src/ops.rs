@@ -102,7 +102,7 @@ pub enum OperationsEvent {
 /// they are.
 pub struct Carried {
     pub id: u64,
-    pub released: Option<std::sync::mpsc::Receiver<()>>,
+    pub released: Option<std::sync::mpsc::Receiver<Vec<PathBuf>>>,
 }
 
 impl EventEmitter<OperationsEvent> for Operations {}

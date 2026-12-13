@@ -499,7 +499,7 @@ impl Colet {
         self.update_settings(
             |s| match drag.shelf {
                 Shelf::Pinned => move_before(&mut s.pinned, |pin, key| HomeKey::of(pin).pin() == HomeKey::of(key).pin(), path, before),
-                Shelf::Search => move_before(&mut s.saved_searches, |s, key| s.key() == key, path, before),
+                Shelf::Search => move_before(&mut s.saved_searches, |s, key| s.pin() == key.as_os_str(), path, before),
                 Shelf::Favorite => move_before(&mut s.favorites, |f, key| f.home_key().pin() == HomeKey::of(key).pin(), path, before),
             },
             cx,
@@ -626,7 +626,7 @@ impl Colet {
         let edited = self.edited_search(cx)?;
         if edited.query.trim().is_empty() {
             Some("")
-        } else if edited.key() != original.key()
+        } else if edited.pin() != original.pin()
             && self.stored.settings().saved(&edited.query, edited.filter.as_deref(), edited.narrow.as_deref(), edited.order).is_some()
         {
             Some(words::home::search_saved_already())
@@ -643,13 +643,13 @@ impl Colet {
             return;
         };
         let original = original.clone();
-        let (was, is) = (original.key(), edited.key());
+        let (was, is) = (original.pin(), edited.key());
         self.update_settings(
             |s| {
-                if let Some(saved) = s.saved_searches.iter_mut().find(|saved| saved.key() == was) {
+                if let Some(saved) = s.saved_searches.iter_mut().find(|saved| saved.pin() == was) {
                     *saved = edited;
                     // Its pin follows it, where it was.
-                    for pin in s.pinned.iter_mut().filter(|pin| **pin == was) {
+                    for pin in s.pinned.iter_mut().filter(|pin| pin.as_os_str() == was) {
                         *pin = is.clone();
                     }
                 }

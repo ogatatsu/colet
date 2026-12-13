@@ -287,6 +287,22 @@ fn asks_whether_a_history_item_is_still_there_off_the_ui_thread_opening_only_the
 }
 
 #[gpui_kit::test]
+fn shows_a_history_item_it_cannot_reach_where_it_lives_not_as_gone(cx: &mut TestAppContext) {
+    let (fake, ui) = in_work(cx);
+    fake.unreachable.lock().unwrap().push(r"D:\work\b.txt".into());
+    ui.act(cx, |window, cx| {
+        ui.view.update(cx, |v, cx| {
+            v.show_history(true, None, window, cx);
+            v.history.update(cx, |history, cx| history.reveal(r"D:\work\b.txt".into(), window, cx));
+        });
+    });
+    settle(cx);
+    assert!(!ui.toasts(cx).iter().any(|t| t.contains("もうありません")), "{:?}", ui.toasts(cx));
+    assert!(ui.read(cx, |v| !v.overlays.is_history_open()));
+    assert_eq!(ui.selected(cx, 2), [r"D:\work\b.txt"]);
+}
+
+#[gpui_kit::test]
 fn makes_a_folder_and_picks_it(cx: &mut TestAppContext) {
     let (_, ui) = in_work(cx);
     ui.press(cx, "ctrl-shift-n");

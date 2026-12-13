@@ -32,6 +32,8 @@ pub enum PathKind {
     Folder,
     File,
     Gone,
+    /// It could not be told: access was denied, or the share stopped answering. Not the same as gone.
+    Unknown,
 }
 
 /// A search: the query, the sort, and from where how many results to load; `refresh` searches afresh.
@@ -120,6 +122,8 @@ pub trait Backend: Send + Sync + 'static {
     /// messages until the drag ends. What it returns tells, asked on the same thread, whether the app
     /// they were dropped in is still writing them out on a thread of its own.
     fn drag_out(&self, paths: &[PathBuf], owner: Owner) -> windows_core::Result<Box<dyn Fn() -> bool>>;
+    /// The button a drag out is held by is down now: let go of, a drag not yet started is not to start.
+    fn drag_button_down(&self) -> bool;
     /// Asks QuickLook to show `path`, in the order asked; what it returns tells how that went.
     fn quick_look(&self, message: quick_look::Message, path: PathBuf) -> mpsc::Receiver<Result<(), quick_look::Error>>;
 }
@@ -274,7 +278,8 @@ impl Backend for Live {
         match std::fs::symlink_metadata(path) {
             Ok(metadata) if metadata.file_attributes() & FILE_ATTRIBUTE_DIRECTORY != 0 => PathKind::Folder,
             Ok(_) => PathKind::File,
-            Err(_) => PathKind::Gone,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => PathKind::Gone,
+            Err(_) => PathKind::Unknown,
         }
     }
 
@@ -297,6 +302,10 @@ impl Backend for Live {
     fn drag_out(&self, paths: &[PathBuf], owner: Owner) -> windows_core::Result<Box<dyn Fn() -> bool>> {
         let dragged = shell::drag_out(paths, owner)?;
         Ok(Box::new(move || dragged.writing()))
+    }
+
+    fn drag_button_down(&self) -> bool {
+        shell::drag_button_down()
     }
 
     fn quick_look(&self, message: quick_look::Message, path: PathBuf) -> mpsc::Receiver<Result<(), quick_look::Error>> {

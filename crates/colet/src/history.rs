@@ -110,6 +110,9 @@ impl HistoryPanel {
         cx.emit(match kind {
             PathKind::Gone => HistoryEvent::Gone(path),
             PathKind::Folder | PathKind::File => HistoryEvent::Reveal { path, folder: kind == PathKind::Folder },
+            // Not told gone when it could not be told: shown where it lives, whose column says why it
+            // cannot be listed, if it cannot.
+            PathKind::Unknown => HistoryEvent::Reveal { path, folder: false },
         });
     }
 

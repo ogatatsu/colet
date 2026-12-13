@@ -69,7 +69,7 @@ impl State {
         };
         let c = &mut self.columns[index];
         let text = c.narrow.take().map(|f| {
-            c.entries = f.all;
+            c.entries = f.all.into();
             f.text
         });
         if c.entry(path).is_none() {

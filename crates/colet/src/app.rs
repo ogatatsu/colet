@@ -611,7 +611,7 @@ impl Colet {
                 self.load(id, 0, false, cx);
             }
         }
-        self.watch(cx);
+        self.watch_and_list_again(cx);
         if let Some(notice) = self.state.notice.take() {
             self.notify(notice, Tone::Info, cx);
         }

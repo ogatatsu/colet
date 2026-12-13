@@ -123,7 +123,7 @@ impl State {
             columns.push(self.column(Kind::Folder, path, highlight.clone()));
         }
         for (i, c) in columns.iter_mut().enumerate() {
-            c.selected = location.picks.get(i).cloned().unwrap_or_default();
+            c.selected = location.picks.get(i).cloned().unwrap_or_default().into();
             c.focused = c.selected.last().cloned();
         }
         let anchor = location.fold.and_then(|fold| {

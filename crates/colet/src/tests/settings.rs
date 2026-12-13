@@ -76,6 +76,23 @@ fn speaks_the_language_picked_in_the_preferences_at_once_and_keeps_it(cx: &mut T
 }
 
 #[gpui_kit::test]
+fn a_tab_behind_takes_the_language_picked_meanwhile_in_its_fields(cx: &mut TestAppContext) {
+    let (_, ui) = in_work(cx);
+    let placeholders = |ui: &Ui, cx: &mut TestAppContext| {
+        ui.read_app(cx, |v, app| {
+            v.narrow_fields.values().map(|f| f.input.read(app).presentation().placeholder().to_string()).collect::<HashSet<_>>()
+        })
+    };
+    assert_eq!(placeholders(&ui, cx), HashSet::from(["絞り込む".to_owned()]));
+    // Picked with another tab in front, and this one brought back.
+    ui.press(cx, "ctrl-t");
+    ui.act(cx, |window, cx| ui.view.update(cx, |v, cx| v.set_language(Language::English, window, cx)));
+    ui.press(cx, "ctrl-tab");
+    assert_eq!(ui.read(cx, |v| v.state.columns.len()), 3);
+    assert_eq!(placeholders(&ui, cx), HashSet::from(["Filter".to_owned()]));
+}
+
+#[gpui_kit::test]
 fn speaks_what_windows_shows_itself_in_until_one_is_picked(cx: &mut TestAppContext) {
     let fake = Arc::new(Fake { english_windows: AtomicBool::new(true), ..Fake::default() });
     let ui = open(cx, fake.clone());
