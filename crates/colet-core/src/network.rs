@@ -1,10 +1,12 @@
 //! A server's shares, and signing in to a server that will not let the user in as they are.
 use std::{
+    collections::HashMap,
+    ffi::OsString,
     io,
     path::{Path, PathBuf},
     sync::{
         Mutex, PoisonError,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, Ordering},
     },
 };
 
@@ -20,7 +22,7 @@ use windows_core::{PCWSTR, PWSTR};
 
 use crate::{
     entry::{Entry, Hiding},
-    paths::{ancestors, child, from_wide, is_server, shown},
+    paths::{ancestors, child, from_wide, is_server, path_key, shown},
     shell::Owner,
     wide::Wide,
 };
@@ -88,29 +90,43 @@ pub fn answers(server: &Path) -> bool {
 
 /// One sign-in is asked at a time.
 static ASKING: Mutex<()> = Mutex::new(());
-/// How many sign-ins have been asked, for a listing that waited on another's to tell it was.
-static ASKED: AtomicU64 = AtomicU64::new(0);
+/// How many sign-ins have been asked of each server, by its key, for a listing that waited on another's
+/// to tell it was asked of its own server: one to another server lets no one into this one.
+static ASKED: Mutex<Option<HashMap<OsString, u64>>> = Mutex::new(None);
 
-/// What a sign-in to the server holding `path` connects to: the share it is on, or for the server itself
-/// its IPC share, as Explorer does.
-fn connection(path: &Path) -> Option<PathBuf> {
+/// How many sign-ins have been asked of `server`.
+fn asked_of(server: &Path) -> u64 {
+    let asked = ASKED.lock().unwrap_or_else(PoisonError::into_inner);
+    asked.as_ref().and_then(|asked| asked.get(&path_key(server))).copied().unwrap_or(0)
+}
+
+/// One more sign-in asked of `server`.
+fn ask_of(server: &Path) {
+    let mut asked = ASKED.lock().unwrap_or_else(PoisonError::into_inner);
+    *asked.get_or_insert_with(HashMap::new).entry(path_key(server)).or_default() += 1;
+}
+
+/// The server, `\\server`, holding `path`, and what a sign-in to it connects to: the share `path` is
+/// on, or for the server itself its IPC share, as Explorer does.
+fn connection(path: &Path) -> Option<(PathBuf, PathBuf)> {
     let chain = ancestors(path);
     let server = chain.first().filter(|first| is_server(first))?;
-    Some(chain.get(1).cloned().unwrap_or_else(|| child(server, "IPC$")))
+    Some((server.clone(), chain.get(1).cloned().unwrap_or_else(|| child(server, "IPC$"))))
 }
 
 /// Does `attempt`, and when a server refuses the user as they are signed in, asks Windows to sign in to
 /// the server that holds `path`, which shows its own dialog for a name and password, then does it again.
-/// A listing that waited on another's sign-in tries again without asking a second time. Given up, the
-/// sign-in leaves the first error standing, as does `cancelled` set before the dialog shows: no one waits
-/// for that listing any more, so no one is asked.
+/// A listing that waited on another's sign-in to the same server tries again without asking a second
+/// time; one that waited on a sign-in to another server is still asked. Given up, the sign-in leaves the
+/// first error standing, as does `cancelled` set before the dialog shows: no one waits for that listing
+/// any more, so no one is asked.
 pub fn signing_in<T>(path: &Path, owner: Owner, cancelled: &AtomicBool, attempt: impl Fn() -> io::Result<T>) -> io::Result<T> {
-    let seen = ASKED.load(Ordering::SeqCst);
+    let Some((server, remote)) = connection(path) else { return attempt() };
+    let seen = asked_of(&server);
     let error = match attempt() {
         Err(error) if refused(&error) => error,
         done => return done,
     };
-    let Some(remote) = connection(path) else { return Err(error) };
     if cancelled.load(Ordering::Relaxed) {
         return Err(error);
     }
@@ -119,14 +135,14 @@ pub fn signing_in<T>(path: &Path, owner: Owner, cancelled: &AtomicBool, attempt:
     if cancelled.load(Ordering::Relaxed) {
         return Err(error);
     }
-    if ASKED.load(Ordering::SeqCst) != seen {
+    if asked_of(&server) != seen {
         return attempt();
     }
     let remote = Wide::new(remote);
     let resource = NETRESOURCEW { dwType: RESOURCETYPE_ANY, lpRemoteName: PWSTR(remote.get().0 as *mut _), ..Default::default() };
     let status =
         unsafe { WNetAddConnection3W(Some(HWND(owner as *mut _)), &resource, PCWSTR::null(), PCWSTR::null(), CONNECT_INTERACTIVE) };
-    ASKED.fetch_add(1, Ordering::SeqCst);
+    ask_of(&server);
     if status.0 != 0 {
         return Err(error);
     }
@@ -139,7 +155,7 @@ mod tests {
 
     #[test]
     fn signs_in_to_the_share_or_for_the_server_its_ipc_share() {
-        let connected = |path: &str| connection(Path::new(path)).map(shown);
+        let connected = |path: &str| connection(Path::new(path)).map(|(_, remote)| shown(&remote));
         assert_eq!(connected(r"\\server").as_deref(), Some(r"\\server\IPC$"));
         assert_eq!(connected(r"\\server\share").as_deref(), Some(r"\\server\share"));
         assert_eq!(connected(r"\\server\share\a\b").as_deref(), Some(r"\\server\share"));
@@ -156,6 +172,30 @@ mod tests {
         // A folder on a drive is never signed in to.
         let denied = signing_in(Path::new(r"D:\a"), 0, &waited, || Err::<(), _>(io::Error::from_raw_os_error(5)));
         assert_eq!(denied.unwrap_err().raw_os_error(), Some(5));
+    }
+
+    #[test]
+    fn tries_again_unasked_only_after_a_sign_in_to_its_own_server() {
+        let (a, b) = (Path::new(r"\\waits-a"), Path::new(r"\\waits-b"));
+        let seen = asked_of(b);
+        // Another server signed in to lets no one into this one.
+        ask_of(a);
+        assert_eq!(asked_of(b), seen);
+        // The same server, however spelled, does.
+        ask_of(Path::new(r"\\WAITS-B"));
+        assert_eq!(asked_of(b), seen + 1);
+        // Refused while another listing's sign-in to its server went on, it tries again unasked.
+        let attempts = std::sync::atomic::AtomicUsize::new(0);
+        let let_in =
+            signing_in(Path::new(r"\\waits-b\share\a"), 0, &AtomicBool::new(false), || match attempts.fetch_add(1, Ordering::SeqCst) {
+                0 => {
+                    ask_of(b);
+                    Err(io::Error::from_raw_os_error(5))
+                }
+                _ => Ok(1),
+            });
+        assert_eq!(let_in.unwrap(), 1);
+        assert_eq!(attempts.load(Ordering::SeqCst), 2);
     }
 
     #[test]

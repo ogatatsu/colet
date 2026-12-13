@@ -67,7 +67,7 @@ impl FileCommand {
 
 /// The item of Windows' Send To for `target`: named after its path, not its place in the folder.
 pub(crate) fn send_to_id(target: &Path) -> ElementId {
-    ElementId::NamedChild(std::sync::Arc::new("send-to".into()), SharedString::from(target.to_string_lossy().into_owned()))
+    ElementId::NamedChild(std::sync::Arc::new("send-to".into()), SharedString::from(colet_core::paths::id_text(target)))
 }
 
 impl Colet {

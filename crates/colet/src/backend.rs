@@ -3,7 +3,7 @@
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::{
-    Arc, Mutex, MutexGuard, OnceLock, PoisonError, TryLockError,
+    Arc, Mutex, MutexGuard, PoisonError, TryLockError,
     atomic::{AtomicBool, AtomicU64, Ordering},
     mpsc,
 };
@@ -135,8 +135,9 @@ pub struct Live {
     latest: AtomicU64,
     /// Started at the first menu or properties, and kept for the life of the app.
     menu: Mutex<Option<MenuThread>>,
-    /// Started at the first preview, and kept for the life of the app.
-    quick_look: OnceLock<quick_look::Sender>,
+    /// Started at the first preview, and kept for the life of the app; not started, tried again at the
+    /// next.
+    quick_look: Mutex<Option<quick_look::Sender>>,
 }
 
 impl Live {
@@ -309,7 +310,19 @@ impl Backend for Live {
     }
 
     fn quick_look(&self, message: quick_look::Message, path: PathBuf) -> mpsc::Receiver<Result<(), quick_look::Error>> {
-        self.quick_look.get_or_init(quick_look::Sender::spawn).send(message, path)
+        let mut sender = self.quick_look.lock().unwrap_or_else(PoisonError::into_inner);
+        if sender.is_none() {
+            match quick_look::Sender::spawn() {
+                Ok(started) => *sender = Some(started),
+                // Told as the preview failing, as any other failure to reach QuickLook is.
+                Err(error) => {
+                    let (done, result) = mpsc::channel();
+                    done.send(Err(error)).ok();
+                    return result;
+                }
+            }
+        }
+        sender.as_ref().expect("started just now").send(message, path)
     }
 }
 

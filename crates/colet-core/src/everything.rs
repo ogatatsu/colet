@@ -93,7 +93,7 @@ pub enum SearchError {
     CannotConnect,
     #[error("Everything {needed} or later is needed, connected to {found}")]
     TooOld { needed: String, found: String },
-    #[error("cannot create a search state")]
+    #[error("cannot create a search state, or set it up")]
     NoSearchState,
     #[error("Everything is still building its index")]
     Indexing,
@@ -146,25 +146,35 @@ pub fn count(query: &str) -> Result<usize, SearchError> {
             return Err(SearchError::CannotConnect);
         }
         let state = Everything3_CreateSearchState();
-        let count = if state.is_null() {
-            Err(SearchError::NoSearchState)
-        } else {
-            Everything3_SetSearchTextW(state, Wide::new(query).get().0);
-            Everything3_SetSearchViewportCount(state, 0);
-            let result = Everything3_Search(client, state);
-            let count = if result.is_null() {
-                Err(SearchError::Failed(Everything3_GetLastError()))
-            } else {
-                let total = Everything3_GetResultListCount(result);
-                Everything3_DestroyResultList(result);
-                Ok(total)
-            };
+        let count = if state.is_null() { Err(SearchError::NoSearchState) } else { count_in(client, state, query) };
+        if !state.is_null() {
             Everything3_DestroySearchState(state);
-            count
-        };
+        }
         Everything3_DestroyClient(client);
         count
     }
+}
+
+/// How many `query` finds, asked of `client` in `state`.
+unsafe fn count_in(client: Handle, state: Handle, query: &str) -> Result<usize, SearchError> {
+    unsafe {
+        set(Everything3_SetSearchTextW(state, Wide::new(query).get().0))?;
+        // The viewport's setters return FALSE in the pinned upstream version, though they set it.
+        Everything3_SetSearchViewportCount(state, 0);
+        let result = Everything3_Search(client, state);
+        if result.is_null() {
+            return Err(SearchError::Failed(Everything3_GetLastError()));
+        }
+        let total = Everything3_GetResultListCount(result);
+        Everything3_DestroyResultList(result);
+        Ok(total)
+    }
+}
+
+/// What one of the SDK's setters returned, TRUE once it set what it was given: a search set up in part,
+/// its text or order missing for want of memory, would be answered as another.
+fn set(done: i32) -> Result<(), SearchError> {
+    if done != 0 { Ok(()) } else { Err(SearchError::NoSearchState) }
 }
 
 /// What hears that a watch heard something, called on the watch's thread.
@@ -515,23 +525,23 @@ impl SearchSession {
             if self.state.is_null() {
                 return Err(SearchError::NoSearchState);
             }
-            Everything3_SetSearchTextW(self.state, Wide::new(query).get().0);
+            set(Everything3_SetSearchTextW(self.state, Wide::new(query).get().0))?;
             // Not attributes: Everything rarely indexes them, and reads each result's from the disk
             // instead, stalling the search as it is typed.
             for property in [FULL_PATH, SIZE, DATE_MODIFIED] {
-                Everything3_AddSearchPropertyRequest(self.state, property);
+                set(Everything3_AddSearchPropertyRequest(self.state, property))?;
             }
             // Where the search matched, to mark in the name and in the folder it is in.
             for property in [NAME, PATH] {
-                Everything3_AddSearchPropertyRequestHighlighted(self.state, property);
+                set(Everything3_AddSearchPropertyRequestHighlighted(self.state, property))?;
             }
             // Folders first descending too, as the columns order them, unlike Explorer; or mixed in with
             // the files. Mixed by size, Everything orders a folder by the size it indexes for it, where the
             // columns, which show none, put folders below every file.
             if order.folders_first {
-                Everything3_SetSearchFoldersFirst(self.state, FOLDERS_FIRST_ALWAYS);
+                set(Everything3_SetSearchFoldersFirst(self.state, FOLDERS_FIRST_ALWAYS))?;
             } else {
-                Everything3_SetSearchSortMix(self.state, 1);
+                set(Everything3_SetSearchSortMix(self.state, 1))?;
             }
             // By path, Everything compares a folder at a time, as Explorer orders names, so a folder's
             // subfolders follow it; alone, it would turn the names within a folder round too.
@@ -541,9 +551,9 @@ impl SearchSession {
                 Sort::Size => SIZE,
                 Sort::Modified => DATE_MODIFIED,
             };
-            Everything3_AddSearchSort(self.state, property, i32::from(!order.descending));
+            set(Everything3_AddSearchSort(self.state, property, i32::from(!order.descending)))?;
             if order.by != Sort::Name {
-                Everything3_AddSearchSort(self.state, NAME, 1);
+                set(Everything3_AddSearchSort(self.state, NAME, 1))?;
             }
         }
         Ok(())
@@ -651,6 +661,22 @@ mod tests {
 
     fn alone() -> std::sync::MutexGuard<'static, ()> {
         EVERYTHING.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    #[test]
+    fn a_search_it_could_not_set_up_is_not_searched() {
+        unsafe {
+            let state = Everything3_CreateSearchState();
+            assert!(!state.is_null());
+            assert_eq!(set(Everything3_SetSearchTextW(state, Wide::new("a").get().0)), Ok(()));
+            assert_eq!(set(Everything3_AddSearchSort(state, NAME, 1)), Ok(()));
+            Everything3_DestroySearchState(state);
+            // Given nothing to set it in, the SDK says it set nothing, and so does the search.
+            let nothing = std::ptr::null_mut();
+            assert_eq!(set(Everything3_SetSearchTextW(nothing, Wide::new("a").get().0)), Err(SearchError::NoSearchState));
+            assert_eq!(set(Everything3_AddSearchPropertyRequest(nothing, FULL_PATH)), Err(SearchError::NoSearchState));
+            assert_eq!(set(Everything3_SetSearchSortMix(nothing, 1)), Err(SearchError::NoSearchState));
+        }
     }
 
     #[test]

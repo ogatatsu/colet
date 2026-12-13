@@ -630,3 +630,12 @@ fn holds_each_menu_s_button_pressed_while_its_menu_is_open(cx: &mut TestAppConte
     ui.press_and_release(cx, fold.clone());
     assert_eq!(expanded(&ui, cx, &fold), Some(false));
 }
+
+#[test]
+fn tells_apart_send_to_items_whose_names_differ_only_by_an_unpaired_surrogate() {
+    use std::os::windows::ffi::OsStringExt;
+    // One holding half a surrogate pair, which Windows allows, and one holding U+FFFD, as it shows.
+    let half = PathBuf::from(std::ffi::OsString::from_wide(&[u16::from(b'C'), u16::from(b':'), u16::from(b'\\'), 0xD800]));
+    let replaced = PathBuf::from("C:\\\u{FFFD}");
+    assert_ne!(crate::file_menu::send_to_id(&half), crate::file_menu::send_to_id(&replaced));
+}

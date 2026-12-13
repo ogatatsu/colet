@@ -64,10 +64,14 @@ struct Request {
 pub struct Sender(mpsc::Sender<Request>);
 
 impl Sender {
-    pub fn spawn() -> Self {
+    /// Starts the thread; failing to, as for want of memory, it says so rather than stop the app.
+    pub fn spawn() -> Result<Self, Error> {
+        Self::spawn_on(thread::Builder::new().name("quick-look".into()))
+    }
+
+    fn spawn_on(thread: thread::Builder) -> Result<Self, Error> {
         let (requests, received) = mpsc::channel::<Request>();
-        thread::Builder::new()
-            .name("quick-look".into())
+        thread
             .spawn(move || {
                 let pipe = pipe_name();
                 for request in received {
@@ -78,8 +82,8 @@ impl Sender {
                     request.done.send(result).ok();
                 }
             })
-            .expect("start the QuickLook thread");
-        Self(requests)
+            .map_err(|error| Error::Failed(error.into()))?;
+        Ok(Self(requests))
     }
 
     /// Queues `message` for `path`, and tells how it went through what it returns.
@@ -146,6 +150,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_thread_it_could_not_start_is_a_failure_not_a_stop() {
+        // A stack no machine has room for.
+        let failed = Sender::spawn_on(thread::Builder::new().stack_size(usize::MAX / 2));
+        assert!(matches!(failed, Err(Error::Failed(_))));
+    }
+
+    #[test]
     fn names_a_path_as_it_is_or_not_at_all() {
         use std::os::windows::ffi::OsStringExt;
         assert_eq!(
@@ -167,7 +178,7 @@ mod tests {
     #[ignore = "needs QuickLook to be running, and shows its preview"]
     fn shows_a_file_in_quick_look() {
         let file = std::env::current_exe().unwrap();
-        let sender = Sender::spawn();
+        let sender = Sender::spawn().unwrap();
         sender.send(Message::Toggle, file.clone()).recv().unwrap().unwrap();
         std::thread::sleep(std::time::Duration::from_secs(1));
         sender.send(Message::Toggle, file).recv().unwrap().unwrap();

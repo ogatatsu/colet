@@ -287,6 +287,28 @@ fn asks_whether_a_history_item_is_still_there_off_the_ui_thread_opening_only_the
 }
 
 #[gpui_kit::test]
+fn takes_no_answer_to_an_earlier_ask_of_the_same_history_item_for_the_last(cx: &mut TestAppContext) {
+    let (_, ui) = in_work(cx);
+    ui.act(cx, |window, cx| {
+        ui.view.update(cx, |v, cx| {
+            v.show_history(true, None, window, cx);
+            v.history.update(cx, |history, cx| {
+                history.reveal(r"D:\work\b.txt".into(), window, cx);
+                let first = history.waiting_on().unwrap();
+                // Closed and opened again, the same item pressed again.
+                history.closed();
+                history.reveal(r"D:\work\b.txt".into(), window, cx);
+                // The first ask's answer, gone as the disk was then, is not the second's.
+                history.found(first, PathKind::Gone, cx);
+            });
+        });
+    });
+    settle(cx);
+    assert!(!ui.toasts(cx).iter().any(|t| t.contains("もうありません")), "{:?}", ui.toasts(cx));
+    assert_eq!(ui.selected(cx, 2), [r"D:\work\b.txt"]);
+}
+
+#[gpui_kit::test]
 fn shows_a_history_item_it_cannot_reach_where_it_lives_not_as_gone(cx: &mut TestAppContext) {
     let (fake, ui) = in_work(cx);
     fake.unreachable.lock().unwrap().push(r"D:\work\b.txt".into());

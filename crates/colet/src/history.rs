@@ -41,8 +41,12 @@ pub struct HistoryPanel {
     backend: backend::Shared,
     /// The operations shown opened.
     expanded: HashSet<u64>,
-    /// The item last pressed, while the disk is asked whether it is still there.
-    revealing: Option<PathBuf>,
+    /// The item last pressed, while the disk is asked whether it is still there, by the number it was
+    /// asked under: each ask has its own, so an answer to an earlier ask of the same item is not taken
+    /// for this one's.
+    revealing: Option<(u64, PathBuf)>,
+    /// How many items have been asked about.
+    asked: u64,
     /// The rows and items Tab stops at, kept only while they are drawn.
     stops: Stops,
     _operations_changed: Subscription,
@@ -53,7 +57,15 @@ impl EventEmitter<HistoryEvent> for HistoryPanel {}
 impl HistoryPanel {
     pub fn new(operations: Entity<Operations>, backend: backend::Shared, cx: &mut Context<Self>) -> Self {
         let changed = cx.observe(&operations, |_, _, cx| cx.notify());
-        Self { operations, backend, expanded: HashSet::new(), revealing: None, stops: Stops::default(), _operations_changed: changed }
+        Self {
+            operations,
+            backend,
+            expanded: HashSet::new(),
+            revealing: None,
+            asked: 0,
+            stops: Stops::default(),
+            _operations_changed: changed,
+        }
     }
 
     /// Opening, with `entry` shown opened and the rest closed.
@@ -89,24 +101,27 @@ impl HistoryPanel {
     /// Asks whether `path` is still there, off the UI thread, as a share can keep it waiting; only the last
     /// item pressed, while the history stays open, is answered for.
     pub fn reveal(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        self.revealing = Some(path.clone());
+        self.asked += 1;
+        let ask = self.asked;
+        self.revealing = Some((ask, path.clone()));
         let backend = self.backend.clone();
-        let asked = {
-            let path = path.clone();
-            cx.background_executor().spawn(async move { backend.path_kind(&path) })
-        };
+        let kind = cx.background_executor().spawn(async move { backend.path_kind(&path) });
         cx.spawn_in(window, async move |this, cx| {
-            let kind = asked.await;
-            this.update(cx, |this, cx| this.found(path, kind, cx)).ok();
+            let kind = kind.await;
+            this.update(cx, |this, cx| this.found(ask, kind, cx)).ok();
         })
         .detach();
     }
 
-    fn found(&mut self, path: PathBuf, kind: PathKind, cx: &mut Context<Self>) {
-        if self.revealing.as_ref() != Some(&path) {
-            return;
-        }
-        self.revealing = None;
+    /// The ask still waited on, if one is.
+    #[cfg(test)]
+    pub fn waiting_on(&self) -> Option<u64> {
+        self.revealing.as_ref().map(|(ask, _)| *ask)
+    }
+
+    /// The disk's answer to `ask`, taken only if it is the one still waited on.
+    pub(crate) fn found(&mut self, ask: u64, kind: PathKind, cx: &mut Context<Self>) {
+        let Some((_, path)) = self.revealing.take_if(|(waited, _)| *waited == ask) else { return };
         cx.emit(match kind {
             PathKind::Gone => HistoryEvent::Gone(path),
             PathKind::Folder | PathKind::File => HistoryEvent::Reveal { path, folder: kind == PathKind::Folder },
