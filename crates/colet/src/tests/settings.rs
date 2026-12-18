@@ -243,6 +243,21 @@ fn takes_its_colors_from_the_library_s_theme_however_it_changes(cx: &mut TestApp
 }
 
 #[gpui_kit::test]
+fn the_library_draws_in_colet_s_font_in_either_mode(cx: &mut TestAppContext) {
+    let _ui = open(cx, Arc::new(Fake::default()));
+    // Its tips, menus, dialogs and notices draw outside Colet's elements, in the theme's font, which a
+    // change of mode loads afresh from its config.
+    let font = |cx: &mut TestAppContext| cx.read(|cx| gpui_kit::component::Theme::global(cx).font_family.to_string());
+    let ours = crate::metrics::FONT_UI;
+    assert_eq!(font(cx), ours);
+    for mode in [gpui_kit::component::ThemeMode::Dark, gpui_kit::component::ThemeMode::Light] {
+        cx.update(|cx| gpui_kit::component::Theme::change(mode, None, cx));
+        settle(cx);
+        assert_eq!(font(cx), ours, "{mode:?}");
+    }
+}
+
+#[gpui_kit::test]
 fn lists_the_keys_apart_from_the_preferences(cx: &mut TestAppContext) {
     let (_, ui) = in_work(cx);
     ui.click(cx, "shortcuts");

@@ -233,6 +233,10 @@ impl Palette {
         config.name = name.into();
         config.mode = mode;
         config.colors = colors;
+        // The library draws its tips, menus, dialogs and notices outside Colet's own elements, in the
+        // theme's font: this one, so its text is Colet's text. Its own `.SystemUIFont` is Yu Gothic UI in
+        // Japanese Windows, which draws a backslash as a yen sign.
+        config.font_family = Some(crate::metrics::FONT_UI.into());
         config
     }
 }
@@ -261,6 +265,9 @@ pub fn init(cx: &mut App) {
     gpui_kit::component::Theme::update(cx, |kit| {
         kit.light_theme = light;
         kit.dark_theme = dark;
+        // The font the configs give, until a mode is first applied. Its monospace one is already Consolas
+        // on Windows.
+        kit.font_family = crate::metrics::FONT_UI.into();
         // The notices stand over the status bar's right end, by the history they tell of; the newest
         // three at most.
         let notices = &mut kit.notification;
