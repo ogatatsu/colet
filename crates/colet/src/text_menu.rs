@@ -6,9 +6,9 @@ use gpui_kit::*;
 
 use crate::words;
 use crate::{
-    app::Colet,
+    app::{Colet, TEXT},
     dialogs::Dialog,
-    menus::{Line, Popup, plain},
+    menus::{Line, Popup, plain, shortcut_in},
 };
 
 /// What a text field's menu does to its text, as the field's own keys do.
@@ -52,12 +52,13 @@ impl TextMenu {
     pub fn lines(&self) -> Vec<Line> {
         let edit = self.editable;
         vec![
-            plain("text-undo", words::menu::undo(), "Ctrl+Z", edit, Edit::Undo),
-            plain("text-cut", words::cut(), "Ctrl+X", edit && self.copyable, Edit::Cut).grouped(),
-            plain("text-copy", words::copy(), "Ctrl+C", self.copyable, Edit::Copy),
-            plain("text-paste", words::paste(), "Ctrl+V", edit && self.paste, Edit::Paste),
-            plain("text-delete", words::delete(), "Delete", edit && self.selection, Edit::Delete),
-            plain("text-select-all", words::select_all(), "Ctrl+A", !self.empty, Edit::SelectAll).grouped(),
+            plain("text-undo", words::menu::undo(), shortcut_in(TEXT, Edit::Undo.action()), edit, Edit::Undo),
+            plain("text-cut", words::cut(), shortcut_in(TEXT, Edit::Cut.action()), edit && self.copyable, Edit::Cut).grouped(),
+            plain("text-copy", words::copy(), shortcut_in(TEXT, Edit::Copy.action()), self.copyable, Edit::Copy),
+            plain("text-paste", words::paste(), shortcut_in(TEXT, Edit::Paste.action()), edit && self.paste, Edit::Paste),
+            plain("text-delete", words::delete(), shortcut_in(TEXT, Edit::Delete.action()), edit && self.selection, Edit::Delete),
+            plain("text-select-all", words::select_all(), shortcut_in(TEXT, Edit::SelectAll.action()), !self.empty, Edit::SelectAll)
+                .grouped(),
         ]
     }
 }

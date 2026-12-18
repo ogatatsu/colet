@@ -3,13 +3,14 @@
 //! lines and does what they say: the file menu and home's, a column's order's, the search filters', a
 //! tab's and a text field's; the folders folded off the trail are a menu of the trail's own.
 use colet_core::shell::IconSource;
+use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::words;
 use crate::{
-    app::Colet,
+    app::{COLUMNS, Colet},
     column_order::OrderCommand,
     file_menu::FileCommand,
     file_menu::Menu,
@@ -76,8 +77,11 @@ pub struct Line {
     /// The shell's icon, in place of a glyph.
     pub picture: Option<IconSource>,
     pub text: SharedString,
-    /// The key that does the same.
-    pub hint: Option<&'static str>,
+    /// The action whose key does the same: the key shown is read from the keymap (see [`Line::hint`]), so
+    /// it is always the one bound.
+    pub key: Option<Shortcut>,
+    /// A word shown where a key would be, on a line no key does: the default filter's mark.
+    pub note: Option<&'static str>,
     /// Why it is off; empty when no word is needed.
     pub off: Option<&'static str>,
     pub command: Command,
@@ -90,6 +94,11 @@ pub struct Line {
 }
 
 impl Line {
+    /// What is shown at the line's end: the key bound to its action, or its note.
+    pub(crate) fn hint(&self, cx: &App) -> Option<SharedString> {
+        self.key.as_ref().and_then(|key| key_text(&*key.action, key.context, cx)).or_else(|| self.note.map(SharedString::from))
+    }
+
     /// With a rule above it, starting a group.
     pub(crate) fn grouped(mut self) -> Self {
         self.group = true;
@@ -97,12 +106,45 @@ impl Line {
     }
 }
 
-/// A line with a glyph, the key that does the same, and why it is off, if it is.
+/// The action whose key a line shows, and the key context where it is bound: where the keys are as the
+/// line's menu acts on them.
+pub struct Shortcut {
+    action: Box<dyn Action>,
+    context: &'static str,
+}
+
+/// The key `action` has in the columns and home, where the file menu's and the tabs' lines act.
+pub(crate) fn shortcut(action: impl Action) -> Option<Shortcut> {
+    shortcut_in(COLUMNS, Box::new(action))
+}
+
+/// The key `action` has where the key context is `context`.
+pub(crate) fn shortcut_in(context: &'static str, action: Box<dyn Action>) -> Option<Shortcut> {
+    Some(Shortcut { action, context })
+}
+
+/// The key bound to `action` in `context`, or bound everywhere, written as Windows writes keys
+/// ("Ctrl+Shift+C"); none while no key is. The first bound is the action's own: one bound after it does
+/// the same besides, as Shift+Delete does a text field's Delete. The context tells it from the same action
+/// bound elsewhere, as Backspace is bound to Delete in a time field.
+fn key_text(action: &dyn Action, context: &str, cx: &App) -> Option<SharedString> {
+    let context = KeyContext::parse(context).ok()?;
+    let keymap = cx.key_bindings();
+    let keymap = keymap.borrow();
+    let binding = keymap
+        .bindings_for_action(action)
+        .find(|binding| binding.predicate().is_none_or(|predicate| predicate.eval(std::slice::from_ref(&context))))?;
+    let stroke = binding.keystrokes().first()?;
+    let stroke = Keystroke { modifiers: *stroke.modifiers(), key: stroke.key().into(), key_char: None };
+    Some(Kbd::format(&stroke).into())
+}
+
+/// A line with a glyph, the action whose key does the same, and why it is off, if it is.
 pub(crate) fn line(
     id: &'static str,
     glyph: &'static str,
     text: &'static str,
-    hint: Option<&'static str>,
+    key: Option<Shortcut>,
     off: Option<&'static str>,
     command: impl Into<Command>,
 ) -> Line {
@@ -111,7 +153,8 @@ pub(crate) fn line(
         glyph: Some(glyph),
         picture: None,
         text: text.into(),
-        hint,
+        key,
+        note: None,
         off,
         command: command.into(),
         group: false,
@@ -121,13 +164,14 @@ pub(crate) fn line(
 }
 
 /// A line with no glyph, off without a word unless `on`.
-pub(crate) fn plain(id: &'static str, text: &'static str, hint: &'static str, on: bool, command: impl Into<Command>) -> Line {
+pub(crate) fn plain(id: &'static str, text: &'static str, key: Option<Shortcut>, on: bool, command: impl Into<Command>) -> Line {
     Line {
         id: id.into(),
         glyph: None,
         picture: None,
         text: text.into(),
-        hint: Some(hint),
+        key,
+        note: None,
         off: (!on).then_some(""),
         command: command.into(),
         group: false,
@@ -143,7 +187,8 @@ pub(crate) fn choice(id: impl Into<ElementId>, text: impl Into<SharedString>, co
         glyph: None,
         picture: None,
         text: text.into(),
-        hint: None,
+        key: None,
+        note: None,
         off: None,
         command: command.into(),
         group: false,
@@ -250,7 +295,8 @@ impl Colet {
         let colet = cx.weak_entity();
         let mut items = Vec::new();
         for line in lines {
-            let Line { id, glyph, picture, text, hint, off, command, group, chosen, sub } = line;
+            let hint = line.hint(cx);
+            let Line { id, glyph, picture, text, key: _, note: _, off, command, group, chosen, sub } = line;
             if group {
                 items.push(PopupMenuItem::separator());
             }
@@ -285,7 +331,7 @@ impl Colet {
                     .items_center()
                     .gap_4()
                     .child(div().flex_1().flex().items_center().gap_2().children(picture).child(text.clone()))
-                    .when_some(hint, |d, key| d.child(div().text_xs().text_color(muted).child(key)))
+                    .when_some(hint.clone(), |d, key| d.child(div().text_xs().text_color(muted).child(key)))
                     .when(chevron, |d| {
                         d.child(
                             svg()

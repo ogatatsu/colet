@@ -919,6 +919,14 @@ impl Ui {
         self.read_app(cx, |v, app| v.menu_lines(app).into_iter().filter(|l| l.off.is_none()).map(|l| l.text.to_string()).collect())
     }
 
+    /// What the open menu's lines show at their ends, by each line's id: the key bound to the line's
+    /// action, or its note. Lines that are off too.
+    fn hints_on(&self, cx: &mut TestAppContext) -> Vec<(String, Option<String>)> {
+        self.read_app(cx, |v, app| {
+            v.menu_lines(app).into_iter().map(|l| (l.id.to_string(), l.hint(app).map(|hint| hint.to_string()))).collect()
+        })
+    }
+
     fn has_focus(&self, cx: &mut TestAppContext, input: &Entity<gpui_kit::base::input::InputState>) -> bool {
         let input = input.clone();
         self.act(cx, |window, cx| input.read(cx).focus_handle(cx).is_focused(window))

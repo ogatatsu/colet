@@ -639,3 +639,107 @@ fn tells_apart_send_to_items_whose_names_differ_only_by_an_unpaired_surrogate() 
     let replaced = PathBuf::from("C:\\\u{FFFD}");
     assert_ne!(crate::file_menu::send_to_id(&half), crate::file_menu::send_to_id(&replaced));
 }
+
+/// Each line of the file menu shows the key `bind_keys` gives its action, read from the keymap: a line
+/// no key does shows none.
+#[gpui_kit::test]
+fn shows_the_keys_bound_to_the_file_menus_lines(cx: &mut TestAppContext) {
+    let (_, ui) = in_work(cx);
+    ui.press(cx, "shift-f10");
+    let key = |key: &str| Some(key.to_owned());
+    assert_eq!(
+        ui.hints_on(cx),
+        [
+            ("menu-open", key("Enter")),
+            ("menu-open-tab", key("Ctrl+Enter")),
+            ("menu-explorer", None),
+            ("menu-send-to", None),
+            ("menu-copy", key("Ctrl+C")),
+            ("menu-cut", key("Ctrl+X")),
+            ("menu-paste", key("Ctrl+V")),
+            ("menu-copy-path", key("Ctrl+Shift+C")),
+            ("menu-rename", key("F2")),
+            ("menu-new-folder", key("Ctrl+Shift+N")),
+            ("menu-recycle", key("Delete")),
+            ("menu-properties", key("Alt+Enter")),
+            ("menu-windows", None),
+        ]
+        .map(|(id, key)| (id.to_owned(), key))
+    );
+}
+
+/// A text field's menu shows the field's own keys, as GPUI Base binds them: Delete, not the Shift+Delete
+/// bound after it to the same.
+#[gpui_kit::test]
+fn shows_a_fields_own_keys_in_its_menu(cx: &mut TestAppContext) {
+    let ui = open(cx, Arc::new(Fake::default().with_results(vec![])));
+    let search = ui.read_app(cx, |v, cx| v.search_field(cx));
+    ui.right_click_field(cx, &search);
+    let hints: Vec<_> = ui.hints_on(cx).into_iter().map(|(_, hint)| hint.unwrap_or_default()).collect();
+    assert_eq!(hints, ["Ctrl+Z", "Ctrl+X", "Ctrl+C", "Ctrl+V", "Delete", "Ctrl+A"]);
+}
+
+/// The keys written in `source`'s words, as Windows writes them ("Ctrl+Shift+F", "F5"), each key of an
+/// arrow pair on its own ("Ctrl+↑↓" is Ctrl+Up and Ctrl+Down). A modifier with a mouse press ("Ctrl+click")
+/// names no key, and is left out.
+fn keys_written(source: &str) -> Vec<String> {
+    let in_key = |c: char| c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '←' | '→' | '↑' | '↓');
+    let mut keys = Vec::new();
+    for word in source.split(|c: char| !in_key(c)) {
+        let (modifiers, key) = match word.rsplit_once('+') {
+            Some((modifiers, key)) if modifiers.split('+').all(|m| matches!(m, "Ctrl" | "Alt" | "Shift")) => (Some(modifiers), key),
+            Some(_) => continue,
+            None => (None, word),
+        };
+        let function_key = key.strip_prefix('F').is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()));
+        let arrows: Vec<&str> = key
+            .chars()
+            .map(|c| match c {
+                '←' => Some("Left"),
+                '→' => Some("Right"),
+                '↑' => Some("Up"),
+                '↓' => Some("Down"),
+                _ => None,
+            })
+            .collect::<Option<_>>()
+            .unwrap_or_default();
+        let named = match modifiers {
+            // A key alone is told from a word only by being a function key.
+            None if function_key => vec![key],
+            None => continue,
+            Some(_) if !arrows.is_empty() => arrows,
+            // A word, as "click"; not a key.
+            Some(_) if key.is_empty() || key.starts_with(|c: char| c.is_ascii_lowercase()) => continue,
+            Some(_) => vec![key],
+        };
+        keys.extend(named.into_iter().map(|key| modifiers.map_or_else(|| key.to_owned(), |m| format!("{m}+{key}"))));
+    }
+    keys
+}
+
+/// Every key the words name, in the tips, the keys' list and the notices, is one `bind_keys` binds, so a key
+/// rebound there is not left written as it was. Colet's own keys only: the words name none of the text
+/// fields', and a key the fields bind would hide one Colet no longer does (Ctrl+C is the fields' copy too).
+#[gpui_kit::test]
+fn writes_only_keys_that_are_bound(cx: &mut TestAppContext) {
+    use gpui_kit::{Keystroke, component::kbd::Kbd};
+    let bound: std::collections::HashSet<String> = cx.update(|cx| {
+        crate::app::bind_keys(cx);
+        let keymap = cx.key_bindings();
+        let keymap = keymap.borrow();
+        keymap
+            .bindings()
+            .filter_map(|binding| binding.keystrokes().first().cloned())
+            .map(|stroke| Kbd::format(&Keystroke { modifiers: *stroke.modifiers(), key: stroke.key().into(), key_char: None }))
+            .collect()
+    });
+    let written = keys_written(include_str!("../words.rs"));
+    // The reading itself finds the keys, alone, paired and among other words.
+    assert_eq!(
+        keys_written("戻る（Alt+←）, Ctrl+Shift+↑↓ / Ctrl+Shift+クリック, Ctrl+click, F5で更新, Ctrl+/, 0x{code:08X}, a+b"),
+        ["Alt+Left", "Ctrl+Shift+Up", "Ctrl+Shift+Down", "F5", "Ctrl+/"]
+    );
+    assert!(written.len() > 30, "found {written:?}");
+    let unbound: Vec<_> = written.iter().filter(|key| !bound.contains(*key)).collect();
+    assert!(unbound.is_empty(), "written but not bound: {unbound:?}");
+}

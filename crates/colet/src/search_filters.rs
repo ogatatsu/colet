@@ -422,7 +422,7 @@ impl Colet {
         let mut lines = vec![choice("filter-none", words::none(), FilterCommand::Choose(None), chosen.is_none())];
         let default = self.stored.settings().default_filter.as_deref();
         lines.extend(self.stored.settings().filters.iter().map(|f| Line {
-            hint: (default == Some(f.name.as_str())).then_some(words::default()),
+            note: (default == Some(f.name.as_str())).then_some(words::default()),
             ..choice(
                 filter_tool_id("filter", &f.name),
                 f.name.clone(),

@@ -23,9 +23,10 @@ use gpui_kit::*;
 use crate::words;
 use crate::{
     app::Colet,
+    app::{CopyPaths, OpenInNewTab, OpenItem, RenameItem, SaveCurrent, ShowProperties},
     dialogs::{Choice, Dialog, DialogParts, Pick, SearchEdit, field, field_problem, label, push},
     file_menu::FileCommand,
-    menus::{Line, line},
+    menus::{Line, line, shortcut},
     metrics::{self, Scale},
     notices::Tone,
     ops::Reasons,
@@ -702,40 +703,54 @@ impl Colet {
     pub(crate) fn home_lines(&self, picked: &[PathBuf], reasons: &Reasons) -> Vec<Line> {
         let [path] = picked else { return Vec::new() };
         let path = path.clone();
-        let in_tab =
-            line("menu-open-tab", "app-window", words::open_in_new_tab(), Some("Ctrl+Enter"), None, FileCommand::OpenInTab(path.clone()));
+        let in_tab = line(
+            "menu-open-tab",
+            "app-window",
+            words::open_in_new_tab(),
+            shortcut(OpenInNewTab),
+            None,
+            FileCommand::OpenInTab(path.clone()),
+        );
         if HomeKey::of(&path).is_search() {
             return vec![
-                line("menu-open", "external-link", words::open(), Some("Enter"), None, FileCommand::Open),
+                line("menu-open", "external-link", words::open(), shortcut(OpenItem), None, FileCommand::Open),
                 in_tab,
-                line("menu-copy-query", "link", words::home::copy_query(), Some("Ctrl+Shift+C"), None, FileCommand::CopyPath).grouped(),
-                line("menu-edit-search", "pencil-line", words::edit_command(), Some("F2"), None, HomeCommand::EditSearch(path.clone()))
-                    .grouped(),
+                line("menu-copy-query", "link", words::home::copy_query(), shortcut(CopyPaths), None, FileCommand::CopyPath).grouped(),
+                line(
+                    "menu-edit-search",
+                    "pencil-line",
+                    words::edit_command(),
+                    shortcut(RenameItem),
+                    None,
+                    HomeCommand::EditSearch(path.clone()),
+                )
+                .grouped(),
                 line("menu-unsave", "star", words::unsave_search(), None, None, HomeCommand::Unsave(path)),
             ];
         }
         let mut lines = vec![
-            line("menu-open", "external-link", words::open(), Some("Enter"), None, FileCommand::Open),
+            line("menu-open", "external-link", words::open(), shortcut(OpenItem), None, FileCommand::Open),
             in_tab,
             line("menu-explorer", "folder-open", words::show_in_explorer(), None, reasons.explorer, FileCommand::Explorer),
-            line("menu-copy-path", "link", words::copy_path(), Some("Ctrl+Shift+C"), reasons.copy_path, FileCommand::CopyPath).grouped(),
+            line("menu-copy-path", "link", words::copy_path(), shortcut(CopyPaths), reasons.copy_path, FileCommand::CopyPath).grouped(),
         ];
         // F2 on a favorite edits it: a place has nothing to edit, and its folder is not renamed from here.
         let favorite = self.stored.settings().is_favorite(&path);
         if favorite {
-            lines.push(line("menu-edit-favorite", "pencil-line", words::edit_command(), Some("F2"), None, FileCommand::Rename));
+            lines.push(line("menu-edit-favorite", "pencil-line", words::edit_command(), shortcut(RenameItem), None, FileCommand::Rename));
         }
         lines.push(line(
             "menu-favorite",
             if favorite { "star-fill" } else { "star" },
             if favorite { words::remove_favorite() } else { words::add_favorite() },
-            Some("Ctrl+D"),
+            shortcut(SaveCurrent),
             None,
             FileCommand::Favorite(path),
         ));
         lines[4].group = true;
         lines.push(
-            line("menu-properties", "info", words::properties(), Some("Alt+Enter"), reasons.properties, FileCommand::Properties).grouped(),
+            line("menu-properties", "info", words::properties(), shortcut(ShowProperties), reasons.properties, FileCommand::Properties)
+                .grouped(),
         );
         lines.push(line("menu-windows", "ellipsis", words::more_options(), None, reasons.shell, FileCommand::Windows));
         lines

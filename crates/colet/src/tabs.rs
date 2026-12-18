@@ -9,7 +9,8 @@ use gpui_kit::*;
 use crate::words;
 use crate::{
     app::Colet,
-    menus::{Line, Popup, line, plain},
+    app::{CloseTab, ReopenTab},
+    menus::{Line, Popup, line, plain, shortcut},
     settings::{KeptTab, Settings},
     state::{ColumnId, HomeKey, Kind, State},
 };
@@ -393,13 +394,13 @@ impl Colet {
         let count = self.tabs.len();
         let reopen = self.can_reopen_tab();
         vec![
-            line("tab-close", "x", words::close(), Some("Ctrl+W"), None, TabCommand::Close(tab)),
-            plain("tab-close-others", words::tabs::close_others(), "", count > 1, TabCommand::CloseOthers(tab)),
-            plain("tab-close-right", words::tabs::close_right(), "", at + 1 < count, TabCommand::CloseRight(tab)),
+            line("tab-close", "x", words::close(), shortcut(CloseTab), None, TabCommand::Close(tab)),
+            plain("tab-close-others", words::tabs::close_others(), None, count > 1, TabCommand::CloseOthers(tab)),
+            plain("tab-close-right", words::tabs::close_right(), None, at + 1 < count, TabCommand::CloseRight(tab)),
             line("tab-duplicate", "copy", words::tabs::duplicate(), None, None, TabCommand::Duplicate(tab)).grouped(),
             Line {
                 off: (!reopen).then_some(""),
-                ..line("tab-reopen", "rotate-ccw", words::reopen_tab(), Some("Ctrl+Shift+T"), None, TabCommand::Reopen)
+                ..line("tab-reopen", "rotate-ccw", words::reopen_tab(), shortcut(ReopenTab), None, TabCommand::Reopen)
             },
         ]
     }

@@ -9,7 +9,11 @@ use gpui_kit::*;
 use crate::words;
 use crate::{
     app::Colet,
-    menus::{Line, Popup, choice, line},
+    app::{
+        CopyItems, CopyPaths, CutItems, NewFolder, OpenInNewTab, OpenItem, PasteItems, RecycleItems, RenameItem, SaveCurrent,
+        ShowProperties,
+    },
+    menus::{Line, Popup, choice, line, shortcut},
     ops::{needs_file, needs_folder, one_item},
     state::ColumnId,
     state::Kind,
@@ -135,12 +139,12 @@ impl Colet {
                 "menu-open-tab",
                 "app-window",
                 words::open_in_new_tab(),
-                Some("Ctrl+Enter"),
+                shortcut(OpenInNewTab),
                 None,
                 FileCommand::OpenInTab(entry.path.clone()),
             ),
             (_, Some(folder)) => {
-                line("menu-open-tab", "app-window", words::open_in_new_tab(), Some("Ctrl+Enter"), None, FileCommand::OpenInTab(folder))
+                line("menu-open-tab", "app-window", words::open_in_new_tab(), shortcut(OpenInNewTab), None, FileCommand::OpenInTab(folder))
             }
             _ => {
                 let off = if some { one_item() } else { needs_folder() };
@@ -148,7 +152,7 @@ impl Colet {
                     "menu-open-tab",
                     "app-window",
                     words::open_in_new_tab(),
-                    Some("Ctrl+Enter"),
+                    shortcut(OpenInNewTab),
                     Some(off),
                     FileCommand::OpenInTab(Default::default()),
                 )
@@ -175,24 +179,18 @@ impl Colet {
         }
         .grouped();
         let mut lines = vec![
-            line("menu-open", "external-link", words::open(), Some("Enter"), open_off, FileCommand::Open),
+            line("menu-open", "external-link", words::open(), shortcut(OpenItem), open_off, FileCommand::Open),
             in_tab,
             line("menu-explorer", "folder-open", words::show_in_explorer(), None, reasons.explorer, FileCommand::Explorer),
             send_to,
-            line("menu-copy", "copy", words::copy(), Some("Ctrl+C"), quiet(reasons.copy), FileCommand::Copy).grouped(),
-            line("menu-cut", "scissors", words::cut(), Some("Ctrl+X"), quiet(reasons.cut), FileCommand::Cut),
-            line("menu-paste", "clipboard-paste", words::paste(), Some("Ctrl+V"), reasons.paste, FileCommand::Paste),
-            line("menu-copy-path", "link", words::copy_path(), Some("Ctrl+Shift+C"), reasons.copy_path, FileCommand::CopyPath),
-            line("menu-rename", "pencil-line", words::rename_command(), Some("F2"), quiet(reasons.rename), FileCommand::Rename).grouped(),
-            line(
-                "menu-new-folder",
-                "folder-plus",
-                words::new_folder_command(),
-                Some("Ctrl+Shift+N"),
-                reasons.paste,
-                FileCommand::NewFolder,
-            ),
-            line("menu-recycle", "trash", words::recycle(), Some("Delete"), quiet(reasons.delete), FileCommand::Recycle),
+            line("menu-copy", "copy", words::copy(), shortcut(CopyItems), quiet(reasons.copy), FileCommand::Copy).grouped(),
+            line("menu-cut", "scissors", words::cut(), shortcut(CutItems), quiet(reasons.cut), FileCommand::Cut),
+            line("menu-paste", "clipboard-paste", words::paste(), shortcut(PasteItems), reasons.paste, FileCommand::Paste),
+            line("menu-copy-path", "link", words::copy_path(), shortcut(CopyPaths), reasons.copy_path, FileCommand::CopyPath),
+            line("menu-rename", "pencil-line", words::rename_command(), shortcut(RenameItem), quiet(reasons.rename), FileCommand::Rename)
+                .grouped(),
+            line("menu-new-folder", "folder-plus", words::new_folder_command(), shortcut(NewFolder), reasons.paste, FileCommand::NewFolder),
+            line("menu-recycle", "trash", words::recycle(), shortcut(RecycleItems), quiet(reasons.delete), FileCommand::Recycle),
         ];
         if one && entries[0].directory {
             let path = entries[0].path.clone();
@@ -202,7 +200,7 @@ impl Colet {
                     "menu-favorite",
                     if favorite { "star-fill" } else { "star" },
                     if favorite { words::remove_favorite() } else { words::add_favorite() },
-                    Some("Ctrl+D"),
+                    shortcut(SaveCurrent),
                     None,
                     FileCommand::Favorite(path),
                 )
@@ -210,8 +208,15 @@ impl Colet {
             );
         }
         lines.push(
-            line("menu-properties", "info", words::properties(), Some("Alt+Enter"), quiet(reasons.properties), FileCommand::Properties)
-                .grouped(),
+            line(
+                "menu-properties",
+                "info",
+                words::properties(),
+                shortcut(ShowProperties),
+                quiet(reasons.properties),
+                FileCommand::Properties,
+            )
+            .grouped(),
         );
         lines.push(line("menu-windows", "ellipsis", words::more_options(), None, reasons.shell, FileCommand::Windows));
         lines
