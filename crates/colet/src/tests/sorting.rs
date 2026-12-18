@@ -259,7 +259,6 @@ fn saves_a_search_with_its_order_and_runs_it_in_that_order(cx: &mut TestAppConte
     assert!(!kept);
     // Run from home, it lists in its own order again.
     ui.press(cx, "escape");
-    ui.show_home(cx);
     ui.click(cx, row(HomeKey::search("x", None, None, size).key()));
     assert_eq!(ui.read(cx, |v| v.state.search_order), size);
     assert_eq!(fake.orders.lock().unwrap().last(), Some(&size));

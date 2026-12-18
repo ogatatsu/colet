@@ -28,9 +28,6 @@ pub struct Sideways {
     /// The view's width and the columns' as drawn (see [`Sideways::drawn`]) that the columns were last
     /// brought to rest, or set sliding, for.
     pub fitted: (f32, f32),
-    /// How wide home's pane was drawn as the view was last laid out, to tell the room it takes coming out
-    /// of its strip, or gives back going in, from the window or a width changing.
-    pub fitted_home: f32,
     /// The anchor of the fold last drawn, and how many folders it held away, to tell when they come out.
     pub drawn_fold: Option<(ColumnId, usize)>,
     /// The scrolling columns the columns were last brought on screen with, to tell home or the pinned
@@ -104,14 +101,11 @@ pub struct Slide {
     /// Folders brought out by their strip: where the columns stood as they came out, which they slide
     /// in from only as far as the room past the last column takes.
     pub uncover: Option<f32>,
-    /// Set going as home's pane folds into its strip: the room it gives the view leaves none past the last
-    /// column, however the target is reckoned again on the way.
-    pub flush: bool,
 }
 
 impl Slide {
     pub fn new(origin: f32, position: f32, target: f32, uncover: Option<f32>) -> Self {
-        Self { origin, position, target, velocity: 0., time: None, uncover, flush: false }
+        Self { origin, position, target, velocity: 0., time: None, uncover }
     }
 
     /// Moves all of it by `by`, as the columns under it are.

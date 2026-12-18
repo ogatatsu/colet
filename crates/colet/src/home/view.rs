@@ -1,6 +1,5 @@
 //! Home's pane on the left: its heading, its rows under the headings of their kinds, the line where a row
-//! dragged among them would land, and the row that follows the pointer; or, folded, the strip it comes out
-//! of.
+//! dragged among them would land, and the row that follows the pointer.
 
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::prelude::FluentBuilder;
@@ -18,92 +17,9 @@ use crate::{
 };
 
 impl Colet {
-    /// Home's pane, or the strip it folds into while it is not in use. Coming out or going back in, it is
-    /// drawn as wide as it stands out, cut where it ends, so its rows do not reflow as it moves.
+    /// Home's pane: its heading, its narrowing field and its rows, and round them the frame of the column
+    /// worked in.
     pub(crate) fn render_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        if !self.home_open(window, cx) && !self.home_pane.moving() {
-            return self.home_strip(window, cx);
-        }
-        let p = cx.palette();
-        let width = self.home_pane.width();
-        let marked = self.state.active == 0 && self.columns_marked(window);
-        // The frame is laid round what of it stands out, outside the cut: its top falls on the path bar's
-        // line above, and its right on the edge it has come to, wherever that is as it moves, a line in,
-        // where the pane's own line on the right lies once it stands.
-        div()
-            .id("home-out")
-            .w(scaled(width))
-            .flex_none()
-            .h_full()
-            .relative()
-            .child(div().size_full().overflow_hidden().child(self.home_pane(window, cx)))
-            .when(marked, |d| d.child(on_top(active_frame(p).left_0().bottom_0().right(metrics::HAIRLINE).id("home-frame").test_support())))
-            .test_support()
-            .into_any_element()
-    }
-
-    /// The strip home's pane folds into, which brings it out: the keys go to home, which keeps it out while
-    /// they are there.
-    fn home_strip(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
-        let p = cx.palette();
-        let focus = self.stop("home-strip", cx);
-        div()
-            .id("home-strip")
-            .w(scaled(FOLD_WIDTH))
-            .h_full()
-            .flex_none()
-            .relative()
-            .flex()
-            .flex_col()
-            .items_center()
-            .bg(p.bg)
-            .border_r_1()
-            .border_color(p.border)
-            .hover(|d| d.bg(p.hover))
-            // In line with the columns' headings, as the folders' strip is, and its name written down it.
-            .child(
-                div()
-                    .h(scaled(metrics::HEADING_HEIGHT))
-                    .w_full()
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .border_b_1()
-                    .border_color(p.border)
-                    .child(icon("house", metrics::GLYPH, p.text_muted)),
-            )
-            .child(
-                div()
-                    .id("home-strip-name")
-                    .pt_2()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .text_xs()
-                    .text_color(p.text_muted)
-                    .font_features(crate::view::written_down())
-                    .children(words::home::strip().iter().copied())
-                    .test_support(),
-            )
-            // The button laid over the whole strip, as on the folders' strip.
-            .child(
-                ring(div().id("home-strip-button").track_focus(&focus), p, focus.is_focused(window), 0.)
-                    .role(Role::Button)
-                    .aria_label(words::home::show())
-                    .absolute()
-                    .inset_0()
-                    .tip(words::home::show())
-                    .on_click(cx.listener(|this, _, window, cx| this.focus_home(window, cx)))
-                    .test_support(),
-            )
-            .test_support()
-            .into_any_element()
-    }
-
-    /// Home's pane itself: its heading, its narrowing field and its rows; what holds it draws the frame of
-    /// the column worked in.
-    fn home_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = cx.palette();
         let home = &self.state.columns[0];
         let (id, narrowed) = (home.id, home.narrow.is_some());
@@ -186,6 +102,8 @@ impl Colet {
             })
             .child(keys)
             .child(self.resizer("sidebar-resizer", WidthOf::Sidebar, width, cx))
+            // Its left and bottom are the window's edges: drawn inside them.
+            .when(marked, |d| d.child(on_top(active_frame(p).left_0().bottom_0().id("home-frame").test_support())))
             .test_support()
             .into_any_element()
     }

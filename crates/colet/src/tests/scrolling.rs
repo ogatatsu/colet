@@ -140,7 +140,6 @@ fn leaves_no_room_to_scroll_once_the_columns_slide_back(cx: &mut TestAppContext)
     }
     rest(&ui, cx);
     assert!(ui.read(cx, |v| v.scrolls.sideways.scroll.offset().x) < px(0.), "the chain scrolls the columns");
-    ui.show_home(cx);
     ui.click_in(cx, "home", row(r"D:\fav"));
     rest(&ui, cx);
     ui.act(cx, |_, _| ());
@@ -183,7 +182,6 @@ fn turns_the_wheel_down_a_column_without_moving_the_columns_or_shading_their_edg
         assert_eq!(ui.read(cx, |v| v.scrolls.sideways.scroll.offset().x), at);
     }
     // An offset past the bounds, as a wheel leaves it until the next layout, reads as where it will be drawn.
-    ui.show_home(cx);
     ui.click_in(cx, "home", row(r"D:\"));
     rest(&ui, cx);
     ui.act(cx, |_, _| ());
@@ -420,7 +418,7 @@ fn leaves_the_columns_put_to_the_pixel_at_a_zoom_that_draws_them_a_fraction_wide
     fake.settings.lock().unwrap().zoom = 125;
     fake.settings.lock().unwrap().column_width = 287.;
     let ui = open(cx, Arc::new(fake));
-    cx.simulate_window_resize(ui.window, size(px(635.), px(800.)));
+    cx.simulate_window_resize(ui.window, size(px(900.), px(800.)));
     ui.input(cx, "zeta");
     ui.click(cx, row(&deep.path));
     rest(&ui, cx);
@@ -692,35 +690,7 @@ fn keeps_the_last_column_at_the_right_edge_as_the_size_changes(cx: &mut TestAppC
 }
 
 #[gpui_kit::test]
-fn leaves_the_columns_where_they_are_as_home_comes_out_of_its_strip_and_goes_back(cx: &mut TestAppContext) {
-    let (fake, chain) = deep_chain();
-    let ui = open(cx, Arc::new(fake));
-    ui.click_in(cx, "home", row(r"D:\"));
-    for _ in 0..chain.len() {
-        ui.press(cx, "right");
-    }
-    rest(&ui, cx);
-    // Folded, the last column flush with the right edge.
-    let at = ui.read(cx, |v| v.scrolls.sideways.scroll.offset().x);
-    assert!(at < px(0.) && room_past_last(&ui, cx).abs() < 1.);
-    assert!(ui.act(cx, |window, _| window.try_find("home-strip").is_some()));
-    // Out, it pushes them aside: they stay scrolled as they were, cut and shaded on the right.
-    ui.press(cx, "ctrl-0");
-    rest(&ui, cx);
-    assert!(ui.act(cx, |window, _| window.try_find("sidebar").is_some()));
-    assert_eq!(ui.read(cx, |v| v.scrolls.sideways.scroll.offset().x), at);
-    assert!(room_past_last(&ui, cx) < -1.);
-    assert!(ui.act(cx, |window, _| window.try_find("shade-right").is_some()));
-    // Back in, they are as they were.
-    ui.press(cx, "right");
-    rest(&ui, cx);
-    assert!(ui.act(cx, |window, _| window.try_find("home-strip").is_some()));
-    assert_eq!(ui.read(cx, |v| v.scrolls.sideways.scroll.offset().x), at);
-    assert!(room_past_last(&ui, cx).abs() < 1.);
-}
-
-#[gpui_kit::test]
-fn brings_home_out_of_its_strip_alike_whether_the_columns_still_slide_or_rest(cx: &mut TestAppContext) {
+fn leaves_the_columns_alike_as_the_keys_go_home_whether_they_still_slide_or_rest(cx: &mut TestAppContext) {
     let (fake, chain) = deep_chain();
     let ui = open(cx, Arc::new(fake));
     allow_motion(cx);
@@ -751,301 +721,6 @@ fn brings_home_out_of_its_strip_alike_whether_the_columns_still_slide_or_rest(cx
     ui.press(cx, "left");
     assert!(ui.home_focused(cx));
     rest(&ui, cx);
-    // Where they stand as home comes out the slide, not the keys going home, decides.
+    // Where they stand the slide, not the keys going home, decides.
     assert_eq!(ui.read(cx, |v| v.scrolls.sideways.scroll.offset().x), after);
-    assert!(ui.act(cx, |window, _| window.try_find("sidebar").is_some()));
-}
-
-#[gpui_kit::test]
-fn slides_the_columns_one_way_only_as_home_folds_back_into_its_strip(cx: &mut TestAppContext) {
-    let (fake, chain) = deep_chain();
-    let ui = open(cx, Arc::new(fake));
-    allow_motion(cx);
-    ui.click_in(cx, "home", row(r"D:\"));
-    for _ in 0..chain.len() {
-        ui.press(cx, "right");
-    }
-    rest(&ui, cx);
-    let flush = ui.read(cx, |v| v.scrolls.sideways.offset());
-    // Home out, the last column cut on the right; back into it, home folds as they go.
-    ui.press(cx, "ctrl-0");
-    rest(&ui, cx);
-    assert!(room_past_last(&ui, cx) < -1.);
-    ui.press(cx, "right");
-    let mut seen = vec![ui.read(cx, |v| v.scrolls.sideways.offset())];
-    for _ in 0..120 {
-        std::thread::sleep(Duration::from_millis(16));
-        ui.act(cx, |_, _| ());
-        settle(cx);
-        seen.push(ui.read(cx, |v| v.scrolls.sideways.offset()));
-        if ui.read(cx, |v| v.scrolls.sideways.slide.is_none() && !v.home_pane.moving()) {
-            break;
-        }
-    }
-    let ways: Vec<f32> = seen.windows(2).map(|w| w[1] - w[0]).filter(|step| step.abs() >= 0.5).collect();
-    assert!(ways.iter().all(|&s| s > 0.) || ways.iter().all(|&s| s < 0.), "one way only: {seen:?}");
-    // Folded, the last column ends at the right edge again, where it stood before home came out.
-    assert!(ui.act(cx, |window, _| window.try_find("home-strip").is_some()));
-    assert!((seen.last().unwrap() - flush).abs() < 0.5 && room_past_last(&ui, cx).abs() < 1.);
-}
-
-/// Home out beside the last of a deep chain, the first column on screen cut on the left: its id, and a
-/// point in what is left of it on screen, `down` from its top.
-fn cut_behind_home(cx: &mut TestAppContext, down: f32) -> (Ui, ColumnId, gpui_kit::Point<gpui_kit::Pixels>) {
-    let (fake, chain) = deep_chain();
-    let ui = open(cx, Arc::new(fake));
-    ui.click_in(cx, "home", row(r"D:\"));
-    for _ in 0..chain.len() {
-        ui.press(cx, "right");
-    }
-    rest(&ui, cx);
-    ui.press(cx, "ctrl-0");
-    rest(&ui, cx);
-    let ids: Vec<ColumnId> = ui.read(cx, |v| v.state.columns.iter().map(|c| c.id).collect());
-    let (id, at) = ui.act(cx, |window, _| {
-        let left = window.find("columns-scroll").bounds().left();
-        ids.iter()
-            .filter_map(|&id| Some((id, window.try_find(("column", id))?.bounds())))
-            .find(|(_, b)| b.left() < left - px(1.) && b.right() > left + px(20.))
-            .map(|(id, b)| (id, point(left + px(10.), b.top() + px(down))))
-            .expect("a column cut on the left")
-    });
-    (ui, id, at)
-}
-
-/// How far the column `id` starts past the columns' left edge: below 0, it is cut there.
-fn past_left(ui: &Ui, cx: &mut TestAppContext, id: ColumnId) -> f32 {
-    ui.act(cx, |window, _| f32::from(window.find(("column", id)).bounds().left() - window.find("columns-scroll").bounds().left()))
-}
-
-/// Frames a screen's refresh apart, `n` of them, with nothing else happening.
-fn frames(ui: &Ui, cx: &mut TestAppContext, n: usize) {
-    for _ in 0..n {
-        std::thread::sleep(Duration::from_millis(16));
-        ui.act(cx, |_, _| ());
-        cx.run_until_parked();
-    }
-}
-
-#[gpui_kit::test]
-fn keeps_home_out_under_a_press_and_brings_the_column_pressed_on_screen_as_it_is_let_go_of(cx: &mut TestAppContext) {
-    use gpui_kit::{MouseButton, test::TestEventExt};
-    let (ui, id, at) = cut_behind_home(cx, 80.);
-    let cut = past_left(&ui, cx, id);
-    assert!(cut < -1.);
-    ui.act(cx, |window, cx| {
-        window.pointer_move(at, None, cx);
-        window.pointer_down(at, MouseButton::Left, cx);
-    });
-    // Held, it is worked in, the keys gone from home: home stays out, and nothing moves under the press.
-    frames(&ui, cx, 30);
-    assert_eq!(ui.read(cx, |v| v.state.columns[v.state.active].id), id);
-    assert!(!ui.home_focused(cx));
-    assert!(ui.act(cx, |window, _| window.try_find("sidebar").is_some()));
-    assert_eq!(past_left(&ui, cx, id), cut);
-    // Let go of, home folds and the column comes on screen whole.
-    ui.act(cx, |window, cx| window.pointer_up(at, MouseButton::Left, cx));
-    settle(cx);
-    rest(&ui, cx);
-    assert!(ui.act(cx, |window, _| window.try_find("home-strip").is_some()));
-    assert!(past_left(&ui, cx, id) >= -1.);
-}
-
-#[gpui_kit::test]
-fn brings_the_column_pressed_on_screen_as_home_folds_however_far_off_it_is_let_go_of(cx: &mut TestAppContext) {
-    use gpui_kit::{InputEvent as _, MouseButton, MouseMoveEvent, test::TestEventExt};
-    // Below its rows, where no drag out starts.
-    let (ui, id, at) = cut_behind_home(cx, 300.);
-    ui.act(cx, |window, cx| {
-        window.pointer_move(at, None, cx);
-        window.pointer_down(at, MouseButton::Left, cx);
-    });
-    frames(&ui, cx, 10);
-    let away = point(at.x + px(400.), at.y);
-    ui.act(cx, |window, cx| {
-        window.pointer_move(away, Some(MouseButton::Left), cx);
-        window.pointer_up(away, MouseButton::Left, cx);
-    });
-    settle(cx);
-    rest(&ui, cx);
-    assert!(ui.act(cx, |window, _| window.try_find("home-strip").is_some()));
-    assert!(past_left(&ui, cx, id) >= -1.);
-    // Let go of off the window, unheard: the pointer back with the button up lets home fold all the same.
-    let (ui, id, at) = cut_behind_home(cx, 300.);
-    ui.act(cx, |window, cx| {
-        window.pointer_move(at, None, cx);
-        window.pointer_down(at, MouseButton::Left, cx);
-    });
-    frames(&ui, cx, 10);
-    ui.act(cx, |window, cx| {
-        let modifiers = window.modifiers();
-        window.dispatch_event(MouseMoveEvent { position: away, pressed_button: None, modifiers }.to_platform_input(), cx);
-    });
-    settle(cx);
-    rest(&ui, cx);
-    assert!(ui.act(cx, |window, _| window.try_find("home-strip").is_some()));
-    assert!(past_left(&ui, cx, id) >= -1.);
-}
-
-#[gpui_kit::test]
-fn brings_the_column_on_screen_as_home_folds_for_its_menu(cx: &mut TestAppContext) {
-    use gpui_kit::{MouseButton, test::TestEventExt};
-    let (ui, id, at) = cut_behind_home(cx, 300.);
-    ui.act(cx, |window, cx| {
-        window.pointer_move(at, None, cx);
-        window.pointer_down(at, MouseButton::Right, cx);
-        window.pointer_up(at, MouseButton::Right, cx);
-    });
-    settle(cx);
-    assert!(ui.read(cx, |v| v.menu().is_some()));
-    rest(&ui, cx);
-    assert_eq!(ui.read(cx, |v| v.state.columns[v.state.active].id), id);
-    assert!(ui.act(cx, |window, _| window.try_find("home-strip").is_some()));
-    assert!(past_left(&ui, cx, id) >= -1.);
-}
-
-#[gpui_kit::test]
-fn slides_once_to_leave_no_room_past_the_last_as_home_folds_after_the_folders_come_out(cx: &mut TestAppContext) {
-    // The folders brought out with the keys in home, then → back to the column worked in: home folds,
-    // the room it gives the view going to the columns in one slide, whether theirs is still under way.
-    for still_sliding in [true, false] {
-        let ui = folded_deep(cx);
-        allow_motion(cx);
-        ui.press(cx, "ctrl-0");
-        rest(&ui, cx);
-        assert!(ui.home_focused(cx));
-        ui.press(cx, "ctrl-u");
-        if !still_sliding {
-            rest(&ui, cx);
-        }
-        assert_eq!(ui.read(cx, |v| v.scrolls.sideways.slide.is_some()), still_sliding);
-        ui.press(cx, "right");
-        // Where the columns stand, and where a slide under way makes for, after each sample. How far one
-        // sample moves them is the clock's: frames held up under load each count up to two, and a sample
-        // can take in several. So a leap is told by where the slide makes for, not by how far a sample goes.
-        let sample = |ui: &Ui, cx: &mut TestAppContext| {
-            ui.read(cx, |v| (v.scrolls.sideways.offset(), v.scrolls.sideways.slide.as_ref().map(|s| s.target)))
-        };
-        let mut seen = vec![sample(&ui, cx)];
-        for _ in 0..40 {
-            std::thread::sleep(Duration::from_millis(16));
-            ui.act(cx, |_, _| ());
-            settle(cx);
-            seen.push(sample(&ui, cx));
-        }
-        assert!(ui.act(cx, |window, _| window.try_find("home-strip").is_some()));
-        let room = room_past_last(&ui, cx);
-        assert!(room.abs() < 1., "{still_sliding}: {room}");
-        assert!(ui.read(cx, |v| v.scrolls.sideways.slide.is_none()), "{still_sliding}: at rest: {seen:?}");
-        let rest_at = seen.last().unwrap().0;
-        // Set sliding as → is pressed, and all the way to where it comes to rest: a slide left making for
-        // somewhere short of it would end there, and the next layout would leap the rest.
-        assert!(seen[0].1.is_some(), "{still_sliding}: sliding: {seen:?}");
-        assert!(
-            seen.iter().filter_map(|&(_, target)| target).all(|target| (target - rest_at).abs() < 1.),
-            "{still_sliding}: one slide, to where it rests: {seen:?}"
-        );
-        let steps: Vec<f32> = seen.windows(2).map(|w| w[1].0 - w[0].0).filter(|step| step.abs() >= 0.5).collect();
-        assert!(steps.iter().all(|&s| s < 0.), "{still_sliding}: one way only: {seen:?}");
-        // Every move the slide's: none after it has come to rest.
-        assert!(
-            seen.windows(2).all(|w| w[0].1.is_some() || (w[1].0 - w[0].0).abs() < 0.5),
-            "{still_sliding}: no move once at rest: {seen:?}"
-        );
-    }
-}
-
-/// Frames a screen's refresh apart until home's pane and the columns are at rest, the right edge's shade
-/// in each on only while the last column is cut there.
-fn shades_the_right_edge_only_where_cut(ui: &Ui, cx: &mut TestAppContext, what: &str) {
-    for _ in 0..40 {
-        // Both from the one frame: each frame drawn steps home's pane on by the clock, so the room read off one
-        // and the shade off the next would be a frame apart.
-        let last = ui.read(cx, |v| v.state.columns.last().unwrap().id);
-        let (room, shade) = ui.act(cx, |window, _| (room_past(window, last), window.try_find("shade-right").is_some()));
-        assert!(if shade { room < -0.5 } else { room > -1.5 }, "{what}: shade {shade} with {room} past the last");
-        if ui.read(cx, |v| v.scrolls.sideways.slide.is_none() && !v.home_pane.moving()) {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(16));
-        ui.act(cx, |_, _| ());
-        settle(cx);
-    }
-}
-
-#[gpui_kit::test]
-fn shades_the_right_edge_only_where_cut_as_home_folds_and_comes_out(cx: &mut TestAppContext) {
-    // Home folding as → leaves it, the columns sliding flush with the room it gives the view.
-    for still_sliding in [true, false] {
-        let ui = folded_deep(cx);
-        allow_motion(cx);
-        ui.press(cx, "ctrl-0");
-        rest(&ui, cx);
-        ui.press(cx, "ctrl-u");
-        if !still_sliding {
-            rest(&ui, cx);
-        }
-        ui.press(cx, "right");
-        shades_the_right_edge_only_where_cut(&ui, cx, &format!("folding, still sliding {still_sliding}"));
-    }
-    // Home coming out beside a last column flush with the right edge, cutting it, and folding back.
-    let (fake, chain) = deep_chain();
-    let ui = open(cx, Arc::new(fake));
-    allow_motion(cx);
-    ui.click_in(cx, "home", row(r"D:\"));
-    for _ in 0..chain.len() {
-        ui.press(cx, "right");
-    }
-    rest(&ui, cx);
-    ui.press(cx, "ctrl-0");
-    shades_the_right_edge_only_where_cut(&ui, cx, "coming out");
-    ui.press(cx, "right");
-    shades_the_right_edge_only_where_cut(&ui, cx, "folding back");
-}
-
-#[gpui_kit::test]
-fn leaves_the_columns_put_as_home_comes_out_beside_room_past_the_last(cx: &mut TestAppContext) {
-    // A deep chain scrolled to its end, then a file picked a column back: the last column closes, the
-    // first on screen still cut on the left and room left past the last.
-    let chain: Vec<String> = (1..=8).map(|n| format!(r"D:\{}", (1..=n).map(|k| format!("d{k}")).collect::<Vec<_>>().join(r"\"))).collect();
-    let files: Vec<String> = chain.iter().map(|p| format!(r"{p}\f.txt")).collect();
-    let mut folders: Vec<(&str, Vec<Entry>)> = vec![(r"D:\", vec![folder(&chain[0])])];
-    for (k, path) in chain.iter().enumerate() {
-        let mut entries: Vec<Entry> = chain.get(k + 1).map(|next| vec![folder(next)]).unwrap_or_default();
-        entries.push(file(&files[k]));
-        folders.push((path, entries));
-    }
-    for by_click in [false, true] {
-        let fake = Fake { roots: vec![Entry::folder(r"D:\", "データ (D:)")], ..Fake::default().with_folders(&folders) };
-        let ui = open(cx, Arc::new(fake));
-        allow_motion(cx);
-        ui.click_in(cx, "home", row(r"D:\"));
-        for _ in 0..chain.len() {
-            ui.press(cx, "right");
-        }
-        rest(&ui, cx);
-        ui.press(cx, "left");
-        ui.press(cx, "down");
-        rest(&ui, cx);
-        assert!(ui.read(cx, |v| v.on_screen().hidden_left()));
-        assert!(room_past_last(&ui, cx) > 1.);
-        let at = ui.read(cx, |v| v.scrolls.sideways.offset());
-        if by_click {
-            ui.click(cx, "home-strip-button");
-        } else {
-            ui.press(cx, "ctrl-0");
-        }
-        // Out, it pushes them aside every frame of the way, to its very rest: they never leap flush.
-        for _ in 0..60 {
-            std::thread::sleep(Duration::from_millis(16));
-            ui.act(cx, |_, _| ());
-            settle(cx);
-            assert_eq!(ui.read(cx, |v| v.scrolls.sideways.offset()), at, "by click {by_click}");
-            if ui.read(cx, |v| v.scrolls.sideways.slide.is_none() && !v.home_pane.moving()) {
-                break;
-            }
-        }
-        assert!(ui.act(cx, |window, _| window.try_find("sidebar").is_some()));
-        assert!(room_past_last(&ui, cx) > 1., "by click {by_click}: the room it leaves stays");
-    }
 }

@@ -74,11 +74,7 @@ impl Colet {
             let mut released = released;
             loop {
                 if !backend.drag_button_down() {
-                    this.update(cx, |this, cx| {
-                        this.let_go_of_home(cx);
-                        this.put_down(carry, cx);
-                    })
-                    .ok();
+                    this.update(cx, |this, cx| this.put_down(carry, cx)).ok();
                     return;
                 }
                 let Some(waiting) = released.take() else { break };
@@ -93,10 +89,7 @@ impl Colet {
                     released = Some(waiting);
                 }
             }
-            let dragged = backend.drag_out(&paths, owner);
-            // Dropped: the button is up, though Windows kept its release from the window.
-            this.update(cx, |this, cx| this.let_go_of_home(cx)).ok();
-            match dragged {
+            match backend.drag_out(&paths, owner) {
                 Ok(writing) => {
                     // An Explorer target writes them out on a thread of its own, after the drag returns.
                     while writing() {

@@ -877,15 +877,6 @@ pub mod column {
 pub mod home {
     use super::{Display, English, Japanese, said, spoken};
 
-    /// Home's strip, folded, a letter to a line.
-    pub fn strip() -> &'static [&'static str] {
-        said(&["ホ", "ー", "ム"], &["H", "O", "M", "E"])
-    }
-
-    pub fn show() -> &'static str {
-        said("ホームを表示（Ctrl+0）", "Show Home (Ctrl+0)")
-    }
-
     pub fn empty() -> &'static str {
         said("場所もお気に入りもありません", "No places or favorites")
     }

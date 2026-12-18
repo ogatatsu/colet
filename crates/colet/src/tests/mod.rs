@@ -606,16 +606,6 @@ impl Ui {
         settle(cx);
     }
 
-    /// Brings home's pane out of its strip, as a hand does, pressing the strip, and lets it come to rest.
-    fn show_home(&self, cx: &mut TestAppContext) {
-        // Still folding, it is no strip yet to press.
-        rest(self, cx);
-        if self.act(cx, |window, _| window.try_find("home-strip-button").is_some()) {
-            self.click(cx, "home-strip-button");
-        }
-        rest(self, cx);
-    }
-
     fn read<R>(&self, cx: &mut TestAppContext, f: impl FnOnce(&Colet) -> R) -> R {
         self.view.read_with(cx, |view, _| f(view))
     }
@@ -728,13 +718,13 @@ fn deep_chain() -> (Fake, Vec<String>) {
     (fake, chain)
 }
 
-/// Frames a screen's refresh apart until the columns and home's pane rest: the slides run on the clock.
+/// Frames a screen's refresh apart until the columns rest: the slides run on the clock.
 fn rest(ui: &Ui, cx: &mut TestAppContext) {
     for _ in 0..120 {
         std::thread::sleep(Duration::from_millis(16));
         ui.act(cx, |_, _| ());
         settle(cx);
-        if ui.read(cx, |v| v.scrolls.sideways.slide.is_none() && !v.home_pane.moving()) {
+        if ui.read(cx, |v| v.scrolls.sideways.slide.is_none()) {
             break;
         }
     }

@@ -18,7 +18,6 @@ fn makes_a_folder_a_favorite_with_its_star_and_ctrl_d_and_lists_it_at_home(cx: &
     ui.press(cx, "ctrl-d");
     assert_eq!(favorite_texts(&fake.settings.lock().unwrap().favorites), [r"D:\work"]);
     // Taken off from its menu in home.
-    ui.show_home(cx);
     ui.act(cx, |window, cx| window.within("home").right_click(row(r"D:\work"), cx));
     settle(cx);
     ui.click(cx, "menu-favorite");
@@ -60,7 +59,6 @@ fn keeps_a_folder_narrowed_as_a_favorite_of_its_own_and_opens_it_narrowed(cx: &m
         });
         (shown, ui.view.read_with(cx, |v, cx| v.narrow_fields[&id].input.read(cx).value().to_string()))
     };
-    ui.show_home(cx);
     ui.click_in(cx, "home", row(r"D:\work"));
     assert_eq!(opened(&ui, cx), (vec![r"D:\work\a.pdf".to_owned(), r"D:\work\b.txt".to_owned()], String::new()));
     ui.click_in(cx, "home", row(&key));
@@ -87,7 +85,6 @@ fn keeps_a_folder_narrowed_as_a_favorite_of_its_own_and_opens_it_narrowed(cx: &m
     assert_eq!(fake.settings.lock().unwrap().favorites, [Favorite::new(r"D:\work"), edited]);
     // Taken off, its name and narrowing go too, and it says so.
     let key = HomeKey::favorite(Path::new(r"D:\work"), Some("txt")).key();
-    ui.show_home(cx);
     ui.act(cx, |window, cx| window.within("home").right_click(row(&key), cx));
     settle(cx);
     ui.click(cx, "menu-favorite");
@@ -112,7 +109,6 @@ fn saves_a_search_narrowed_apart_and_runs_it_narrowed(cx: &mut TestAppContext) {
     );
     // Run from home, the results are narrowed as they were kept.
     ui.press(cx, "escape");
-    ui.show_home(cx);
     ui.click_in(cx, "home", row(HomeKey::search("ext:pdf", None, Some("a"), Order::default()).key()));
     let (narrowing, id) = ui.read(cx, |v| (v.state.search_narrowing(), v.state.columns[1].id));
     assert_eq!(narrowing.as_deref(), Some("a"));
@@ -134,7 +130,6 @@ fn saves_a_search_and_runs_it_from_home_keeping_the_keys_there(cx: &mut TestAppC
     ui.press(cx, "ctrl-f");
     ui.press(cx, "escape");
     assert_eq!(ui.field(cx), "");
-    ui.show_home(cx);
     ui.click(cx, row(HomeKey::search("ext:pdf", None, None, Order::default()).key()));
     assert_eq!(ui.read(cx, |v| v.state.query.clone()), "ext:pdf");
     assert_eq!(ui.field(cx), "ext:pdf");
@@ -506,7 +501,6 @@ fn saves_a_search_with_its_filter_and_runs_it_within_it(cx: &mut TestAppContext)
     ui.press(cx, "ctrl-d");
     assert_eq!(fake.settings.lock().unwrap().saved_searches, [saved(Some("画像")), saved(None)]);
     // Run from home, it chooses its filter again.
-    ui.show_home(cx);
     ui.click(cx, row(HomeKey::search("cat", Some("画像"), None, Order::default()).key()));
     assert_eq!(fake.settings.lock().unwrap().tabs[0].filter.as_deref(), Some("画像"));
     assert_eq!(last_query(&fake), "<ext:jpg;png> <cat>");
@@ -538,113 +532,72 @@ fn changes_the_filter_a_saved_search_runs_within_from_its_edit(cx: &mut TestAppC
     assert_eq!(fake.settings.lock().unwrap().tabs[0].filter.as_deref(), Some("画像"));
 }
 
-/// Home's pane out beside the columns, rather than folded into its strip.
-fn home_out(ui: &Ui, cx: &mut TestAppContext) -> bool {
-    rest(ui, cx);
-    let (pane, strip) = ui.act(cx, |window, _| (window.try_find("sidebar").is_some(), window.try_find("home-strip").is_some()));
-    assert_ne!(pane, strip, "home's pane or its strip, one at a time");
-    pane
-}
-
-#[gpui_kit::test]
-fn folds_home_into_its_strip_and_brings_it_out_while_the_keys_are_there(cx: &mut TestAppContext) {
-    let fake = Arc::new(drive_d());
-    let ui = open(cx, fake.clone());
-    ui.click_in(cx, "home", row(r"D:\"));
-    // The keys in it: out.
-    assert!(ui.home_focused(cx) && home_out(&ui, cx));
-    // Gone from it, it folds.
-    ui.press(cx, "right");
-    assert!(!home_out(&ui, cx));
-    // Its strip brings the keys back, and it with them.
-    ui.click(cx, "home-strip-button");
-    assert!(ui.home_focused(cx) && home_out(&ui, cx));
-    ui.press(cx, "right");
-    assert!(!home_out(&ui, cx));
-    // ← from the first column, and Ctrl+0, as well.
-    ui.press(cx, "left");
-    assert!(ui.home_focused(cx) && home_out(&ui, cx));
-    ui.press(cx, "right");
-    assert!(!home_out(&ui, cx));
-    ui.press(cx, "ctrl-0");
-    assert!(home_out(&ui, cx));
-}
-
 /// What the status bar says of where the work is.
 fn status_place(ui: &Ui, cx: &mut TestAppContext) -> String {
     ui.act(cx, |window, _| window.try_find("place").and_then(|place| place.label().map(str::to_owned))).unwrap_or_default()
 }
 
-#[gpui_kit::test]
-fn tells_of_the_columns_in_the_status_bar_while_home_worked_in_is_folded_away(cx: &mut TestAppContext) {
-    let fake = Arc::new(drive_d());
-    let ui = open(cx, fake.clone());
-    ui.click_in(cx, "home", row(r"D:\"));
-    // Out with the keys in it: home itself.
-    assert!(home_out(&ui, cx));
-    assert_eq!(status_place(&ui, cx), crate::words::home());
-    // The keys gone to the search field, home is still the column worked in, but folded away out of sight:
-    // what the bar tells of is the columns left to see, as the address does.
-    ui.press(cx, "ctrl-f");
-    assert!(!home_out(&ui, cx) && ui.active(cx) == 0);
-    assert_eq!(status_place(&ui, cx), r"D:\");
+/// How wide home's pane is drawn.
+fn home_width(ui: &Ui, cx: &mut TestAppContext) -> gpui_kit::Pixels {
+    ui.act(cx, |window, _| window.find("sidebar").bounds().size.width)
 }
 
 #[gpui_kit::test]
-fn keeps_home_out_while_its_menu_is_up_and_while_the_tab_has_nothing_else(cx: &mut TestAppContext) {
+fn keeps_home_out_beside_the_columns_wherever_the_keys_go(cx: &mut TestAppContext) {
     let fake = Arc::new(drive_d().with_results(vec![file(r"D:\abc.txt")]));
     let ui = open(cx, fake.clone());
-    // Nothing but home, the keys in the search field: out.
-    assert!(ui.search_focused(cx) && home_out(&ui, cx));
-    // Results beside it, the keys still in the field: folded.
-    ui.input(cx, "abc");
-    assert!(!home_out(&ui, cx));
-    // A new tab has nothing but home.
-    ui.press(cx, "ctrl-t");
-    assert!(home_out(&ui, cx));
-    ui.press(cx, "ctrl-shift-tab");
-    assert!(!home_out(&ui, cx));
-    // A menu opened from home gives the keys back there: out while it is up, and once it is gone.
+    let width = home_width(&ui, cx);
+    ui.click_in(cx, "home", row(r"D:\"));
+    assert!(ui.home_focused(cx));
+    assert_eq!(status_place(&ui, cx), crate::words::home());
+    // The keys gone to the column beside it: home stands as it was.
+    ui.press(cx, "right");
+    assert!(ui.columns_focused(cx));
+    assert_eq!(home_width(&ui, cx), width);
+    // ← and Ctrl+0 bring the keys back to it.
+    ui.press(cx, "left");
+    assert!(ui.home_focused(cx));
+    ui.press(cx, "right");
     ui.press(cx, "ctrl-0");
-    ui.act(cx, |window, cx| window.within("home").right_click(row(r"D:\"), cx));
-    settle(cx);
-    assert!(ui.read(cx, |v| v.menu().is_some()) && home_out(&ui, cx));
-    ui.press(cx, "escape");
-    assert!(ui.read(cx, |v| v.menu().is_none()) && ui.home_focused(cx) && home_out(&ui, cx));
+    assert!(ui.home_focused(cx));
+    // The keys gone to the search field, home is still the column worked in, and the bar tells of it.
+    ui.press(cx, "ctrl-f");
+    assert!(ui.search_focused(cx) && ui.active(cx) == 0);
+    assert_eq!(home_width(&ui, cx), width);
+    assert_eq!(status_place(&ui, cx), crate::words::home());
+    // Results beside it: still out.
+    ui.input(cx, "abc");
+    assert_eq!(home_width(&ui, cx), width);
 }
 
 #[gpui_kit::test]
-fn frames_home_worked_in_whole_at_rest_and_as_it_comes_out(cx: &mut TestAppContext) {
+fn frames_home_worked_in_whole(cx: &mut TestAppContext) {
     let fake = Arc::new(drive_d());
     let ui = open(cx, fake.clone());
-    allow_motion(cx);
     ui.click_in(cx, "home", row(r"D:\"));
-    ui.press(cx, "ctrl-0");
-    let frame = |ui: &Ui, cx: &mut TestAppContext| ui.act(cx, |window, _| window.find("home-frame").bounds());
-    // Out and at rest: its top on the path bar's line.
-    assert!(home_out(&ui, cx));
-    let rested = frame(&ui, cx);
-    // Coming out of its strip: its right on the edge it has come to.
     ui.press(cx, "right");
-    assert!(!home_out(&ui, cx));
+    assert!(ui.act(cx, |window, _| window.try_find("home-frame").is_none()));
     ui.press(cx, "ctrl-0");
-    assert!(ui.read(cx, |v| v.home_pane.moving()), "still coming out");
-    let (moving, out, pane) =
-        ui.act(cx, |window, _| (window.find("home-frame").bounds(), window.find("home-out").bounds(), window.find("sidebar").bounds()));
-    assert_eq!((moving.top(), moving.right()), (rested.top(), out.right() - px(1.)));
-    assert!(moving.right() < pane.right());
-    assert!(home_out(&ui, cx));
-    assert_eq!(frame(&ui, cx), rested);
+    let (frame, pane) = ui.act(cx, |window, _| (window.find("home-frame").bounds(), window.find("sidebar").bounds()));
+    // Round the whole pane, its top on the path bar's line and its right on the pane's own.
+    assert_eq!((frame.left(), frame.right(), frame.bottom()), (pane.left(), pane.right() - px(1.), pane.bottom()));
+    assert_eq!(frame.top(), pane.top() - px(1.));
 }
 
 #[gpui_kit::test]
 fn lets_go_of_the_strip_hovered_when_the_pointer_leaves_the_window_off_it(cx: &mut TestAppContext) {
     use gpui_kit::{MouseExitEvent, MouseMoveEvent, PlatformInput};
-    let fake = drive_d();
+    let deep = file(r"D:\a\b\zeta.txt");
+    let fake = Fake::default().with_results(vec![deep.clone()]).with_folders(&[
+        (r"D:\", vec![folder(r"D:\a")]),
+        (r"D:\a", vec![folder(r"D:\a\b")]),
+        (r"D:\a\b", vec![deep.clone()]),
+    ]);
     let ui = open(cx, Arc::new(fake));
-    ui.click_in(cx, "home", row(r"D:\"));
-    ui.press(cx, "right");
-    assert!(!home_out(&ui, cx));
+    // The folders above a deep result folded away into the strip beside the results.
+    ui.input(cx, "zeta");
+    ui.click(cx, row(&deep.path));
+    assert!(ui.act(cx, |window, _| window.try_find("unfold").is_some()));
     // Off the window on its left, as onto a taskbar there: what Windows' leaving now tells the window.
     let off = point(px(-5.), px(300.));
     let leave = |ui: &Ui, cx: &mut TestAppContext| {
@@ -669,9 +622,10 @@ fn lets_go_of_the_strip_hovered_when_the_pointer_leaves_the_window_off_it(cx: &m
     };
     leave(&ui, cx);
     let (away, hover) = painted(&ui, cx);
-    let strip = ui.act(cx, |window, _| window.find("home-strip").bounds());
+    // The button laid over the whole strip starts where it does.
+    let strip = ui.act(cx, |window, _| window.find("unfold").bounds());
     // Under the pointer: the strip lit, and its tip out beside it.
-    ui.act(cx, |window, cx| window.hover("home-strip-button", cx));
+    ui.act(cx, |window, cx| window.hover("unfold", cx));
     cx.executor().advance_clock(Duration::from_secs(1));
     settle(cx);
     let (over, _) = painted(&ui, cx);

@@ -10,7 +10,7 @@ use std::{
     cell::RefCell,
     path::{Path, PathBuf},
     rc::Rc,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use colet_core::{
@@ -23,14 +23,13 @@ use gpui_kit::*;
 
 use crate::words;
 use crate::{
-    app::{Colet, FOLD_WIDTH, WidthOf},
+    app::Colet,
     dialogs::{Choice, Dialog, DialogParts, Pick, SearchEdit, field, field_problem, label, push},
     file_menu::FileCommand,
     menus::{Line, line},
     metrics::{self, Scale},
     notices::Tone,
     ops::Reasons,
-    reveal::Slide,
     search_filters::filter_tool_id,
     settings::{Favorite, SavedSearch, Settings},
     state::{HomeKey, Kind, narrowing},
@@ -296,138 +295,7 @@ fn drag_edge(at: Point<Pixels>, list: Bounds<Pixels>, scale: Scale) -> Option<f3
     }
 }
 
-/// How wide home's pane is drawn, and the spring that takes it out of its strip and back in when it folds
-/// there (see [`Colet::home_open`]).
-#[derive(Default)]
-pub struct HomePane {
-    /// At 100%; none before the first frame.
-    width: Option<f32>,
-    /// Whether it was out the last frame.
-    open: Option<bool>,
-    slide: Option<Slide>,
-    /// The left button went down with it out, and is not yet let go of: it stays out, so nothing moves
-    /// under the press, however the keys left it.
-    held: bool,
-}
-
-impl HomePane {
-    /// Out of its strip the last frame.
-    fn out(&self) -> bool {
-        self.open == Some(true)
-    }
-
-    /// How wide it is drawn this frame, at 100%.
-    pub fn width(&self) -> f32 {
-        self.width.unwrap_or_default()
-    }
-
-    /// Coming out of its strip or going back into it.
-    pub fn moving(&self) -> bool {
-        self.slide.is_some()
-    }
-
-    /// How wide it will stand once out of its strip or back in it, at 100%.
-    pub fn target(&self) -> f32 {
-        self.slide.as_ref().map_or(self.width(), |slide| slide.target)
-    }
-
-    /// A frame toward `target`, out of its strip when `open`: when it comes out or goes in, by `spring`,
-    /// sliding as the columns do; otherwise, as a width dragged or a window narrowed changes it, at once.
-    /// True while it is still on its way.
-    fn step(&mut self, target: f32, open: bool, spring: bool, now: Instant) -> bool {
-        let turned = self.open.replace(open).is_some_and(|was| was != open);
-        match self.width {
-            Some(width) if spring && (turned || self.slide.is_some()) => {
-                let slide = self.slide.get_or_insert_with(|| Slide::new(width, width, target, None));
-                slide.target = target;
-                let (position, done) = slide.step(now);
-                self.width = Some(position);
-                if done {
-                    self.slide = None;
-                }
-                !done
-            }
-            _ => {
-                self.width = Some(target);
-                self.slide = None;
-                false
-            }
-        }
-    }
-}
-
 impl Colet {
-    /// Whether home's pane is out of its strip: while the keys are in it, or a menu or dialog opened from it
-    /// gives them back there, and while the tab has nothing but home. Out as the left button goes down, it
-    /// stays out until the button is let go of.
-    pub fn home_open(&self, window: &Window, cx: &App) -> bool {
-        if self.state.columns.len() == 1 || self.home_pane.held {
-            return true;
-        }
-        let here = |focus: &FocusHandle| focus.is_focused(window) || self.overlays.keys_go_back_to(focus);
-        let field = self.narrow_fields.get(&self.state.columns[0].id).map(|field| field.input.read(cx).focus_handle(cx));
-        here(&self.home_focus) || field.is_some_and(|field| here(&field))
-    }
-
-    /// Home's pane a frame toward the width it is to be drawn at: out as wide as dragged, or folded into
-    /// its strip. Stepped before the columns slide, so they reckon with the room it leaves them this frame.
-    pub(crate) fn step_home_pane(&mut self, window: &mut Window, cx: &App) {
-        let open = self.home_open(window, cx);
-        // Folding back, it brings the column worked in on screen, however the keys went there: a press let
-        // go of off it, a menu opened on it.
-        if self.home_pane.out() && !open {
-            self.scrolls.sideways.ask();
-        }
-        let target = if open { self.sidebar_width(window) } else { FOLD_WIDTH };
-        // With motion reduced, as with Windows' animations off, it stands as wide as it is to be at once.
-        let spring = self.widths.resizing() != Some(WidthOf::Sidebar) && !cx.reduce_motion();
-        if self.home_pane.step(target, open, spring, Instant::now()) {
-            window.request_animation_frame();
-        }
-    }
-
-    /// The left button went down anywhere: with home's pane out of its strip, it stays out until the
-    /// button is let go of, so the keys leaving it fold it only then, with nothing moved under the press.
-    pub(crate) fn hold_home(&mut self, event: &MouseDownEvent, cx: &mut Context<Self>) {
-        if event.button == MouseButton::Left && self.home_pane.out() && !self.home_pane.held {
-            self.home_pane.held = true;
-            // For the window-wide listener to be drawn.
-            cx.notify();
-        }
-    }
-
-    /// The button that held home's pane out is let go of: it folds now if the keys have left it.
-    pub(crate) fn let_go_of_home(&mut self, cx: &mut Context<Self>) {
-        if std::mem::take(&mut self.home_pane.held) {
-            cx.notify();
-        }
-    }
-
-    /// While a press holds home's pane out, hears the pointer anywhere, in or out of the window, until the
-    /// button is let go of: seen let go of, or moved with it up, as after a drag out of the window, which
-    /// Windows runs and which keeps the release from the window.
-    pub(crate) fn home_hold_listener(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if !self.home_pane.held {
-            return None;
-        }
-        let view = cx.entity().downgrade();
-        let listen = move |_: Bounds<Pixels>, _: (), window: &mut Window, _: &mut App| {
-            let moved = view.clone();
-            window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
-                if phase == DispatchPhase::Bubble && event.pressed_button != Some(MouseButton::Left) {
-                    moved.update(cx, |this, cx| this.let_go_of_home(cx)).ok();
-                }
-            });
-            let up = view.clone();
-            window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
-                if phase == DispatchPhase::Bubble && event.button == MouseButton::Left {
-                    up.update(cx, |this, cx| this.let_go_of_home(cx)).ok();
-                }
-            });
-        };
-        Some(canvas(|_, _, _| {}, listen).absolute().size_0().into_any_element())
-    }
-
     /// Keeps or lets go of the favorite `key` names: a folder's path, or a narrowed favorite's key.
     pub fn toggle_favorite(&mut self, key: &Path, cx: &mut Context<Self>) {
         let HomeKey::Folder { path, narrow } = HomeKey::of(key) else { return };

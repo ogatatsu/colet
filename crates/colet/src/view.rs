@@ -273,8 +273,6 @@ impl Colet {
     /// - Where the menu key's menu drops from is measured afresh.
     /// - The zoom this frame is drawn at is read: the widths and the scrolling are reckoned at 100% (see
     ///   [`metrics`]), and what layout measures is read through it. Read before anything below reckons.
-    /// - Home's pane comes a frame further out of its strip, or back in, as the keys come to it or leave:
-    ///   before the columns, which reckon with the room it leaves them.
     /// - The columns slide a frame toward where the last frame's layout says they rest. Stepped here, not
     ///   in prepaint or a next-frame callback: the trail of folders and the edges' shades are built from
     ///   the offset this sets, so they move with the columns in the same frame, and folders coming out of
@@ -283,7 +281,6 @@ impl Colet {
         self.stops.begin_frame(window);
         self.key_menu.begin_frame();
         self.scrolls.sideways.rescale(Scale::of(window), window.scale_factor());
-        self.step_home_pane(window, cx);
         self.reveal(window, cx);
     }
 
@@ -379,8 +376,6 @@ impl Render for Colet {
                     cx.stop_propagation();
                 }
             }))
-            // Before anything pressed takes the keys from home: its pane stays out until let go of.
-            .capture_any_mouse_down(cx.listener(|this, event: &MouseDownEvent, _, cx| this.hold_home(event, cx)))
             .on_action(cx.listener(|this, _: &NewTab, window, cx| this.new_tab(window, cx)))
             .on_action(cx.listener(|this, _: &CloseTab, window, cx| {
                 let current = this.tabs.current();
@@ -416,7 +411,6 @@ impl Render for Colet {
             })
             .children(self.drag_let_go(cx))
             .children(self.press_listener(cx))
-            .children(self.home_hold_listener(cx))
             .child(tabbar)
             .child(toolbar)
             .child(

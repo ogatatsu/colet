@@ -46,9 +46,7 @@ impl Colet {
         let count = self.state.columns.len().saturating_sub(first);
         // As this frame lays it out: the strip of folders gone, the view the last frame laid out would
         // still end short of the columns' and shade the right edge for a frame.
-        // Home's pane, stepped ahead of this layout as it folds into its strip or comes out, gives the view
-        // the room it takes from it, or takes back: the edges' shades would show a frame behind it.
-        let view = self.scrolls.sideways.view_ahead() + self.scrolls.sideways.fitted_home - self.home_pane.width();
+        let view = self.scrolls.sideways.view_ahead();
         // A wheel moves the offset past its bounds until the next layout brings it back: read it as it
         // will be drawn, so the edges' shades do not flash on.
         let max = self.scrolls.sideways.max_offset().max(self.scrolls.sideways.hold);
@@ -285,23 +283,13 @@ impl Colet {
             let (cells, active) = self.scrolling();
             let start = self.scrolls.sideways.slide.as_ref().map_or(from, |s| s.target);
             let shown: Vec<ColumnId> = self.state.columns[self.state.columns.len() - cells.len()..].iter().map(|c| c.id).collect();
-            // Home's pane coming out of its strip or going back in: they make for where they rest once it
-            // stands, as the last layout's view leaves room for it then, so they go one way only. With motion
-            // reduced it stands there already, wider or narrower than that layout had it.
-            let aim = view + self.scrolls.sideways.fitted_home - self.home_pane.target();
-            // Home folding into its strip as the keys leave it: the room it gives the view would be left
-            // empty past the last column where they stood, brought there for the view it left them.
-            let flush = uncover.is_none() && aim - view >= 0.5;
-            let mut target = match uncover {
-                Some(at) => uncover_target(at, aim, &cells),
+            let target = match uncover {
+                Some(at) => uncover_target(at, view, &cells),
                 // Home or the pinned results taken up again beside the same columns, as ← brings the keys
                 // there, leave the columns where they are.
                 None if active.is_none() && shown == self.scrolls.sideways.revealed => start,
-                None => reveal_target(start, aim, &cells, active),
+                None => reveal_target(start, view, &cells, active),
             };
-            if flush {
-                target = uncover_target(target, aim, &cells);
-            }
             self.scrolls.sideways.revealed = shown;
             self.scrolls.sideways.hold = target.max(from);
             self.scrolls.sideways.fitted = (view, self.column_drawn());
@@ -311,9 +299,8 @@ impl Colet {
                         slide.origin = start;
                         slide.target = target;
                         slide.uncover = uncover;
-                        slide.flush = flush;
                     }
-                    None => self.scrolls.sideways.slide = Some(Slide { flush, ..Slide::new(start, from, target, uncover) }),
+                    None => self.scrolls.sideways.slide = Some(Slide::new(start, from, target, uncover)),
                 }
             } else if uncover.is_some() {
                 // Folders come out with no room past the last column: the columns stay where they are drawn,
@@ -353,7 +340,6 @@ impl Colet {
         // The width as drawn, so the columns' end they rested over is the one drawn then, whatever zoom
         // they are drawn at now.
         let width = self.column_drawn();
-        let (home, was_home) = (self.home_pane.width(), std::mem::replace(&mut self.scrolls.sideways.fitted_home, self.home_pane.width()));
         if view <= 0. || ((view - was).abs() < 0.5 && was_width == width) {
             return;
         }
@@ -362,29 +348,16 @@ impl Colet {
         if was <= 0. {
             return;
         }
-        // Home's pane coming out of its strip, or going back in, is all that changed the view: the columns
-        // stay where they are drawn, pushed aside and cut on the right while it is out. Sliding as the keys
-        // came home, they slide on to where they were going, and stand where they would have had the slide
-        // ended first; reckoned again with home worked in, they would make for the last column instead.
-        // Gone into a column as it folds, they are reckoned with the view it leaves them once it stands, the
-        // same however far it has gone, so they go one way only.
-        let aim = view + home - self.home_pane.target();
-        // However little it moved: as it slows to rest it moves a fraction of a pixel a frame, while the view
-        // still changes by a pixel rounded, which taken for the window's would set them flush at once.
-        let pushed = self.widths.resizing() != Some(WidthOf::Sidebar) && home != was_home && (view + home - was - was_home).abs() <= 1.;
         let (cells, active) = self.scrolling();
         let sideways = &mut self.scrolls.sideways;
         match &mut sideways.slide {
-            Some(_) if pushed && active.is_none() => {}
             Some(slide) => {
                 slide.target = match slide.uncover {
-                    Some(at) => uncover_target(at, aim, &cells),
-                    None if slide.flush => uncover_target(reveal_target(slide.origin, aim, &cells, active), aim, &cells),
-                    None => reveal_target(slide.origin, aim, &cells, active),
+                    Some(at) => uncover_target(at, view, &cells),
+                    None => reveal_target(slide.origin, view, &cells, active),
                 };
                 sideways.hold = slide.target.max(slide.position);
             }
-            None if pushed => {}
             None => {
                 let target = refit(Rested { at: sideways.offset(), view: was, end: cells.len() as f32 * was_width }, view, &cells, active);
                 sideways.set_offset(target);
