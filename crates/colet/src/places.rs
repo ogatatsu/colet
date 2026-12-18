@@ -43,7 +43,7 @@ impl Colet {
     /// Changes the settings and writes them a moment later, once a burst of changes (a drag) is over;
     /// never over a file that could not be read.
     pub fn update_settings(&mut self, change: impl FnOnce(&mut Settings), cx: &mut Context<Self>) {
-        let listed = |s: &Settings| (s.favorites.clone(), s.saved_searches.clone(), s.pinned.clone());
+        let listed = |s: &Settings| (s.favorites.clone(), s.saved_searches.clone());
         let before = listed(self.stored.settings());
         let saved = self.stored.change_settings(change);
         if before != listed(self.stored.settings()) {

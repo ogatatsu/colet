@@ -137,7 +137,7 @@ impl Colet {
     /// Enter: into the results, as from a search field in Explorer. With nothing searched there are none,
     /// and the keys stay in the field.
     pub fn leave_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.state.pinned() {
+        if self.state.results_beside_home() {
             self.state.set_active(1);
             self.focus_active(window, cx);
         }
@@ -176,7 +176,7 @@ impl Colet {
 
     /// The results shown, a saved search's or those gone back to, choose their filter for the next search.
     fn adopt_filter(&mut self, cx: &mut Context<Self>) {
-        if self.state.pinned() && self.state.search_filter.as_deref() != self.search.read(cx).filter() {
+        if self.state.results_beside_home() && self.state.search_filter.as_deref() != self.search.read(cx).filter() {
             let filter = self.state.search_filter.clone();
             self.search.update(cx, |search, cx| search.set_filter(filter, cx));
         }

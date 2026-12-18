@@ -118,19 +118,10 @@ impl Colet {
         .detach();
     }
 
-    /// Home's favorites and pins at `from` or inside it, whatever their case, move to `to`; a narrowed
-    /// favorite's folder moves under its narrowing. Two that then name one row keep the first.
+    /// Home's favorites at `from` or inside it, whatever their case, move to `to`; a narrowed favorite's
+    /// folder moves under its narrowing. Two that then name one row keep the first.
     pub(crate) fn follow_move(&mut self, from: &Path, to: &Path, cx: &mut Context<Self>) {
         let moved_path = |p: &Path| colet_core::paths::moved(p, from, to);
-        let moved_key = |key: &PathBuf| {
-            match HomeKey::of(key) {
-                HomeKey::Folder { path, narrow } => moved_path(&path).map(|path| HomeKey::Folder { path: path.into(), narrow }.key()),
-                HomeKey::Search { .. } => None,
-            }
-            .unwrap_or_else(|| key.clone())
-        };
-        let pinned: Vec<PathBuf> = self.stored.settings().pinned.iter().map(moved_key).collect();
-        let pinned = (pinned != self.stored.settings().pinned).then_some(pinned);
         let favorites: Vec<Favorite> = self
             .stored
             .settings()
@@ -138,20 +129,9 @@ impl Colet {
             .iter()
             .map(|f| Favorite { path: moved_path(&f.path).unwrap_or_else(|| f.path.clone()), ..f.clone() })
             .collect();
-        let favorites = (favorites != self.stored.settings().favorites).then_some(favorites);
-        if favorites.is_some() || pinned.is_some() {
+        if favorites != self.stored.settings().favorites {
             // Settling the settings keeps the first of any two that now name one row.
-            self.update_settings(
-                |s| {
-                    if let Some(favorites) = favorites {
-                        s.favorites = favorites;
-                    }
-                    if let Some(pinned) = pinned {
-                        s.pinned = pinned;
-                    }
-                },
-                cx,
-            );
+            self.update_settings(|s| s.favorites = favorites, cx);
         }
     }
 
@@ -184,7 +164,7 @@ impl Colet {
             if let Some(state) = self.state_in(tab) {
                 state.renamed(&paths[0], to);
             }
-            // Home's favorites and pins at it or inside it follow it, as the refresh below lists home again.
+            // Home's favorites at it or inside it follow it, as the refresh below lists home again.
             self.follow_move(&paths[0], to, cx);
         }
         if kind == Kind::NewFolder && result.is_ok() {

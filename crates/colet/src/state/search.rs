@@ -18,7 +18,7 @@ impl State {
         if query == self.query && filter == self.search_filter {
             return;
         }
-        let was = self.pinned();
+        let was = self.results_beside_home();
         let leaving = self.columns.len() > if was { 2 } else { 1 } || (was && (!searching || filter != self.search_filter));
         if leaving {
             let location = self.snapshot();

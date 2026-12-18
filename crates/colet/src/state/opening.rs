@@ -50,7 +50,7 @@ pub(super) fn reveal_chain(entry: &Entry) -> Vec<Spec> {
 impl State {
     pub fn folded(&self) -> Option<Folded> {
         let fold = self.fold?;
-        let from = if self.pinned() { 2 } else { 1 };
+        let from = if self.results_beside_home() { 2 } else { 1 };
         let to = self.index_of(fold.anchor)?;
         (to > from).then_some(Folded { from, to, open: fold.open })
     }

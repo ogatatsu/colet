@@ -1,4 +1,4 @@
-//! Favorites and saved searches in home, dragging and pinning them.
+//! Favorites and saved searches in home, and dragging them.
 use super::*;
 
 #[gpui_kit::test]
@@ -268,15 +268,7 @@ fn opens_a_favorite_renamed_elsewhere_to_another_case_and_keeps_it_in_the_disks_
     });
     let ui = open(cx, fake.clone());
     // Kept as they were named before Explorer lowered them; the second is the first in another case.
-    ui.view.update(cx, |v, cx| {
-        v.update_settings(
-            |s| {
-                s.favorites = vec![Favorite::new(r"D:\WORK\Sub"), Favorite::new(r"D:\Work")];
-                s.pinned = vec![r"D:\WORK".into()];
-            },
-            cx,
-        )
-    });
+    ui.view.update(cx, |v, cx| v.update_settings(|s| s.favorites = vec![Favorite::new(r"D:\WORK\Sub"), Favorite::new(r"D:\Work")], cx));
     settle(cx);
     ui.click(cx, row(r"D:\WORK\Sub"));
     settle(cx);
@@ -287,9 +279,8 @@ fn opens_a_favorite_renamed_elsewhere_to_another_case_and_keeps_it_in_the_disks_
     assert_eq!(ui.selected(cx, 1), [r"D:\work"]);
     assert_eq!(ui.selected(cx, 2), [r"D:\work\sub"]);
     assert_eq!(ui.read(cx, |v| v.state.columns[3].entries.len()), 1);
-    // Kept so from now on, with the other favorite and the pin of the folder above it, whatever their case.
+    // Kept so from now on, with the other favorite, the folder above it, whatever its case.
     assert_eq!(favorite_texts(&fake.settings.lock().unwrap().favorites), [r"D:\work\sub", r"D:\work"]);
-    assert_eq!(texts(&fake.settings.lock().unwrap().pinned), [r"D:\work"]);
     assert_eq!(ui.selected(cx, 0), [r"D:\work\sub"]);
 }
 
@@ -342,39 +333,6 @@ fn drags_a_saved_search_below_the_last_without_running_it(cx: &mut TestAppContex
 }
 
 #[gpui_kit::test]
-fn pins_rows_of_any_kind_above_the_rest_and_puts_them_in_order(cx: &mut TestAppContext) {
-    let (fake, ui) = ordered_home(cx);
-    let home =
-        |ui: &Ui, cx: &mut TestAppContext| ui.read(cx, |v| v.state.columns[0].entries.iter().map(|e| text(&e.path)).collect::<Vec<_>>());
-    let pin = |ui: &Ui, cx: &mut TestAppContext, path: &str, line: &'static str| {
-        ui.act(cx, |window, cx| window.within("home").right_click(row(path), cx));
-        settle(cx);
-        ui.click(cx, line);
-    };
-    // A place, a saved search and a favorite, each from its menu in home, at the end of those pinned.
-    pin(&ui, cx, r"D:\", "menu-pin");
-    pin(&ui, cx, "search:two", "menu-pin");
-    pin(&ui, cx, r"D:\b", "menu-pin");
-    assert_eq!(texts(&fake.settings.lock().unwrap().pinned), [r"D:\", "search:two", r"D:\b"]);
-    assert_eq!(home(&ui, cx), [r"D:\", "search:two", r"D:\b", r"D:\a", r"D:\c", "search:one"]);
-    // Dragged among themselves, whatever their kinds.
-    let (place, favorite) = (ui.home_row(cx, r"D:\"), ui.home_row(cx, r"D:\b"));
-    ui.hold_drag(cx, favorite.center(), upper(place));
-    ui.let_go(cx, upper(place));
-    assert_eq!(texts(&fake.settings.lock().unwrap().pinned), [r"D:\b", r"D:\", "search:two"]);
-    // Put back from its menu, it is among its own kind where it was.
-    pin(&ui, cx, r"D:\", "menu-unpin");
-    assert_eq!(home(&ui, cx), [r"D:\b", "search:two", r"D:\a", r"D:\c", "search:one", r"D:\"]);
-    // A favorite or saved search let go of takes its pin with it.
-    pin(&ui, cx, r"D:\b", "menu-favorite");
-    pin(&ui, cx, "search:two", "menu-unsave");
-    assert!(fake.settings.lock().unwrap().pinned.is_empty());
-    assert!(!ui.read_app(cx, |v, app| {
-        v.menu_lines(app).iter().any(|l| matches!(l.command, crate::menus::Command::Home(crate::home::HomeCommand::Pin(_))))
-    }));
-}
-
-#[gpui_kit::test]
 fn offers_in_home_only_what_its_rows_can_do(cx: &mut TestAppContext) {
     let (_, ui) = ordered_home(cx);
     let lines = |ui: &Ui, cx: &mut TestAppContext| {
@@ -399,7 +357,6 @@ fn offers_in_home_only_what_its_rows_can_do(cx: &mut TestAppContext) {
             "エクスプローラーで表示",
             "| パスをコピー",
             "| 編集…",
-            "ピン留め",
             "お気に入りを解除",
             "| プロパティ",
             "その他のオプションを確認"
@@ -413,14 +370,13 @@ fn offers_in_home_only_what_its_rows_can_do(cx: &mut TestAppContext) {
             "新しいタブで開く",
             "エクスプローラーで表示",
             "| パスをコピー",
-            "| ピン留め",
-            "お気に入りに追加",
+            "| お気に入りに追加",
             "| プロパティ",
             "その他のオプションを確認"
         ]
     );
     menu(&ui, cx, "search:one");
-    assert_eq!(lines(&ui, cx), ["開く", "新しいタブで開く", "| 検索文字列をコピー", "| 編集…", "ピン留め", "保存した検索を解除"]);
+    assert_eq!(lines(&ui, cx), ["開く", "新しいタブで開く", "| 検索文字列をコピー", "| 編集…", "保存した検索を解除"]);
     // Nor do the keys copy from home.
     ui.press(cx, "escape");
     ui.click(cx, row(r"D:\a"));

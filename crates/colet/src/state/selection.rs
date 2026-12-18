@@ -43,7 +43,7 @@ impl State {
         {
             let path = path.clone();
             self.run_saved_search(index, path, here);
-        } else if c.kind == Kind::Home && self.pinned() && paths.len() == 1 && c.entries.iter().any(|e| e.path == paths[0]) {
+        } else if c.kind == Kind::Home && self.results_beside_home() && paths.len() == 1 && c.entries.iter().any(|e| e.path == paths[0]) {
             self.leave_search_for(paths, here);
         } else {
             self.pick_rows(index, paths, here);

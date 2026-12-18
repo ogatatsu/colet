@@ -80,7 +80,7 @@ fn opens_a_tab_of_home_alone_and_goes_back_to_the_one_before_as_it_was(cx: &mut 
     assert!(ui.columns_focused(cx));
     ui.press(cx, "ctrl-shift-tab");
     assert_eq!(ui.field(cx), "cat");
-    assert!(ui.read(cx, |v| v.state.pinned()));
+    assert!(ui.read(cx, |v| v.state.results_beside_home()));
 }
 
 #[gpui_kit::test]

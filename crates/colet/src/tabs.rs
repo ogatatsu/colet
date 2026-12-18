@@ -46,7 +46,7 @@ pub struct Title {
 pub fn title(state: &State, settings: &Settings) -> Title {
     let active = state.active.min(state.columns.len() - 1);
     let (name, tip) = column_title(state, active);
-    if state.pinned() {
+    if state.results_beside_home() {
         let tip = if active == 0 { column_title(state, 1).1 } else { tip };
         let saved = settings.saved(&state.query, state.search_filter.as_deref(), state.search_narrowing().as_deref(), state.search_order);
         let name = saved.map_or_else(|| column_title(state, 1).0, |s| s.label().to_owned());
@@ -274,8 +274,9 @@ impl Colet {
             (state, entry.directory)
         };
         // A saved search keeps the filter it was saved with, none too; anything else starts with the default.
-        let filter = if state.pinned() { state.search_filter.clone() } else { self.default_filter() };
-        let opened = state.columns.last().filter(|last| last.kind != Kind::Home && (directory || state.pinned())).map(|last| last.id);
+        let filter = if state.results_beside_home() { state.search_filter.clone() } else { self.default_filter() };
+        let opened =
+            state.columns.last().filter(|last| last.kind != Kind::Home && (directory || state.results_beside_home())).map(|last| last.id);
         if opened.is_some() {
             state.set_active(state.columns.len() - 1);
         }

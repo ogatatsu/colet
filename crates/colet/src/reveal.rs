@@ -30,8 +30,8 @@ pub struct Sideways {
     pub fitted: (f32, f32),
     /// The anchor of the fold last drawn, and how many folders it held away, to tell when they come out.
     pub drawn_fold: Option<(ColumnId, usize)>,
-    /// The scrolling columns the columns were last brought on screen with, to tell home or the pinned
-    /// results taken up again beside the same columns from a pick there opening others.
+    /// The scrolling columns the columns were last brought on screen with, to tell home or the results
+    /// beside it taken up again beside the same columns from a pick there opening others.
     pub revealed: Vec<ColumnId>,
 }
 
@@ -152,7 +152,7 @@ pub struct Cell {
 }
 
 /// The scroll offset to rest at, from `from`, with a view `view` wide. `active` is the active column
-/// among `cells`, or `None` when it is one of those outside them (home, the pinned search results).
+/// among `cells`, or `None` when it is one of those outside them (home, the search results beside it).
 pub fn reveal_target(from: f32, view: f32, cells: &[Cell], active: Option<usize>) -> f32 {
     let Some(last) = cells.len().checked_sub(1) else { return 0. };
     let first = active.unwrap_or(0).min(last);

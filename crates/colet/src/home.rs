@@ -1,6 +1,5 @@
-//! Home: the pinned rows, the favorites, the saved searches and the places, the dialogs that edit a
-//! favorite or a saved search, and the drag that puts the pinned rows, favorites and saved searches in
-//! order, each among its own kind.
+//! Home: the favorites, the saved searches and the places, the dialogs that edit a favorite or a saved
+//! search, and the drag that puts the favorites and saved searches in order, each among its own kind.
 //!
 //! [`HomeDragging`] owns the drag: what is carried, where it would land, where home's rows were drawn for
 //! it to find its place among, and the scrolling while it is held at an edge of home's list. Colet owns
@@ -41,34 +40,23 @@ mod view;
 
 pub use view::HomeGhost;
 
-/// Home's rows: the pinned in their order, then the favorites, the saved searches and the places, each
-/// place once. A pin whose row is not there, a drive unplugged, waits for it unseen.
+/// Home's rows: the favorites, the saved searches and the places, each place once.
 pub fn home_entries(settings: &Settings, drives: Vec<Entry>) -> Vec<Entry> {
     let favorites = settings.favorites.iter().map(|f| Entry::folder(f.key(), &f.label()));
     let searches = settings.saved_searches.iter().map(|s| Entry { directory: false, ..Entry::folder(s.key(), s.label()) });
     let mut seen = std::collections::HashSet::new();
-    let mut rest: Vec<Entry> = favorites.chain(searches).chain(drives).filter(|e| seen.insert(HomeKey::of(&e.path).pin())).collect();
-    let mut pinned = Vec::new();
-    for pin in settings.pinned.iter().map(|pin| HomeKey::of(pin).pin()) {
-        if let Some(at) = rest.iter().position(|e| HomeKey::of(&e.path).pin() == pin) {
-            pinned.push(rest.remove(at));
-        }
-    }
-    pinned.extend(rest);
-    pinned
+    favorites.chain(searches).chain(drives).filter(|e| seen.insert(HomeKey::of(&e.path).identity())).collect()
 }
 
 /// Home's headings and their rows, shared by drawing and scrolling to the focused row.
 pub fn home_groups<'a>(settings: &Settings, entries: &'a [std::sync::Arc<Entry>]) -> Vec<(&'static str, Vec<&'a Entry>)> {
-    let pinned = |e: &&Entry| settings.is_pinned(&e.path);
-    let favorite = |e: &&Entry| !pinned(e) && settings.is_favorite(&e.path);
-    let search = |e: &&Entry| !pinned(e) && HomeKey::of(&e.path).is_search();
+    let favorite = |e: &&Entry| settings.is_favorite(&e.path);
+    let search = |e: &&Entry| HomeKey::of(&e.path).is_search();
     let entries = || entries.iter().map(|e| &**e);
     [
-        (words::home::pinned(), entries().filter(pinned).collect::<Vec<_>>()),
-        (words::home::favorites(), entries().filter(favorite).collect()),
+        (words::home::favorites(), entries().filter(favorite).collect::<Vec<_>>()),
         (words::home::saved_searches(), entries().filter(search).collect()),
-        (words::home::places(), entries().filter(|e| !pinned(e) && !favorite(e) && !search(e)).collect()),
+        (words::home::places(), entries().filter(|e| !favorite(e) && !search(e)).collect()),
     ]
     .into_iter()
     .filter(|(_, rows)| !rows.is_empty())
@@ -78,12 +66,11 @@ pub fn home_groups<'a>(settings: &Settings, entries: &'a [std::sync::Arc<Entry>]
 /// The kinds of home's rows that are put in order by dragging, each among its own.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Shelf {
-    Pinned,
     Favorite,
     Search,
 }
 
-/// A pinned row, favorite or saved search dragged in home, to a new place among its own kind.
+/// A favorite or saved search dragged in home, to a new place among its own kind.
 #[derive(Clone)]
 pub struct HomeDrag {
     pub path: PathBuf,
@@ -102,7 +89,7 @@ pub type HomeRows = Rc<RefCell<Vec<(PathBuf, Shelf, Bounds<Pixels>)>>>;
 /// Where each of home's headings was drawn, top to bottom.
 pub type HomeHeadings = Rc<RefCell<Vec<Bounds<Pixels>>>>;
 
-/// A drag in home, putting a favorite, saved search or pinned row in order among its kind.
+/// A drag in home, putting a favorite or saved search in order among its kind.
 #[derive(Default)]
 pub struct HomeDragging {
     /// What is being dragged; none while no drag is under way.
@@ -255,16 +242,10 @@ impl HomeDragging {
     }
 }
 
-/// Which of home's kinds that are put in order by dragging `path` is: pinned, a saved search, a favorite,
-/// or none, as a place is.
+/// Which of home's kinds that are put in order by dragging `path` is: a saved search, a favorite, or
+/// none, as a place is.
 pub fn movable(settings: &Settings, path: &Path) -> Option<Shelf> {
-    if settings.is_pinned(path) {
-        Some(Shelf::Pinned)
-    } else if HomeKey::of(path).is_search() {
-        Some(Shelf::Search)
-    } else {
-        settings.is_favorite(path).then_some(Shelf::Favorite)
-    }
+    if HomeKey::of(path).is_search() { Some(Shelf::Search) } else { settings.is_favorite(path).then_some(Shelf::Favorite) }
 }
 
 /// Moves the item `is` finds by `path` to just before the one it finds by `before`, or to the end.
@@ -303,12 +284,7 @@ impl Colet {
         let found = self.stored.settings().favorite(&path, narrow.as_deref()).cloned();
         self.update_settings(
             |s| match &found {
-                Some(found) => {
-                    // Its pin goes with it.
-                    let key = found.home_key().pin();
-                    s.favorites.retain(|f| !f.is(&path, narrow.as_deref()));
-                    s.pinned.retain(|pin| HomeKey::of(pin).pin() != key);
-                }
+                Some(_) => s.favorites.retain(|f| !f.is(&path, narrow.as_deref())),
                 None => s.favorites.push(Favorite { path: path.clone(), name: String::new(), narrow: narrow.clone() }),
             },
             cx,
@@ -323,22 +299,6 @@ impl Colet {
     pub fn favorite_key_of(&self, index: usize) -> PathBuf {
         let c = &self.state.columns[index];
         HomeKey::favorite(&c.path, c.narrowing().as_deref()).key()
-    }
-
-    /// Pins a row of home at the end of the pinned ones, or puts it back among its own kind.
-    pub fn toggle_pin(&mut self, path: &Path, cx: &mut Context<Self>) {
-        let path = path.to_owned();
-        self.update_settings(
-            |s| {
-                if s.is_pinned(&path) {
-                    let key = HomeKey::of(&path).pin();
-                    s.pinned.retain(|pin| HomeKey::of(pin).pin() != key);
-                } else {
-                    s.pinned.push(path);
-                }
-            },
-            cx,
-        );
     }
 
     // ---- The drag in home ----
@@ -366,9 +326,10 @@ impl Colet {
         let (path, before) = (drag.path.as_path(), before.as_deref());
         self.update_settings(
             |s| match drag.shelf {
-                Shelf::Pinned => move_before(&mut s.pinned, |pin, key| HomeKey::of(pin).pin() == HomeKey::of(key).pin(), path, before),
-                Shelf::Search => move_before(&mut s.saved_searches, |s, key| s.pin() == key.as_os_str(), path, before),
-                Shelf::Favorite => move_before(&mut s.favorites, |f, key| f.home_key().pin() == HomeKey::of(key).pin(), path, before),
+                Shelf::Search => move_before(&mut s.saved_searches, |s, key| s.identity() == key.as_os_str(), path, before),
+                Shelf::Favorite => {
+                    move_before(&mut s.favorites, |f, key| f.home_key().identity() == HomeKey::of(key).identity(), path, before)
+                }
             },
             cx,
         );
@@ -494,7 +455,7 @@ impl Colet {
         let edited = self.edited_search(cx)?;
         if edited.query.trim().is_empty() {
             Some("")
-        } else if edited.pin() != original.pin()
+        } else if edited.identity() != original.identity()
             && self.stored.settings().saved(&edited.query, edited.filter.as_deref(), edited.narrow.as_deref(), edited.order).is_some()
         {
             Some(words::home::search_saved_already())
@@ -511,15 +472,11 @@ impl Colet {
             return;
         };
         let original = original.clone();
-        let (was, is) = (original.pin(), edited.key());
+        let was = original.identity();
         self.update_settings(
             |s| {
-                if let Some(saved) = s.saved_searches.iter_mut().find(|saved| saved.pin() == was) {
+                if let Some(saved) = s.saved_searches.iter_mut().find(|saved| saved.identity() == was) {
                     *saved = edited;
-                    // Its pin follows it, where it was.
-                    for pin in s.pinned.iter_mut().filter(|pin| pin.as_os_str() == was) {
-                        *pin = is.clone();
-                    }
                 }
             },
             cx,
@@ -566,16 +523,11 @@ impl Colet {
         let (Some(Dialog::EditFavorite { original, .. }), Some(edited)) = (self.overlays.dialog(), self.edited_favorite(cx)) else {
             return;
         };
-        let (was, is) = (original.home_key().pin(), edited.key());
         let original = original.clone();
         self.update_settings(
             |s| {
                 if let Some(favorite) = s.favorites.iter_mut().find(|f| f.is(&original.path, original.narrow.as_deref())) {
                     *favorite = edited;
-                    // Its pin follows it, where it was.
-                    for pin in s.pinned.iter_mut().filter(|pin| HomeKey::of(pin).pin() == was) {
-                        *pin = is.clone();
-                    }
                 }
             },
             cx,
@@ -739,8 +691,6 @@ impl Colet {
 /// What a line of home's menu does that the file menu does not.
 #[derive(Clone, Debug, PartialEq)]
 pub enum HomeCommand {
-    /// A row of home, pinned or put back.
-    Pin(PathBuf),
     /// A saved search, by its row's key.
     EditSearch(PathBuf),
     Unsave(PathBuf),
@@ -752,12 +702,6 @@ impl Colet {
     pub(crate) fn home_lines(&self, picked: &[PathBuf], reasons: &Reasons) -> Vec<Line> {
         let [path] = picked else { return Vec::new() };
         let path = path.clone();
-        // A row of home is pinned above the rest, or put back.
-        let pin = if self.stored.settings().is_pinned(&path) {
-            line("menu-unpin", "pin-off", words::unpin(), None, None, HomeCommand::Pin(path.clone()))
-        } else {
-            line("menu-pin", "pin", words::pin(), None, None, HomeCommand::Pin(path.clone()))
-        };
         let in_tab =
             line("menu-open-tab", "app-window", words::open_in_new_tab(), Some("Ctrl+Enter"), None, FileCommand::OpenInTab(path.clone()));
         if HomeKey::of(&path).is_search() {
@@ -767,7 +711,6 @@ impl Colet {
                 line("menu-copy-query", "link", words::home::copy_query(), Some("Ctrl+Shift+C"), None, FileCommand::CopyPath).grouped(),
                 line("menu-edit-search", "pencil-line", words::edit_command(), Some("F2"), None, HomeCommand::EditSearch(path.clone()))
                     .grouped(),
-                pin,
                 line("menu-unsave", "star", words::unsave_search(), None, None, HomeCommand::Unsave(path)),
             ];
         }
@@ -782,7 +725,6 @@ impl Colet {
         if favorite {
             lines.push(line("menu-edit-favorite", "pencil-line", words::edit_command(), Some("F2"), None, FileCommand::Rename));
         }
-        lines.push(pin);
         lines.push(line(
             "menu-favorite",
             if favorite { "star-fill" } else { "star" },
@@ -802,7 +744,6 @@ impl Colet {
     /// Does what the line picked in home's menu says.
     pub(crate) fn run_home_command(&mut self, command: HomeCommand, window: &mut Window, cx: &mut Context<Self>) {
         match command {
-            HomeCommand::Pin(path) => self.toggle_pin(&path, cx),
             HomeCommand::EditSearch(key) => self.open_edit(&key, window, cx),
             HomeCommand::Unsave(key) => {
                 if let HomeKey::Search { query, filter, narrow, order } = HomeKey::of(&key) {
@@ -849,9 +790,9 @@ mod tests {
     }
 
     #[test]
-    fn lists_the_pinned_first_in_their_order_each_out_of_its_kind() {
+    fn groups_each_row_under_its_kind() {
         let settings = Settings {
-            favorites: vec![r"D:\Work".into(), r"D:\Music".into()],
+            favorites: vec![r"D:\Work".into()],
             saved_searches: vec![SavedSearch {
                 name: "PDF".into(),
                 query: "ext:pdf".into(),
@@ -859,8 +800,6 @@ mod tests {
                 narrow: None,
                 order: Order::default(),
             }],
-            // A drive unplugged waits unseen; a place is pinned whatever its case.
-            pinned: vec!["search:ext:pdf".into(), r"E:\".into(), r"c:\".into(), r"D:\Music".into()],
             ..Settings::default()
         };
         let entries: Vec<std::sync::Arc<Entry>> =
@@ -868,17 +807,12 @@ mod tests {
                 .into_iter()
                 .map(std::sync::Arc::new)
                 .collect();
-        let paths: Vec<&str> = entries.iter().map(|e| e.path.to_str().unwrap()).collect();
-        assert_eq!(paths, ["search:ext:pdf", r"C:\", r"D:\Music", r"D:\Work", r"D:\"]);
         let groups: Vec<(&str, Vec<&str>)> = home_groups(&settings, &entries)
             .into_iter()
             .map(|(title, rows)| (title, rows.into_iter().map(|e| e.path.to_str().unwrap()).collect()))
             .collect();
-        assert_eq!(
-            groups,
-            [("ピン留め", vec!["search:ext:pdf", r"C:\", r"D:\Music"]), ("お気に入り", vec![r"D:\Work"]), ("場所", vec![r"D:\"])]
-        );
-        assert_eq!(movable(&settings, Path::new(r"C:\")), Some(Shelf::Pinned));
+        assert_eq!(groups, [("お気に入り", vec![r"D:\Work"]), ("保存した検索", vec!["search:ext:pdf"]), ("場所", vec![r"C:\", r"D:\"])]);
+        assert_eq!(movable(&settings, Path::new("search:ext:pdf")), Some(Shelf::Search));
         assert_eq!(movable(&settings, Path::new(r"D:\Work")), Some(Shelf::Favorite));
         assert_eq!(movable(&settings, Path::new(r"D:\")), None);
     }

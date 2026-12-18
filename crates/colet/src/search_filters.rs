@@ -16,7 +16,6 @@ use crate::{
     menus::{Line, Popup, choice, line},
     metrics,
     settings::SearchFilter,
-    state::HomeKey,
     stops::{FilterTool, Stop},
     theme::ActivePalette,
     view::RingAt,
@@ -129,14 +128,6 @@ impl Colet {
                         follow(&mut saved.filter);
                     }
                     follow(&mut s.default_filter);
-                    // A pinned search keeps its pin under the name.
-                    for pin in &mut s.pinned {
-                        if let HomeKey::Search { query, filter: Some(filter), narrow, order } = HomeKey::of(pin)
-                            && filter == from
-                        {
-                            *pin = HomeKey::search(query, Some(&to), narrow, order).key();
-                        }
-                    }
                 }
             },
             cx,

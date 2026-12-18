@@ -142,7 +142,7 @@ impl Colet {
         // Home lights the saved search that is running, narrowed and ordered as it was kept.
         let highlighted = c.highlight.as_ref() == Some(&entry.path)
             || matches!(key, HomeKey::Search { query, filter, narrow, order }
-                if self.state.pinned()
+                if self.state.results_beside_home()
                     && query == self.state.query
                     && filter == self.state.search_filter.as_deref()
                     && narrow == self.state.search_narrowing().as_deref()
@@ -204,7 +204,7 @@ impl Colet {
         };
         let muted = if lit { p.on_accent_muted } else { p.text_muted };
         let path = entry.path.clone();
-        // A pinned row, favorite or saved search moves among its kind by dragging; it fades where it was meanwhile.
+        // A favorite or saved search moves among its kind by dragging; it fades where it was meanwhile.
         // Narrowed, home hides some of its kind, and where among them it would land is not to be seen.
         let drag =
             (kind == Kind::Home && c.narrow.is_none()).then(|| movable(self.stored.settings(), &entry.path)).flatten().map(|shelf| {

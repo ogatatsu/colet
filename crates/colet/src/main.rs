@@ -64,8 +64,6 @@ gpui_kit::assets::icon_assets!(
         SlidersHorizontal,
         Keyboard,
         StarFill,
-        Pin,
-        PinOff,
         Scissors,
         ClipboardPaste,
         Link,

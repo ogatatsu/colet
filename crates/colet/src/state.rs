@@ -57,7 +57,7 @@ pub struct State {
     /// Something to tell the user, once.
     pub notice: Option<String>,
     /// Paths held in another case than the disk's, found so by a listing, each with the disk's: what keeps
-    /// them, a favorite or a pin, takes it too.
+    /// them, a favorite, takes it too.
     pub respelled: Vec<(PathBuf, PathBuf)>,
     /// A search result or favorite opens on its own column with the folders above it folded away until
     /// asked for. Gone with the anchor.
@@ -107,8 +107,8 @@ impl State {
         self.columns.iter().position(|c| c.id == id)
     }
 
-    /// Whether the search results stand pinned beside home.
-    pub fn pinned(&self) -> bool {
+    /// Whether the search results stand beside home.
+    pub fn results_beside_home(&self) -> bool {
         self.columns.get(1).is_some_and(|c| c.kind == Kind::Search)
     }
 }

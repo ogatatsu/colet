@@ -7,7 +7,7 @@ use crate::words;
 pub enum Kind {
     /// The drives, always the first column, in its own pane.
     Home,
-    /// Everything's results for the query and the search filter, pinned beside home.
+    /// Everything's results for the query and the search filter, beside home.
     Search,
     Folder,
 }

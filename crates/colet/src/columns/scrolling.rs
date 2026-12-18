@@ -42,7 +42,7 @@ impl Colet {
     }
 
     pub fn on_screen(&self) -> OnScreen {
-        let first = if self.state.pinned() { 2 } else { 1 } + self.state.folded_away();
+        let first = if self.state.results_beside_home() { 2 } else { 1 } + self.state.folded_away();
         let count = self.state.columns.len().saturating_sub(first);
         // As this frame lays it out: the strip of folders gone, the view the last frame laid out would
         // still end short of the columns' and shade the right edge for a frame.
@@ -285,7 +285,7 @@ impl Colet {
             let shown: Vec<ColumnId> = self.state.columns[self.state.columns.len() - cells.len()..].iter().map(|c| c.id).collect();
             let target = match uncover {
                 Some(at) => uncover_target(at, view, &cells),
-                // Home or the pinned results taken up again beside the same columns, as ← brings the keys
+                // Home or the results beside it taken up again beside the same columns, as ← brings the keys
                 // there, leave the columns where they are.
                 None if active.is_none() && shown == self.scrolls.sideways.revealed => start,
                 None => reveal_target(start, view, &cells, active),
@@ -322,9 +322,9 @@ impl Colet {
         }
     }
 
-    /// The scrolling columns' places, and which of them is active: `None` for home or the pinned results.
+    /// The scrolling columns' places, and which of them is active: `None` for home or the results beside it.
     pub(crate) fn scrolling(&self) -> (Vec<Cell>, Option<usize>) {
-        let first = if self.state.pinned() { 2 } else { 1 } + self.state.folded_away();
+        let first = if self.state.results_beside_home() { 2 } else { 1 } + self.state.folded_away();
         let count = self.state.columns.len().saturating_sub(first);
         let width = self.column_drawn();
         let cells = (0..count).map(|i| Cell { start: i as f32 * width, width }).collect();

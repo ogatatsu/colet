@@ -276,14 +276,6 @@ pub fn unsave_search() -> &'static str {
     said("保存した検索を解除", "Remove saved search")
 }
 
-pub fn pin() -> &'static str {
-    said("ピン留め", "Pin")
-}
-
-pub fn unpin() -> &'static str {
-    said("ピン留めを外す", "Unpin")
-}
-
 /// What joins the parts of a list said in one line.
 pub fn separator() -> &'static str {
     said("・", " · ")
@@ -879,10 +871,6 @@ pub mod home {
 
     pub fn empty() -> &'static str {
         said("場所もお気に入りもありません", "No places or favorites")
-    }
-
-    pub fn pinned() -> &'static str {
-        said("ピン留め", "Pinned")
     }
 
     pub fn favorites() -> &'static str {

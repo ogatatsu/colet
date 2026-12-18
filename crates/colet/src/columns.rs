@@ -1,4 +1,4 @@
-//! The columns beside home's pane, as the window draws them: the search results pinned at the left when
+//! The columns beside home's pane, as the window draws them: the search results beside home when
 //! they are, the strip the folders folded above them fold into, and the folder columns scrolled sideways.
 //! Each column has its heading, its narrowing field, the headings of its rows and its rows
 //! ([`column`], [`rows`]); [`scrolling`] keeps what of them is on screen and brings one in sight.
@@ -21,11 +21,11 @@ impl Colet {
     /// The columns' side of the window, which takes the keys for every column but home.
     pub(crate) fn render_columns(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = cx.palette();
-        let pinned = self.state.pinned();
+        let beside = self.state.results_beside_home();
         let away = self.state.folded_away();
-        let first = if pinned { 2 } else { 1 } + away;
+        let first = if beside { 2 } else { 1 } + away;
         let only_home = self.state.columns.len() == 1;
-        let pinned_column = pinned.then(|| self.render_column(1, window, cx));
+        let results_column = beside.then(|| self.render_column(1, window, cx));
         let strip = (away > 0).then(|| self.unfold_strip(away, window, cx));
         let columns: Vec<AnyElement> = (first..self.state.columns.len()).map(|i| self.render_column(i, window, cx)).collect();
         let scrolling = self.scrolling_columns(columns, window, cx);
@@ -38,7 +38,7 @@ impl Colet {
             .relative()
             .bg(p.bg)
             .child(self.takes_text(&self.columns_focus, cx))
-            .children(pinned_column)
+            .children(results_column)
             .children(strip)
             .child(scrolling)
             // Nothing searched or opened leaves this side dark; show where to start.

@@ -89,15 +89,15 @@ impl<'a> HomeKey<'a> {
 
     /// What tells home's rows apart: a place whatever its case, a saved search by its query, filter,
     /// narrowing and order exactly, and a narrowed favorite by its folder whatever its case and its narrowing exactly.
-    pub fn pin(&self) -> OsString {
+    pub fn identity(&self) -> OsString {
         match self {
             HomeKey::Folder { path, narrow } => {
-                let mut pin = path_key(path);
+                let mut identity = path_key(path);
                 if let Some(narrow) = narrow {
-                    pin.push("\0");
-                    pin.push(narrow.as_ref());
+                    identity.push("\0");
+                    identity.push(narrow.as_ref());
                 }
-                pin
+                identity
             }
             HomeKey::Search { .. } => self.key().into_os_string(),
         }

@@ -38,17 +38,6 @@ pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<PathBuf
 #[serde(transparent)]
 pub struct KeptPath(#[serde(with = "crate::kept_path")] pub PathBuf);
 
-/// `paths` as a list of what [`serialize`] writes.
-pub fn serialize_each<S: Serializer>(paths: &[PathBuf], serializer: S) -> Result<S::Ok, S::Error> {
-    struct One<'a>(&'a Path);
-    impl Serialize for One<'_> {
-        fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-            serialize(self.0, serializer)
-        }
-    }
-    serializer.collect_seq(paths.iter().map(|path| One(path)))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

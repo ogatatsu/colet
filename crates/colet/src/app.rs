@@ -189,7 +189,7 @@ pub fn bind_keys(cx: &mut App) {
     ]);
 }
 
-/// The widths the user drags: home's pane, the pinned search results, the folders, which share one, and
+/// The widths the user drags: home's pane, the search results beside home, the folders, which share one, and
 /// the search field.
 pub struct Widths {
     pub sidebar: f32,
@@ -248,7 +248,7 @@ pub const SIDEBAR_WIDTHS: (f32, f32) = (160., 480.);
 /// The strip that brings out the folders folded away above a search result: room for two digits.
 pub const FOLD_WIDTH: f32 = 28.;
 /// What home's pane leaves beside it, narrowing in a narrow window to do so: the toolbar with the search
-/// field at its least, the trail's buttons, and the pinned results with a fold strip.
+/// field at its least, the trail's buttons, and the results beside home with a fold strip.
 pub const MAIN_MIN: f32 = 480.;
 /// The window's size the first time it opens, centered on the screen.
 pub const FIRST_WINDOW: (f32, f32) = (1200., 780.);

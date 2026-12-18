@@ -1,7 +1,6 @@
-//! What Colet keeps between runs: the widths, the favorites, the saved searches, what is pinned in home,
-//! the search filters, the tabs with what each searched and the folders open, the theme, the language,
-//! whether the hidden items show, and where the window was. The way back and forth and what is picked
-//! besides are not kept.
+//! What Colet keeps between runs: the widths, the favorites, the saved searches, the search filters, the
+//! tabs with what each searched and the folders open, the theme, the language, whether the hidden items
+//! show, and where the window was. The way back and forth and what is picked besides are not kept.
 //!
 //! How a kept file is read and written is [`crate::kept_file`]'s; a tab's place in the file is [`tab`]'s.
 mod tab;
@@ -19,7 +18,6 @@ use crate::words::{self, Spoken};
 use crate::{
     app::{COLUMN_WIDTHS, SEARCH_FIELD_WIDTH, SEARCH_FIELD_WIDTHS, SIDEBAR_WIDTHS},
     kept_file::{self, Fields, File, Lenient, Loaded, kept_path, lenient},
-    kept_path::KeptPath,
     state::{HomeKey, narrowing},
 };
 
@@ -57,7 +55,7 @@ impl SavedSearch {
 
     /// What tells it apart from another, its key as text exactly: compared as a path, a query's slashes
     /// would be taken for separators, and one ending in a slash for one without.
-    pub fn pin(&self) -> std::ffi::OsString {
+    pub fn identity(&self) -> std::ffi::OsString {
         self.key().into_os_string()
     }
 }
@@ -200,7 +198,7 @@ pub struct Placement {
 pub struct Settings {
     /// The folders' shared width.
     pub column_width: f32,
-    /// The pinned search results, apart from the folders.
+    /// The search results beside home, apart from the folders.
     pub search_width: f32,
     /// Home's pane on the left.
     pub sidebar_width: f32,
@@ -208,10 +206,6 @@ pub struct Settings {
     pub search_field_width: f32,
     pub favorites: Vec<Favorite>,
     pub saved_searches: Vec<SavedSearch>,
-    /// Home's rows pinned above the rest, in their order, by the path each row has: a folder's, or a
-    /// narrowed favorite's or a saved search's key.
-    #[serde(serialize_with = "crate::kept_path::serialize_each")]
-    pub pinned: Vec<PathBuf>,
     pub filters: Vec<SearchFilter>,
     /// The filter, by name, a tab opened afresh is to search within; with none, none.
     pub default_filter: Option<String>,
@@ -239,7 +233,6 @@ impl Default for Settings {
             search_field_width: SEARCH_FIELD_WIDTH,
             favorites: Vec::new(),
             saved_searches: Vec::new(),
-            pinned: Vec::new(),
             filters: Vec::new(),
             default_filter: None,
             tabs: Vec::new(),
@@ -283,47 +276,18 @@ impl Settings {
         }
         self.tab = self.tab.min(self.tabs.len().saturating_sub(1));
         for search in &mut self.saved_searches {
-            let was = search.key();
             if !known(&search.filter) {
                 search.filter = None;
             }
             search.narrow = search.narrow.as_deref().and_then(narrowing);
-            // Its pin follows it to the search it is now.
-            let is = search.key();
-            for pin in self.pinned.iter_mut().filter(|pin| pin.as_os_str() == was.as_os_str()) {
-                *pin = is.clone();
-            }
         }
         let mut seen = std::collections::HashSet::new();
-        self.saved_searches.retain(|s| !s.query.trim().is_empty() && seen.insert(s.pin()));
+        self.saved_searches.retain(|s| !s.query.trim().is_empty() && seen.insert(s.identity()));
         for favorite in &mut self.favorites {
-            let was = favorite.home_key().pin();
             favorite.narrow = favorite.narrow.as_deref().and_then(narrowing);
-            if favorite.home_key().pin() == was {
-                continue;
-            }
-            let is = favorite.key();
-            for pin in self.pinned.iter_mut().filter(|pin| HomeKey::of(pin).pin() == was) {
-                *pin = is.clone();
-            }
         }
         let mut seen = std::collections::HashSet::new();
-        self.favorites.retain(|f| !f.path.as_os_str().is_empty() && seen.insert(f.home_key().pin()));
-        // A pin is one of each row, and goes with the saved search or narrowed favorite it pins.
-        let saved: std::collections::HashSet<std::ffi::OsString> = self.saved_searches.iter().map(SavedSearch::pin).collect();
-        let narrowed: std::collections::HashSet<std::ffi::OsString> =
-            self.favorites.iter().filter(|f| f.narrow.is_some()).map(|f| f.home_key().pin()).collect();
-        let mut seen = std::collections::HashSet::new();
-        self.pinned.retain(|pin| {
-            let key = HomeKey::of(pin);
-            !pin.as_os_str().is_empty()
-                && match &key {
-                    HomeKey::Search { .. } => saved.contains(pin.as_os_str()),
-                    HomeKey::Folder { narrow: Some(_), .. } => narrowed.contains(&key.pin()),
-                    HomeKey::Folder { narrow: None, .. } => true,
-                }
-                && seen.insert(key.pin())
-        });
+        self.favorites.retain(|f| !f.path.as_os_str().is_empty() && seen.insert(f.home_key().identity()));
         if self.window.is_some_and(|w| !(w.width >= 200. && w.height >= 150.)) {
             self.window = None;
         }
@@ -343,11 +307,6 @@ impl Settings {
     /// The query of the filter named `name`, if there is one.
     pub fn filter_query(&self, name: &str) -> Option<&str> {
         self.filters.iter().find(|f| f.name == name).map(|f| f.query.as_str())
-    }
-
-    pub fn is_pinned(&self, path: &Path) -> bool {
-        let key = HomeKey::of(path).pin();
-        self.pinned.iter().any(|pin| HomeKey::of(pin).pin() == key)
     }
 
     /// Whether `key`, a folder's path or a narrowed favorite's key, is a favorite.
@@ -373,7 +332,6 @@ impl Lenient for Settings {
             search_field_width: fields.one("search_field_width").unwrap_or(d.search_field_width),
             favorites: fields.many("favorites"),
             saved_searches: fields.many("saved_searches"),
-            pinned: fields.many::<KeptPath>("pinned").into_iter().map(|pin| pin.0).collect(),
             filters: fields.many("filters"),
             default_filter: fields.one("default_filter").unwrap_or(d.default_filter),
             tabs: tabs.into_iter().flatten().collect(),
@@ -485,7 +443,6 @@ mod tests {
         use std::os::windows::ffi::OsStringExt;
         let wide: Vec<u16> = r"D:\a".encode_utf16().chain([0xD800]).collect();
         let odd = PathBuf::from(std::ffi::OsString::from_wide(&wide));
-        let narrowed = HomeKey::favorite(&odd, Some("x")).key();
         let place = Kept {
             folders: vec![(r"D:\".into(), Some(odd.clone())), (odd.clone(), None)],
             picks: vec![Some(odd.clone()), None],
@@ -493,7 +450,6 @@ mod tests {
         };
         let settings = Settings {
             favorites: vec![Favorite::new(r"D:\b"), odd.clone().into(), Favorite { narrow: Some("x".into()), ..odd.clone().into() }],
-            pinned: vec![odd.clone(), r"D:\b".into(), narrowed],
             tabs: vec![KeptTab { place, filter: None }, KeptTab::default()],
             tab: 1,
             ..Settings::default()
@@ -514,7 +470,6 @@ mod tests {
         let file = r#"{
             "column_width": "wide", "theme": "purple", "sidebar_width": 300,
             "favorites": ["D:\\old", {"path": "D:\\a"}, {"path": 123}, {"path": {"utf16": "x"}}],
-            "pinned": ["D:\\a", {"utf16": [70000]}],
             "saved_searches": [{"query": "cat"}, {"query": 5}],
             "filters": {"name": "画像"},
             "tabs": [{"folders": [{"path": 5}]}, {"query": "dog"}, {"query": "cow"}],
@@ -524,13 +479,12 @@ mod tests {
         let loaded = load_from(&path);
         let problem = loaded.problem.clone().unwrap();
         assert!(!problem.kept, "{problem:?}");
-        assert!(problem.message.starts_with("設定ファイルの読めない項目を9件飛ばしました"), "{}", problem.message);
+        assert!(problem.message.starts_with("設定ファイルの読めない項目を8件飛ばしました"), "{}", problem.message);
         let read = loaded.value;
         // A field that cannot be read takes its default, alone.
         assert_eq!((read.column_width, read.sidebar_width, read.theme), (320., 300., Theme::System));
         // The favorite an older Colet wrote as a path alone is one that cannot be read.
         assert_eq!(read.favorites, [Favorite::new(r"D:\a")]);
-        assert_eq!(read.pinned, [PathBuf::from(r"D:\a")]);
         assert_eq!(read.saved_searches.iter().map(|s| s.query.as_str()).collect::<Vec<_>>(), ["cat"]);
         assert!(read.filters.is_empty());
         // The tab in front stays in front of those left.
@@ -620,25 +574,14 @@ mod tests {
                 favorite(r"D:\Work", Some("  ")),
             ],
             saved_searches: vec![search(Some(" a")), search(Some("a")), search(None), search(Some(""))],
-            pinned: vec![
-                HomeKey::favorite(Path::new(r"D:\Work"), Some("  a   b ")).key(),
-                HomeKey::favorite(Path::new(r"D:\Work"), Some("gone")).key(),
-                HomeKey::search("cat", None, Some(" a"), Order::default()).key(),
-            ],
             ..Settings::default()
         };
         settings.normalize();
         let narrows: Vec<Option<&str>> = settings.favorites.iter().map(|f| f.narrow.as_deref()).collect();
         assert_eq!(narrows, [None, Some("a b"), Some("A b"), Some("\"x  y\"")]);
         assert_eq!(settings.saved_searches, [search(Some("a")), search(None)]);
-        // A pin follows its row's narrowing as it is kept, and goes with a narrowed favorite gone.
-        assert_eq!(
-            settings.pinned,
-            [HomeKey::favorite(Path::new(r"D:\Work"), Some("a b")).key(), HomeKey::search("cat", None, Some("a"), Order::default()).key()]
-        );
         assert!(settings.is_favorite(&HomeKey::favorite(Path::new(r"d:\WORK"), Some("a b")).key()));
         assert!(!settings.is_favorite(&HomeKey::favorite(Path::new(r"D:\Work"), Some("a")).key()));
-        assert!(settings.is_pinned(&HomeKey::favorite(Path::new(r"d:\work"), Some("a b")).key()));
     }
 
     #[test]
@@ -646,6 +589,13 @@ mod tests {
         let settings: Settings = serde_json::from_str(r#"{"instance":"1.5a","favorites":[{"path":"D:\\"}]}"#).unwrap();
         assert_eq!(settings.favorites, [Favorite::new(r"D:\")]);
         assert!(!serde_json::to_string(&settings).unwrap().contains("instance"));
+    }
+
+    #[test]
+    fn lets_go_of_the_rows_of_home_a_file_still_pins() {
+        let settings: Settings = serde_json::from_str(r#"{"pinned":["D:\\a",{"utf16":[70000]}],"favorites":[{"path":"D:\\a"}]}"#).unwrap();
+        assert_eq!(settings.favorites, [Favorite::new(r"D:\a")]);
+        assert!(!serde_json::to_string(&settings).unwrap().contains("pinned"));
     }
 
     #[test]
@@ -712,61 +662,14 @@ mod tests {
     }
 
     #[test]
-    fn keeps_one_pin_of_each_row_and_none_for_a_search_not_saved() {
-        let search = |query: &str, filter: Option<&str>| SavedSearch {
-            name: String::new(),
-            query: query.into(),
-            filter: filter.map(Into::into),
-            narrow: None,
-            order: Order::default(),
-        };
-        let mut settings = Settings {
-            filters: vec![SearchFilter { name: "画像".into(), query: "ext:jpg".into() }],
-            saved_searches: vec![search("cat", None), search("dog", Some("動画")), search("cow", Some("画像"))],
-            pinned: vec![
-                r"D:\Work".into(),
-                r"d:\work".into(),
-                HomeKey::search("gone", None, None, Order::default()).key(),
-                HomeKey::search("cat", None, None, Order::default()).key(),
-                HomeKey::search("CAT", None, None, Order::default()).key(),
-                // Its filter gone, the search it is now keeps the pin.
-                HomeKey::search("dog", Some("動画"), None, Order::default()).key(),
-                HomeKey::search("cow", Some("画像"), None, Order::default()).key(),
-                PathBuf::new(),
-            ],
-            ..Settings::default()
-        };
-        settings.normalize();
-        assert_eq!(
-            settings.pinned,
-            [
-                PathBuf::from(r"D:\Work"),
-                HomeKey::search("cat", None, None, Order::default()).key(),
-                HomeKey::search("dog", None, None, Order::default()).key(),
-                HomeKey::search("cow", Some("画像"), None, Order::default()).key()
-            ]
-        );
-        assert!(
-            settings.is_pinned(Path::new(r"d:\WORK")) && !settings.is_pinned(&HomeKey::search("Cat", None, None, Order::default()).key())
-        );
-        let written = serde_json::to_string(&settings).unwrap();
-        assert_eq!(serde_json::from_str::<Settings>(&written).unwrap().pinned, settings.pinned);
-    }
-
-    #[test]
     fn keeps_saved_searches_apart_that_differ_only_in_slashes() {
         let search =
             |query: &str| SavedSearch { name: String::new(), query: query.into(), filter: None, narrow: None, order: Order::default() };
         // As paths, these would be one: a slash either way, a trailing one, and a repeated one alike.
         let queries = [r"regex:a/b", r"regex:a\b", r"regex:a/b/", r"regex:a//b"];
-        let mut settings = Settings {
-            saved_searches: queries.iter().map(|q| search(q)).collect(),
-            pinned: vec![search(r"regex:a/b/").key(), search(r"regex:a\b").key()],
-            ..Settings::default()
-        };
+        let mut settings = Settings { saved_searches: queries.iter().map(|q| search(q)).collect(), ..Settings::default() };
         settings.normalize();
         assert_eq!(settings.saved_searches.iter().map(|s| s.query.as_str()).collect::<Vec<_>>(), queries);
-        assert_eq!(settings.pinned, [search(r"regex:a/b/").key(), search(r"regex:a\b").key()]);
         assert_eq!(settings.saved(r"regex:a//b", None, None, Order::default()).map(|s| s.query.as_str()), Some(r"regex:a//b"));
     }
 
