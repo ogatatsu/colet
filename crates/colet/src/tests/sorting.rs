@@ -66,7 +66,7 @@ fn picks_a_columns_order_by_keys(cx: &mut TestAppContext) {
     ui.press(cx, "down");
     ui.press(cx, "down");
     ui.press(cx, "enter");
-    assert_eq!(listed_in(&fake, r"D:\work"), Some(Order { by: Sort::Size, descending: false, ..Order::default() }));
+    assert_eq!(listed_in(&fake, r"D:\work"), Some(Order { by: Sort::Modified, descending: false, ..Order::default() }));
     assert_eq!(ui.read(cx, |v| v.column_sort_open()), None);
     assert!(ui.columns_focused(cx));
 }
@@ -312,8 +312,12 @@ fn lines_the_sizes_up_on_the_right_and_the_dates_on_the_left(cx: &mut TestAppCon
     let heading = drawn(cx, heading_name("sort-by-modified", work));
     assert_eq!(first.left(), second.left());
     assert_eq!(heading.left(), first.left());
-    // The two stand apart as two columns, not run on as one figure: more than the cells' gap between them.
-    assert!(first.left() - large.right() >= px(16.), "{large:?} {first:?}");
+    // The dates come before the sizes, and stand apart from them as two columns, not run on as one figure:
+    // the sizes end a date's width, the room after it, the cells' gap and a size's width past where the
+    // dates begin. Measured by the cells, not the text: the test's font draws a date wider than the app's.
+    assert!(first.left() < large.left(), "{first:?} {large:?}");
+    let span = crate::columns::MODIFIED_WIDTH + crate::columns::MODIFIED_TRAIL + 8. + crate::columns::SIZE_WIDTH;
+    assert_eq!(large.right() - first.left(), px(span), "{first:?} {large:?}");
 }
 
 /// The name in the heading `heading` of the column `column`.

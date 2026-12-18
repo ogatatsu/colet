@@ -21,7 +21,7 @@ use crate::{
     view::*,
 };
 
-use super::{CHEVRON, MODIFIED_WIDTH, SIZE_TRAIL, SIZE_WIDTH};
+use super::{CHEVRON, MODIFIED_TRAIL, MODIFIED_WIDTH, SIZE_WIDTH};
 
 /// How many the column holds, in its heading: narrowed, how many show of how many in all. Nothing while it
 /// cannot be listed or has not been yet.
@@ -531,7 +531,7 @@ impl Colet {
                 .px_1()
                 .flex()
                 .items_center()
-                .when(flush_right, |d| d.pr(scaled(4. + SIZE_TRAIL)).justify_end())
+                .when(flush_right, |d| d.justify_end())
                 .gap_0p5()
                 .rounded(scaled(self.radii(cx).sm))
                 .hover(|d| d.bg(p.hover))
@@ -577,8 +577,8 @@ impl Colet {
                     d.child(heading(Sort::Name, "sort-by-name").flex_1().min_w_0())
                 }
             })
-            .child(heading(Sort::Size, "sort-by-size").w(scaled(SIZE_WIDTH + SIZE_TRAIL + 8.)).flex_none())
-            .child(heading(Sort::Modified, "sort-by-modified").w(scaled(MODIFIED_WIDTH + 8.)).flex_none())
+            .child(heading(Sort::Modified, "sort-by-modified").w(scaled(MODIFIED_WIDTH + MODIFIED_TRAIL + 8.)).flex_none())
+            .child(heading(Sort::Size, "sort-by-size").w(scaled(SIZE_WIDTH + 8.)).flex_none())
             .child(div().w(scaled(CHEVRON + 8.)).flex_none())
             .into_any_element()
     }

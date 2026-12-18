@@ -152,12 +152,12 @@ pub enum Sort {
     /// By the folder an item is in, a level at a time, so a folder's subfolders follow it. Offered only
     /// for the search results: a folder's items are all in the one folder.
     Location,
-    Size,
     Modified,
+    Size,
 }
 
 impl Sort {
-    pub const ALL: [Sort; 4] = [Sort::Name, Sort::Location, Sort::Size, Sort::Modified];
+    pub const ALL: [Sort; 4] = [Sort::Name, Sort::Location, Sort::Modified, Sort::Size];
 
     /// Whether a column of a folder's items, or the default, can be sorted by it.
     pub fn for_folders(self) -> bool {
