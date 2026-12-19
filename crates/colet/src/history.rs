@@ -1,7 +1,7 @@
 //! The history of the file operations as the window shows it: which operations are shown opened, the
 //! focus of each row and item Tab stops at, and the asking whether an item pressed is still there. Colet
 //! opens and closes it, as it does a menu or a dialog, and hears from it what it asks for.
-use std::{collections::HashSet, path::PathBuf};
+use std::{collections::HashSet, path::PathBuf, sync::Arc};
 
 use colet_core::paths::{folder_name, shown};
 use gpui_kit::component::{
@@ -15,7 +15,7 @@ use gpui_kit::*;
 use crate::words;
 use crate::{
     app::Colet,
-    backend::{self, PathKind},
+    backend::{Disk, PathKind},
     dialogs::push,
     metrics::{self, scaled},
     notices::Tone,
@@ -38,7 +38,8 @@ pub enum HistoryEvent {
 
 pub struct HistoryPanel {
     operations: Entity<Operations>,
-    backend: backend::Shared,
+    /// What tells whether an item pressed is still there.
+    disk: Arc<dyn Disk>,
     /// The operations shown opened.
     expanded: HashSet<u64>,
     /// The item last pressed, while the disk is asked whether it is still there, by the number it was
@@ -55,11 +56,11 @@ pub struct HistoryPanel {
 impl EventEmitter<HistoryEvent> for HistoryPanel {}
 
 impl HistoryPanel {
-    pub fn new(operations: Entity<Operations>, backend: backend::Shared, cx: &mut Context<Self>) -> Self {
+    pub fn new(operations: Entity<Operations>, disk: Arc<dyn Disk>, cx: &mut Context<Self>) -> Self {
         let changed = cx.observe(&operations, |_, _, cx| cx.notify());
         Self {
             operations,
-            backend,
+            disk,
             expanded: HashSet::new(),
             revealing: None,
             asked: 0,
@@ -104,8 +105,8 @@ impl HistoryPanel {
         self.asked += 1;
         let ask = self.asked;
         self.revealing = Some((ask, path.clone()));
-        let backend = self.backend.clone();
-        let kind = cx.background_executor().spawn(async move { backend.path_kind(&path) });
+        let disk = self.disk.clone();
+        let kind = cx.background_executor().spawn(async move { disk.path_kind(&path) });
         cx.spawn_in(window, async move |this, cx| {
             let kind = kind.await;
             this.update(cx, |this, cx| this.found(ask, kind, cx)).ok();

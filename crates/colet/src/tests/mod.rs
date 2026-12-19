@@ -29,7 +29,7 @@ use gpui_kit::{
 
 use crate::{
     app::Colet,
-    backend::{Backend, Found, PathKind, Search},
+    backend::{Disk, FileOperations, Found, PathKind, Search, SearchEngine, Shell, Storage},
     dialogs::Dialog,
     kept_file::{LoadError, Loaded},
     loading::Engine,
@@ -164,32 +164,7 @@ impl Fake {
     }
 }
 
-impl Backend for Fake {
-    fn windows_speaks(&self) -> Spoken {
-        if self.english_windows.load(Ordering::Relaxed) { Spoken::English } else { Spoken::Japanese }
-    }
-
-    fn roots(&self) -> Vec<Entry> {
-        self.roots.clone()
-    }
-
-    fn list(&self, path: &Path, sort: Order, _: &AtomicBool, _: colet_core::shell::Owner) -> Result<Vec<Entry>, ListError> {
-        self.lists.lock().unwrap().push(text(path));
-        self.orders.lock().unwrap().push(sort);
-        self.listed.lock().unwrap().push((text(path), sort));
-        // As the disk lists it: found whatever its case, each item under the folder as asked for.
-        let folders = self.folders.lock().unwrap();
-        let (folder, entries) = folders
-            .get_key_value(&text(path))
-            .or_else(|| folders.iter().find(|(p, _)| path_key(Path::new(p)) == path_key(path)))
-            .ok_or_else(|| ListError::Open(std::io::ErrorKind::NotFound.into()))?;
-        let under = |e: &Entry| Entry {
-            path: colet_core::paths::moved(&e.path, Path::new(folder), path).unwrap_or_else(|| e.path.clone()),
-            ..e.clone()
-        };
-        Ok(entries.iter().map(under).collect())
-    }
-
+impl SearchEngine for Fake {
     fn search(&self, search: Search) -> Result<Option<Found>, SearchError> {
         self.searches.lock().unwrap().push((search.query.clone(), search.offset));
         self.orders.lock().unwrap().push(search.sort);
@@ -238,7 +213,54 @@ impl Backend for Fake {
     fn stop_search(&self, _: u64) {
         self.stopped.fetch_add(1, Ordering::Relaxed);
     }
+}
 
+impl Disk for Fake {
+    fn roots(&self) -> Vec<Entry> {
+        self.roots.clone()
+    }
+
+    fn list(&self, path: &Path, sort: Order, _: &AtomicBool, _: colet_core::shell::Owner) -> Result<Vec<Entry>, ListError> {
+        self.lists.lock().unwrap().push(text(path));
+        self.orders.lock().unwrap().push(sort);
+        self.listed.lock().unwrap().push((text(path), sort));
+        // As the disk lists it: found whatever its case, each item under the folder as asked for.
+        let folders = self.folders.lock().unwrap();
+        let (folder, entries) = folders
+            .get_key_value(&text(path))
+            .or_else(|| folders.iter().find(|(p, _)| path_key(Path::new(p)) == path_key(path)))
+            .ok_or_else(|| ListError::Open(std::io::ErrorKind::NotFound.into()))?;
+        let under = |e: &Entry| Entry {
+            path: colet_core::paths::moved(&e.path, Path::new(folder), path).unwrap_or_else(|| e.path.clone()),
+            ..e.clone()
+        };
+        Ok(entries.iter().map(under).collect())
+    }
+
+    fn path_kind(&self, path: &Path) -> PathKind {
+        if self.unreachable.lock().unwrap().iter().any(|p| Path::new(p) == path) {
+            return PathKind::Unknown;
+        }
+        let folders = self.folders.lock().unwrap();
+        match folders.values().flatten().find(|e| e.path == path) {
+            Some(e) if e.directory => PathKind::Folder,
+            Some(_) => PathKind::File,
+            None => PathKind::Gone,
+        }
+    }
+
+    /// Without case, as the disk finds it: a drive or a folder listed, or an item in one.
+    fn locate(&self, path: &Path, _: &AtomicBool, _: colet_core::shell::Owner) -> Option<(PathBuf, bool)> {
+        let key = path_key(path);
+        let folders = self.folders.lock().unwrap();
+        if let Some(folder) = folders.keys().find(|p| path_key(Path::new(p)) == key) {
+            return Some((PathBuf::from(folder), true));
+        }
+        folders.values().flatten().find(|e| path_key(&e.path) == key).map(|e| (e.path.clone(), e.directory))
+    }
+}
+
+impl Storage for Fake {
     fn load_settings(&self) -> Loaded<Settings> {
         match self.unreadable.lock().unwrap().clone() {
             Some(error) => Loaded::failed(error),
@@ -264,7 +286,9 @@ impl Backend for Fake {
         *self.sorts.lock().unwrap() = sorts.clone();
         Ok(())
     }
+}
 
+impl FileOperations for Fake {
     /// Acts on the listings as the shell would on the disk.
     fn operate(
         &self,
@@ -367,6 +391,12 @@ impl Backend for Fake {
     fn watch_clipboard(&self, changed: Box<dyn Fn() + Send>) {
         *self.watcher.lock().unwrap() = Some(changed);
     }
+}
+
+impl Shell for Fake {
+    fn windows_speaks(&self) -> Spoken {
+        if self.english_windows.load(Ordering::Relaxed) { Spoken::English } else { Spoken::Japanese }
+    }
 
     fn open(&self, path: &Path, _: Owner) -> windows_core::Result<()> {
         if self.unopenable.lock().unwrap().iter().any(|p| Path::new(p) == path) {
@@ -384,28 +414,6 @@ impl Backend for Fake {
     fn properties(&self, paths: &[PathBuf], _: Owner) -> windows_core::Result<()> {
         self.properties.lock().unwrap().push(paths.iter().map(|p| text(p)).collect());
         Ok(())
-    }
-
-    fn path_kind(&self, path: &Path) -> PathKind {
-        if self.unreachable.lock().unwrap().iter().any(|p| Path::new(p) == path) {
-            return PathKind::Unknown;
-        }
-        let folders = self.folders.lock().unwrap();
-        match folders.values().flatten().find(|e| e.path == path) {
-            Some(e) if e.directory => PathKind::Folder,
-            Some(_) => PathKind::File,
-            None => PathKind::Gone,
-        }
-    }
-
-    /// Without case, as the disk finds it: a drive or a folder listed, or an item in one.
-    fn locate(&self, path: &Path, _: &AtomicBool, _: colet_core::shell::Owner) -> Option<(PathBuf, bool)> {
-        let key = path_key(path);
-        let folders = self.folders.lock().unwrap();
-        if let Some(folder) = folders.keys().find(|p| path_key(Path::new(p)) == key) {
-            return Some((PathBuf::from(folder), true));
-        }
-        folders.values().flatten().find(|e| path_key(&e.path) == key).map(|e| (e.path.clone(), e.directory))
     }
 
     fn shell_menu(&self, paths: Vec<PathBuf>, background: PathBuf, _: (i32, i32), _: Owner) -> windows_core::Result<()> {

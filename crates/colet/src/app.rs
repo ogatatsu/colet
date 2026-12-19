@@ -396,7 +396,7 @@ impl Colet {
         subscriptions.push(cx.observe(&operations, |_, _, cx| cx.notify()));
         subscriptions.push(cx.subscribe_in(&operations, window, |this, _, event, window, cx| this.on_operations_event(event, window, cx)));
         // The status bar draws how the search engine answers from it.
-        let loading = cx.new(|_| Loading::new(backend.clone(), owner));
+        let loading = cx.new(|_| Loading::new(backend.clone(), backend.clone(), owner));
         subscriptions.push(cx.observe(&loading, |_, _, cx| cx.notify()));
         subscriptions.push(cx.subscribe(&loading, |this, _, event, cx| this.on_loading_event(event, cx)));
         let tab_strip = cx.new(|_| TabStrip::default());

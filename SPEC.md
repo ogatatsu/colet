@@ -199,7 +199,7 @@ Colet は、Everything で検索し、フォルダーをカラムでたどる Wi
 ## テスト
 
 - 状態のロジックは単体テスト（`state/tests.rs`、`reveal.rs` など）で確かめる
-- キー操作・フォーカス・クリック・レイアウトは、`gpui_kit::test` を使った画面のテスト（`tests/`）で確かめる。データは `Backend` トレイトを通して取るので、画面のテストは偽のデータ（`tests::Fake`）で動く
+- キー操作・フォーカス・クリック・レイアウトは、`gpui_kit::test` を使った画面のテスト（`tests/`）で確かめる。データは `Backend` トレイトを通して取るので、画面のテストは偽のデータ（`tests::Fake`）で動く。`Backend` は役割ごとのトレイト（`SearchEngine`・`Disk`・`Storage`・`FileOperations`・`Shell`）を束ねたもので、読み込み（`Loading`）・アドレス欄・操作履歴は使う役割のトレイトだけを受け取る
 - Everything を使うテストは、ロックをかけて1つずつ動かす
 - 不具合を直すときは、再現できるなら先にテストを書く
 

@@ -18,7 +18,7 @@ use gpui_kit::base::input::{InputEvent, InputState};
 use gpui_kit::*;
 
 use crate::words;
-use crate::{app::Colet, backend, notices::Tone, state::Kind};
+use crate::{app::Colet, backend::Disk, notices::Tone, state::Kind};
 
 mod view;
 
@@ -32,7 +32,8 @@ pub struct AddressBar {
     /// Set once the path last asked about is let go of, so a share does not ask for a sign-in no one
     /// waits for any more.
     let_go: Arc<AtomicBool>,
-    backend: backend::Shared,
+    /// What tells whether the path typed is there, and as what.
+    disk: Arc<dyn Disk>,
     /// The window a share's sign-in is asked over.
     owner: Owner,
     _typed: Subscription,
@@ -51,7 +52,7 @@ impl EventEmitter<AddressEvent> for AddressBar {}
 
 impl AddressBar {
     /// Enter in the field goes to what is typed, in this tab.
-    pub fn new(backend: backend::Shared, owner: Owner, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(disk: Arc<dyn Disk>, owner: Owner, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let field = cx.new(|cx| InputState::new(window, cx).placeholder(words::address::placeholder()));
         let typed = cx.subscribe_in(&field, window, |this: &mut Self, _, event, _, cx| match event {
             InputEvent::PressEnter { .. } => this.go(false, cx),
@@ -59,7 +60,7 @@ impl AddressBar {
             InputEvent::Change => this.let_go_of_asked(),
             _ => {}
         });
-        Self { field, open: false, asked: 0, let_go: Arc::default(), backend, owner, _typed: typed }
+        Self { field, open: false, asked: 0, let_go: Arc::default(), disk, owner, _typed: typed }
     }
 
     /// Something happened to the field: an answer still on its way is let go of.
@@ -124,10 +125,10 @@ impl AddressBar {
         let asked = self.asked;
         let let_go = Arc::new(AtomicBool::new(false));
         self.let_go = let_go.clone();
-        let (backend, owner) = (self.backend.clone(), self.owner);
+        let (disk, owner) = (self.disk.clone(), self.owner);
         let found = {
             let path = path.clone();
-            cx.background_executor().spawn(async move { backend.locate(&path, &let_go, owner) })
+            cx.background_executor().spawn(async move { disk.locate(&path, &let_go, owner) })
         };
         cx.spawn(async move |this, cx| {
             let found = found.await;

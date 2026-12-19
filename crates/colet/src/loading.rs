@@ -25,7 +25,7 @@ use gpui_kit::{Context, EventEmitter, Task};
 use crate::words;
 use crate::{
     app::Colet,
-    backend::{self, Search},
+    backend::{Disk, Search, SearchEngine},
     columns::PAGE_AHEAD,
     home::home_entries,
     notices::Tone,
@@ -39,7 +39,10 @@ use crate::{
 const GATHER: Duration = Duration::from_millis(200);
 
 pub struct Loading {
-    backend: backend::Shared,
+    /// What the search results are asked of.
+    search_engine: Arc<dyn SearchEngine>,
+    /// What home's places and the folders are listed from.
+    disk: Arc<dyn Disk>,
     /// The window a folder's listing asks for a password over.
     owner: Owner,
     last_request: u64,
@@ -111,9 +114,10 @@ pub enum LoadingEvent {
 impl EventEmitter<LoadingEvent> for Loading {}
 
 impl Loading {
-    pub fn new(backend: backend::Shared, owner: Owner) -> Self {
+    pub fn new(search_engine: Arc<dyn SearchEngine>, disk: Arc<dyn Disk>, owner: Owner) -> Self {
         Self {
-            backend,
+            search_engine,
+            disk,
             owner,
             last_request: 0,
             listed: HashSet::new(),
@@ -159,15 +163,18 @@ impl Loading {
 
     /// Lists `job` off the window's thread, as [`start`](Self::start) numbered it, and tells its answer.
     pub fn run(&mut self, asked: Asked, job: Job, cx: &mut Context<Self>) {
-        let backend = self.backend.clone();
         let task: Task<Listing> = match job {
-            Job::Home(settings) => cx.background_executor().spawn(async move { Ok(Listed::all(home_entries(&settings, backend.roots()))) }),
+            Job::Home(settings) => {
+                let disk = self.disk.clone();
+                cx.background_executor().spawn(async move { Ok(Listed::all(home_entries(&settings, disk.roots()))) })
+            }
             Job::Search { search, whole } => {
                 self.searching(asked.request);
+                let search_engine = self.search_engine.clone();
                 cx.background_executor().spawn(async move {
-                    let found = backend.search(search).map_err(|error| words::search::error(&error))?;
+                    let found = search_engine.search(search).map_err(|error| words::search::error(&error))?;
                     let found = found.ok_or_else(|| words::search::stale().to_string())?;
-                    let whole = whole.and_then(|query| backend.count(&query).ok());
+                    let whole = whole.and_then(|query| search_engine.count(&query).ok());
                     Ok(Listed {
                         entries: found.page.entries,
                         total: found.page.total,
@@ -178,9 +185,9 @@ impl Loading {
                 })
             }
             Job::Folder { path, sort } => {
-                let (cancelled, owner) = (self.cancel_before(asked.id), self.owner);
+                let (cancelled, owner, disk) = (self.cancel_before(asked.id), self.owner, self.disk.clone());
                 cx.background_executor().spawn(async move {
-                    let entries = backend.list(&path, sort, &cancelled, owner).map_err(|error| words::column::list_error(&error))?;
+                    let entries = disk.list(&path, sort, &cancelled, owner).map_err(|error| words::column::list_error(&error))?;
                     Ok(Listed::all(entries))
                 })
             }
@@ -267,8 +274,8 @@ impl Loading {
         }
         let request = self.next();
         self.search_request = request;
-        let backend = self.backend.clone();
-        cx.background_executor().spawn(async move { backend.stop_search(request) }).detach();
+        let search_engine = self.search_engine.clone();
+        cx.background_executor().spawn(async move { search_engine.stop_search(request) }).detach();
     }
 
     /// A search answered through `connection`, `current` when it is the latest for its column: one left

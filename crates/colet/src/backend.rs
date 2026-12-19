@@ -1,5 +1,6 @@
-//! Where listings come from (Everything, the file system and the drives) and where the settings are kept.
-//! Tests hand the view their own.
+//! Where listings come from (Everything, the file system and the drives), where the settings are kept, and
+//! what Windows does with the files: each a trait of its own, all of them together a [`Backend`]. Tests
+//! hand the view their own.
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::{
@@ -56,30 +57,57 @@ pub struct Found {
     pub warning: Option<SlowProperties>,
 }
 
-pub trait Backend: Send + Sync + 'static {
-    fn roots(&self) -> Vec<Entry>;
-    /// A server that will not let the user in as they are asks them to sign in, in a dialog over `owner`.
-    fn list(&self, path: &Path, sort: Order, cancelled: &AtomicBool, owner: Owner) -> Result<Vec<Entry>, ListError>;
+/// Everything: the searches, and the watch on the last one.
+pub trait SearchEngine: Send + Sync + 'static {
     /// `None` when a search asked after it came first, and it was not sent.
     fn search(&self, search: Search) -> Result<Option<Found>, SearchError>;
+
     /// How many results `query` finds, leaving the last search and its watch be.
     fn count(&self, query: &str) -> Result<usize, SearchError>;
+
     /// Whether the last search's results changed; so until it is searched afresh. `None` while a search
     /// under way holds it, perhaps waiting out a busy Everything: ask again in a moment.
     fn search_changed(&self) -> Result<Option<bool>, SearchError>;
+
     /// Tells `tell`, from another thread, whenever the watch on the search hears a change or fails, so
-    /// [`Backend::search_changed`] is asked then rather than every so often.
+    /// [`SearchEngine::search_changed`] is asked then rather than every so often.
     fn tell_search(&self, tell: Tell);
+
     /// Stops watching the last search, as none is in front, unless a search asked after `request` came
     /// first. It may wait for a search under way: never call it on the UI thread.
     fn stop_search(&self, request: u64);
-    /// The language Colet speaks as it follows Windows's: Japanese where Windows shows itself in it, English
-    /// elsewhere.
-    fn windows_speaks(&self) -> Spoken;
+}
+
+/// The drives and what is on them, as the disk names it.
+pub trait Disk: Send + Sync + 'static {
+    fn roots(&self) -> Vec<Entry>;
+
+    /// A server that will not let the user in as they are asks them to sign in, in a dialog over `owner`.
+    fn list(&self, path: &Path, sort: Order, cancelled: &AtomicBool, owner: Owner) -> Result<Vec<Entry>, ListError>;
+
+    /// Whether `path` is a folder, a file, or gone. It touches the disk, which a share can keep waiting for
+    /// seconds: never ask it on the UI thread.
+    fn path_kind(&self, path: &Path) -> PathKind;
+
+    /// `path` as it is named on disk, and whether it is a folder; `None` when it cannot be reached. A share
+    /// that refuses the user asks them to sign in over `owner`, unless `cancelled` is set first. It touches
+    /// the disk: never ask it on the UI thread.
+    fn locate(&self, path: &Path, cancelled: &AtomicBool, owner: Owner) -> Option<(PathBuf, bool)>;
+}
+
+/// The files Colet keeps between starts: the settings, and the columns' own orders.
+pub trait Storage: Send + Sync + 'static {
     fn load_settings(&self) -> Loaded<Settings>;
+
     fn save_settings(&self, settings: &Settings) -> Result<(), String>;
+
     fn load_sorts(&self) -> Loaded<Sorts>;
+
     fn save_sorts(&self, sorts: &Sorts) -> Result<(), String>;
+}
+
+/// What Colet does to files, and the clipboard they go through.
+pub trait FileOperations: Send + Sync + 'static {
     /// Carries out a file operation, telling `report` how each item ends; a paste pastes `clipboard`, the
     /// files read from it, or when `None` reads them itself. Blocks until it is done.
     fn operate(
@@ -89,44 +117,64 @@ pub trait Backend: Send + Sync + 'static {
         owner: Owner,
         report: Box<dyn FnMut(Event) + Send>,
     ) -> Result<(), OperationError>;
+
     /// The files on the clipboard; `None` while another app holds it.
     fn clipboard_files(&self) -> Option<ClipboardFiles>;
+
     fn copy_files(&self, paths: &[PathBuf], cut: bool, owner: Owner) -> windows_core::Result<()>;
+
     fn copy_text(&self, text: &OsStr, owner: Owner) -> windows_core::Result<()>;
+
     /// Calls `changed` whenever any app changes the clipboard.
     fn watch_clipboard(&self, changed: Box<dyn Fn() + Send>);
+}
+
+/// What Windows offers around the files: opening them, its menus and dialogs, Send To, dragging out,
+/// QuickLook, and the language it shows itself in.
+pub trait Shell: Send + Sync + 'static {
+    /// The language Colet speaks as it follows Windows's: Japanese where Windows shows itself in it, English
+    /// elsewhere.
+    fn windows_speaks(&self) -> Spoken;
+
     /// Opens a file in the app Windows associates with it.
     fn open(&self, path: &Path, owner: Owner) -> windows_core::Result<()>;
+
     /// Shows them, all in one folder, selected together in an Explorer window.
     fn reveal(&self, paths: &[PathBuf]) -> windows_core::Result<()>;
+
     /// Opens Windows' properties of `paths`, several together in one dialog, from any folders.
     fn properties(&self, paths: &[PathBuf], owner: Owner) -> windows_core::Result<()>;
-    /// Whether `path` is a folder, a file, or gone. It touches the disk, which a share can keep waiting for
-    /// seconds: never ask it on the UI thread.
-    fn path_kind(&self, path: &Path) -> PathKind;
-    /// `path` as it is named on disk, and whether it is a folder; `None` when it cannot be reached. A share
-    /// that refuses the user asks them to sign in over `owner`, unless `cancelled` is set first. It touches
-    /// the disk: never ask it on the UI thread.
-    fn locate(&self, path: &Path, cancelled: &AtomicBool, owner: Owner) -> Option<(PathBuf, bool)>;
+
     /// The Windows context menu at screen point `at`, for `paths` or the folder `background`. It fails with
     /// `E_INVALIDARG` when they are not all in one folder, and with [`shell::MENU_BUSY`] while a command
     /// from the menu before still runs.
     fn shell_menu(&self, paths: Vec<PathBuf>, background: PathBuf, at: (i32, i32), owner: Owner) -> windows_core::Result<()>;
+
     /// What Windows' Send To offers, from its folder; none while it cannot be read. It touches the disk.
     fn send_targets(&self) -> Vec<SendTarget>;
-    /// Drops `paths`, from any folders, on `target`, one of [`Backend::send_targets`]: copied, or with
+
+    /// Drops `paths`, from any folders, on `target`, one of [`Shell::send_targets`]: copied, or with
     /// `shift` moved where it allows it. Blocks until the drop returns.
     fn send_to(&self, target: &Path, paths: &[PathBuf], shift: bool, owner: Owner) -> windows_core::Result<Dropped>;
+
     /// Drags `paths`, from any folders, out of the window `owner` into another app, which copies, moves
     /// or links them. Call it on the window's own thread, out of any update: it runs the window's
     /// messages until the drag ends. What it returns tells, asked on the same thread, whether the app
     /// they were dropped in is still writing them out on a thread of its own.
     fn drag_out(&self, paths: &[PathBuf], owner: Owner) -> windows_core::Result<Box<dyn Fn() -> bool>>;
+
     /// The button a drag out is held by is down now: let go of, a drag not yet started is not to start.
     fn drag_button_down(&self) -> bool;
+
     /// Asks QuickLook to show `path`, in the order asked; what it returns tells how that went.
     fn quick_look(&self, message: quick_look::Message, path: PathBuf) -> mpsc::Receiver<Result<(), quick_look::Error>>;
 }
+
+/// All Colet asks of the world outside the window, each part as a trait of its own, so what needs only
+/// a part is handed only that part.
+pub trait Backend: SearchEngine + Disk + Storage + FileOperations + Shell {}
+
+impl<T: SearchEngine + Disk + Storage + FileOperations + Shell> Backend for T {}
 
 /// Everything 1.5, the real disks, the clipboard and the shell.
 #[derive(Default)]
@@ -163,15 +211,7 @@ impl Live {
     }
 }
 
-impl Backend for Live {
-    fn roots(&self) -> Vec<Entry> {
-        folders::roots()
-    }
-
-    fn list(&self, path: &Path, sort: Order, cancelled: &AtomicBool, owner: Owner) -> Result<Vec<Entry>, ListError> {
-        folders::list(path, sort, cancelled, owner)
-    }
-
+impl SearchEngine for Live {
     fn search(&self, search: Search) -> Result<Option<Found>, SearchError> {
         self.latest.fetch_max(search.request, Ordering::Relaxed);
         let mut session = self.session();
@@ -210,11 +250,36 @@ impl Backend for Live {
             session.release();
         }
     }
+}
 
-    fn windows_speaks(&self) -> Spoken {
-        if colet_core::language::windows_is_japanese() { Spoken::Japanese } else { Spoken::English }
+impl Disk for Live {
+    fn roots(&self) -> Vec<Entry> {
+        folders::roots()
     }
 
+    fn list(&self, path: &Path, sort: Order, cancelled: &AtomicBool, owner: Owner) -> Result<Vec<Entry>, ListError> {
+        folders::list(path, sort, cancelled, owner)
+    }
+
+    fn path_kind(&self, path: &Path) -> PathKind {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
+        // Asked once, of the item itself: a junction or link to a folder is one, even when what it points
+        // to is gone, and a share slow to answer is waited on once rather than twice.
+        match std::fs::symlink_metadata(path) {
+            Ok(metadata) if metadata.file_attributes() & FILE_ATTRIBUTE_DIRECTORY != 0 => PathKind::Folder,
+            Ok(_) => PathKind::File,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => PathKind::Gone,
+            Err(_) => PathKind::Unknown,
+        }
+    }
+
+    fn locate(&self, path: &Path, cancelled: &AtomicBool, owner: Owner) -> Option<(PathBuf, bool)> {
+        folders::locate(path, owner, cancelled)
+    }
+}
+
+impl Storage for Live {
     fn load_settings(&self) -> Loaded<Settings> {
         settings::load()
     }
@@ -230,7 +295,9 @@ impl Backend for Live {
     fn save_sorts(&self, sorts: &Sorts) -> Result<(), String> {
         sorts::save(sorts)
     }
+}
 
+impl FileOperations for Live {
     fn operate(
         &self,
         request: Request,
@@ -258,6 +325,12 @@ impl Backend for Live {
             eprintln!("{}", words::ops::cannot_watch_clipboard(words::windows_failure(error.code())));
         }
     }
+}
+
+impl Shell for Live {
+    fn windows_speaks(&self) -> Spoken {
+        if colet_core::language::windows_is_japanese() { Spoken::Japanese } else { Spoken::English }
+    }
 
     fn open(&self, path: &Path, owner: Owner) -> windows_core::Result<()> {
         shell::open(path, owner)
@@ -269,23 +342,6 @@ impl Backend for Live {
 
     fn properties(&self, paths: &[PathBuf], owner: Owner) -> windows_core::Result<()> {
         self.menu_thread()?.properties(paths.to_vec(), owner)
-    }
-
-    fn path_kind(&self, path: &Path) -> PathKind {
-        use std::os::windows::fs::MetadataExt;
-        const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
-        // Asked once, of the item itself: a junction or link to a folder is one, even when what it points
-        // to is gone, and a share slow to answer is waited on once rather than twice.
-        match std::fs::symlink_metadata(path) {
-            Ok(metadata) if metadata.file_attributes() & FILE_ATTRIBUTE_DIRECTORY != 0 => PathKind::Folder,
-            Ok(_) => PathKind::File,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => PathKind::Gone,
-            Err(_) => PathKind::Unknown,
-        }
-    }
-
-    fn locate(&self, path: &Path, cancelled: &AtomicBool, owner: Owner) -> Option<(PathBuf, bool)> {
-        folders::locate(path, owner, cancelled)
     }
 
     fn shell_menu(&self, paths: Vec<PathBuf>, background: PathBuf, at: (i32, i32), owner: Owner) -> windows_core::Result<()> {
