@@ -1672,10 +1672,6 @@ pub mod kept {
         said("既定の設定", "the default settings")
     }
 
-    pub fn no_settings_place() -> &'static str {
-        said("設定の保存先がわかりません", "Cannot tell where to keep the settings")
-    }
-
     pub fn sorts() -> &'static str {
         said("カラムの並び順", "the columns' sort orders")
     }
@@ -1688,8 +1684,12 @@ pub mod kept {
         said("既定の並び順", "the default sort orders")
     }
 
-    pub fn no_sorts_place() -> &'static str {
-        said("カラムの並び順の保存先がわかりません", "Cannot tell where to keep the columns' sort orders")
+    /// Where the file holding `what` goes could not be told.
+    pub fn no_place(what: impl Display) -> String {
+        match spoken() {
+            Japanese => format!("{what}の保存先がわかりません"),
+            English => format!("Cannot tell where to keep {what}"),
+        }
     }
 
     pub fn not_an_object() -> &'static str {

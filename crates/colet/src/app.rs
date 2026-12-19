@@ -22,7 +22,7 @@ use crate::{
     history::HistoryPanel,
     home::{HomeDragging, home_groups},
     icons::Icons,
-    kept_file::{File, Loaded, Saves},
+    kept_file::{File, Loaded, SaveError, Saves},
     loading::Loading,
     metrics::Scale,
     narrow_fields::NarrowFields,
@@ -284,7 +284,7 @@ struct Resize {
 fn kept<T: Default + Clone + Send + 'static>(
     read: Loaded<T>,
     file: &File,
-    write: impl Fn(&T) -> Result<(), String> + Send + Sync + 'static,
+    write: impl Fn(&T) -> Result<(), SaveError> + Send + Sync + 'static,
 ) -> (T, Saves<T>, Option<String>) {
     let still_there = read.problem.as_ref().is_some_and(|problem| problem.kept);
     (read.value, Saves::new(file, (!still_there).then_some(write)), read.problem.map(|problem| problem.message))
@@ -513,7 +513,7 @@ impl Colet {
             Ok(()) => true,
             Err(error) => {
                 self.stored.give_up_saving_on_close();
-                self.notify(words::window::close_without_settings(error), Tone::Error, cx);
+                self.notify(words::window::close_without_settings(error.said()), Tone::Error, cx);
                 false
             }
         }

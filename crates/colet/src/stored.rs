@@ -8,7 +8,7 @@ use gpui_kit::*;
 
 use crate::{
     app::{Colet, Widths},
-    kept_file::{Queued, Saves},
+    kept_file::{Queued, SaveError, Saves},
     notices::Tone,
     settings::{KeptTab, Placement, Settings},
     sorts::Sorts,
@@ -67,7 +67,7 @@ impl Stored {
 
     /// Writes the settings and the columns' orders now, once the saves before are written; the saves still
     /// waiting out a burst are dropped.
-    pub fn flush(&mut self) -> Result<(), String> {
+    pub fn flush(&mut self) -> Result<(), SaveError> {
         let settings = self.settings_saves.save_now(&self.settings);
         let sorts = self.sorts_saves.save_now(&self.sorts);
         let settings = settings.map_or(Ok(()), Queued::written);
@@ -155,7 +155,7 @@ impl Colet {
             let Some(queued) = this.update(cx, |this, _| queue(this)).ok().flatten() else { return };
             let saved = cx.background_executor().spawn(async move { queued.written() }).await;
             if let Err(error) = saved {
-                this.update(cx, |this, cx| this.notify(error, Tone::Error, cx)).ok();
+                this.update(cx, |this, cx| this.notify(error.said(), Tone::Error, cx)).ok();
             }
         })
         .detach();
@@ -163,7 +163,7 @@ impl Colet {
 
     /// Writes the settings and the columns' orders now, as the window closes, once the saves before are
     /// written; the saves still waiting out a burst are dropped.
-    pub fn flush_settings(&mut self) -> Result<(), String> {
+    pub fn flush_settings(&mut self) -> Result<(), SaveError> {
         self.stored.flush()
     }
 

@@ -10,7 +10,7 @@ use std::{
 use colet_core::{entry::Order, paths::path_key};
 use serde::{Deserialize, Serialize};
 
-use crate::kept_file::{self, Fields, File, Lenient, Loaded};
+use crate::kept_file::{self, Fields, File, Lenient, Loaded, SaveError, SaveFailure};
 use crate::words;
 
 pub const SORTS: File =
@@ -94,8 +94,8 @@ pub fn load() -> Loaded<Sorts> {
     kept_file::read(&path, &SORTS)
 }
 
-pub fn save(sorts: &Sorts) -> Result<(), String> {
-    let path = path().ok_or(words::kept::no_sorts_place())?;
+pub fn save(sorts: &Sorts) -> Result<(), SaveError> {
+    let path = path().ok_or_else(|| SORTS.save_error(SaveFailure::NoPlace))?;
     kept_file::write(sorts, &path, &SORTS)
 }
 

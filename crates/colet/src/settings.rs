@@ -17,7 +17,7 @@ pub use self::tab::KeptTab;
 use crate::words::{self, Spoken};
 use crate::{
     app::{COLUMN_WIDTHS, SEARCH_FIELD_WIDTH, SEARCH_FIELD_WIDTHS, SIDEBAR_WIDTHS},
-    kept_file::{self, Fields, File, Lenient, Loaded, kept_path, lenient},
+    kept_file::{self, Fields, File, Lenient, Loaded, SaveError, SaveFailure, kept_path, lenient},
     state::{HomeKey, narrowing},
 };
 
@@ -373,12 +373,12 @@ fn load_from(path: &Path) -> Loaded<Settings> {
 }
 
 /// Writes beside the file and then over it, so a failed write leaves the old one whole.
-pub fn save(settings: &Settings) -> Result<(), String> {
-    let path = path().ok_or(words::kept::no_settings_place())?;
+pub fn save(settings: &Settings) -> Result<(), SaveError> {
+    let path = path().ok_or_else(|| SETTINGS.save_error(SaveFailure::NoPlace))?;
     save_to(settings, &path)
 }
 
-fn save_to(settings: &Settings, path: &Path) -> Result<(), String> {
+fn save_to(settings: &Settings, path: &Path) -> Result<(), SaveError> {
     kept_file::write(settings, path, &SETTINGS)
 }
 

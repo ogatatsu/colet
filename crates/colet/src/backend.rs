@@ -11,7 +11,7 @@ use std::sync::{
 
 use crate::words::{self, Spoken};
 use crate::{
-    kept_file::Loaded,
+    kept_file::{Loaded, SaveError},
     settings::{self, Settings},
     sorts::{self, Sorts},
 };
@@ -99,11 +99,11 @@ pub trait Disk: Send + Sync + 'static {
 pub trait Storage: Send + Sync + 'static {
     fn load_settings(&self) -> Loaded<Settings>;
 
-    fn save_settings(&self, settings: &Settings) -> Result<(), String>;
+    fn save_settings(&self, settings: &Settings) -> Result<(), SaveError>;
 
     fn load_sorts(&self) -> Loaded<Sorts>;
 
-    fn save_sorts(&self, sorts: &Sorts) -> Result<(), String>;
+    fn save_sorts(&self, sorts: &Sorts) -> Result<(), SaveError>;
 }
 
 /// What Colet does to files, and the clipboard they go through.
@@ -284,7 +284,7 @@ impl Storage for Live {
         settings::load()
     }
 
-    fn save_settings(&self, settings: &Settings) -> Result<(), String> {
+    fn save_settings(&self, settings: &Settings) -> Result<(), SaveError> {
         settings::save(settings)
     }
 
@@ -292,7 +292,7 @@ impl Storage for Live {
         sorts::load()
     }
 
-    fn save_sorts(&self, sorts: &Sorts) -> Result<(), String> {
+    fn save_sorts(&self, sorts: &Sorts) -> Result<(), SaveError> {
         sorts::save(sorts)
     }
 }

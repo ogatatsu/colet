@@ -81,18 +81,59 @@ pub struct File {
     pub fallback: fn() -> &'static str,
 }
 
-type Write<T> = dyn Fn(&T) -> Result<(), String> + Send + Sync;
+impl File {
+    /// It could not be saved, for `cause`.
+    pub fn save_error(&self, cause: SaveFailure) -> SaveError {
+        SaveError { what: self.what, cause }
+    }
+}
+
+/// A file Colet keeps could not be saved. Put in words only as the window says it, in the language
+/// spoken then.
+#[derive(Debug)]
+pub struct SaveError {
+    /// What the file holds: "設定".
+    pub what: fn() -> &'static str,
+    pub cause: SaveFailure,
+}
+
+/// Why a save failed.
+#[derive(Debug)]
+pub enum SaveFailure {
+    /// Where the file goes could not be told.
+    NoPlace,
+    Io(std::io::Error),
+    /// What it holds could not be put as JSON.
+    Json(serde_json::Error),
+    /// The write broke off before it said how it went.
+    BrokeOff,
+}
+
+impl SaveError {
+    /// Said as the window says it.
+    pub fn said(&self) -> String {
+        let what = (self.what)();
+        match &self.cause {
+            SaveFailure::NoPlace => words::kept::no_place(what),
+            SaveFailure::Io(error) => words::kept::cannot_save_because(what, error),
+            SaveFailure::Json(error) => words::kept::cannot_save_because(what, error),
+            SaveFailure::BrokeOff => words::kept::cannot_save(what),
+        }
+    }
+}
+
+type Write<T> = dyn Fn(&T) -> Result<(), SaveError> + Send + Sync;
 
 /// A save on its way.
 pub struct Queued {
-    result: mpsc::Receiver<Result<(), String>>,
+    result: mpsc::Receiver<Result<(), SaveError>>,
     what: fn() -> &'static str,
 }
 
 impl Queued {
     /// How the save went, once it is written; a write that broke off never says, and is taken as failed.
-    pub fn written(self) -> Result<(), String> {
-        self.result.recv().unwrap_or_else(|_| Err(words::kept::cannot_save((self.what)())))
+    pub fn written(self) -> Result<(), SaveError> {
+        self.result.recv().unwrap_or(Err(SaveError { what: self.what, cause: SaveFailure::BrokeOff }))
     }
 
     #[cfg(test)]
@@ -116,7 +157,7 @@ pub struct Saves<T> {
 }
 
 impl<T: Clone + Send + 'static> Saves<T> {
-    pub fn new(file: &File, write: Option<impl Fn(&T) -> Result<(), String> + Send + Sync + 'static>) -> Self {
+    pub fn new(file: &File, write: Option<impl Fn(&T) -> Result<(), SaveError> + Send + Sync + 'static>) -> Self {
         let write = write.map(|write| Arc::new(write) as Arc<Write<T>>);
         Self { lane: Lane::default(), write, what: file.what, changes: 0 }
     }
@@ -184,11 +225,11 @@ pub fn read<T: Lenient + Default>(path: &Path, file: &File) -> Loaded<T> {
 }
 
 /// Writes `kept` beside `path` and then over it, so a failed write leaves the old one whole.
-pub fn write<T: Serialize>(kept: &T, path: &Path, file: &File) -> Result<(), String> {
-    let fail = |e: std::io::Error| words::kept::cannot_save_because((file.what)(), e);
+pub fn write<T: Serialize>(kept: &T, path: &Path, file: &File) -> Result<(), SaveError> {
+    let fail = |e: std::io::Error| file.save_error(SaveFailure::Io(e));
     std::fs::create_dir_all(path.parent().unwrap()).map_err(fail)?;
     let temporary = path.with_extension("json.tmp");
-    let json = serde_json::to_vec_pretty(kept).map_err(|e| e.to_string())?;
+    let json = serde_json::to_vec_pretty(kept).map_err(|e| file.save_error(SaveFailure::Json(e)))?;
     // Flushed to the disk before it takes the old one's place, so a power cut leaves one of them whole.
     let mut written = std::fs::File::create(&temporary).map_err(fail)?;
     written.write_all(&json).map_err(fail)?;
@@ -249,5 +290,25 @@ impl Fields {
     /// The items of the list `key` that can be read.
     pub fn many<T: serde::de::DeserializeOwned>(&mut self, key: &str) -> Vec<T> {
         self.each(key).into_iter().flatten().collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SaveFailure;
+    use crate::words::{self, Spoken};
+    use crate::{settings::SETTINGS, sorts::SORTS};
+
+    #[test]
+    fn says_a_failed_save_in_the_language_spoken_as_it_is_said_not_as_it_failed() {
+        words::speak(Spoken::Japanese);
+        let nowhere = SORTS.save_error(SaveFailure::NoPlace);
+        let broke_off = SETTINGS.save_error(SaveFailure::BrokeOff);
+        assert_eq!(nowhere.said(), "カラムの並び順の保存先がわかりません");
+        assert_eq!(broke_off.said(), "設定を保存できません");
+        words::speak(Spoken::English);
+        assert_eq!(nowhere.said(), "Cannot tell where to keep the columns' sort orders");
+        assert_eq!(SETTINGS.save_error(SaveFailure::NoPlace).said(), "Cannot tell where to keep the settings");
+        assert_eq!(broke_off.said(), "Cannot save the settings");
     }
 }

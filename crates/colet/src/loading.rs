@@ -15,7 +15,8 @@ use std::{
 
 use colet_core::{
     entry::{Entry, Order},
-    everything::PAGE,
+    everything::{PAGE, SearchError},
+    folders::ListError,
     paths::{path_key, shown},
     shell::Owner,
     watch::Changes,
@@ -104,7 +105,27 @@ impl Listed {
     }
 }
 
-pub type Listing = Result<Listed, String>;
+pub type Listing = Result<Listed, ListingError>;
+
+/// A column could not be listed. Put in words only as the column takes it in, in the language spoken then.
+#[derive(Debug)]
+pub enum ListingError {
+    Search(SearchError),
+    /// A search asked after it came first, and it was not sent.
+    Stale,
+    Folder(ListError),
+}
+
+impl ListingError {
+    /// Said as the column, or the status bar for a search, says it.
+    pub fn said(&self) -> String {
+        match self {
+            ListingError::Search(error) => words::search::error(error),
+            ListingError::Stale => words::search::stale().into(),
+            ListingError::Folder(error) => words::column::list_error(error),
+        }
+    }
+}
 
 pub enum LoadingEvent {
     /// Answers came, to [`take`](Loading::take_answers) without copying what they list.
@@ -172,8 +193,8 @@ impl Loading {
                 self.searching(asked.request);
                 let search_engine = self.search_engine.clone();
                 cx.background_executor().spawn(async move {
-                    let found = search_engine.search(search).map_err(|error| words::search::error(&error))?;
-                    let found = found.ok_or_else(|| words::search::stale().to_string())?;
+                    let found = search_engine.search(search).map_err(ListingError::Search)?;
+                    let found = found.ok_or(ListingError::Stale)?;
                     let whole = whole.and_then(|query| search_engine.count(&query).ok());
                     Ok(Listed {
                         entries: found.page.entries,
@@ -187,7 +208,7 @@ impl Loading {
             Job::Folder { path, sort } => {
                 let (cancelled, owner, disk) = (self.cancel_before(asked.id), self.owner, self.disk.clone());
                 cx.background_executor().spawn(async move {
-                    let entries = disk.list(&path, sort, &cancelled, owner).map_err(|error| words::column::list_error(&error))?;
+                    let entries = disk.list(&path, sort, &cancelled, owner).map_err(ListingError::Folder)?;
                     Ok(Listed::all(entries))
                 })
             }
@@ -204,7 +225,7 @@ impl Loading {
         let current = self.answered(asked.id, asked.request);
         match &mut listing {
             Ok(listed) => self.search_answered(listed.connection.take(), current),
-            Err(error) if asked.kind == Kind::Search && current => self.search_failed(error.clone()),
+            Err(error) if asked.kind == Kind::Search && current => self.search_failed(error.said()),
             Err(_) => {}
         }
         self.answers.push((asked, listing));
@@ -447,7 +468,7 @@ impl Colet {
                     self.follow_move(&from, &to, cx);
                 }
             }
-            Err(error) => self.state.error(id, request, error),
+            Err(error) => self.state.error(id, request, error.said()),
         }
         // An answer comes in its own time, often to a reload no one asked for: the columns stay where they
         // are scrolled, unless it opened or closed one of them.

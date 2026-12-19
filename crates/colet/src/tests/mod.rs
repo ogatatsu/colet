@@ -31,7 +31,7 @@ use crate::{
     app::Colet,
     backend::{Disk, FileOperations, Found, PathKind, Search, SearchEngine, Shell, Storage},
     dialogs::Dialog,
-    kept_file::{LoadError, Loaded},
+    kept_file::{LoadError, Loaded, SaveError},
     loading::Engine,
     ops::ItemStatus,
     search_filters::filter_tool_id,
@@ -268,7 +268,7 @@ impl Storage for Fake {
         }
     }
 
-    fn save_settings(&self, settings: &Settings) -> Result<(), String> {
+    fn save_settings(&self, settings: &Settings) -> Result<(), SaveError> {
         self.saves.fetch_add(1, Ordering::Relaxed);
         *self.settings.lock().unwrap() = settings.clone();
         Ok(())
@@ -281,7 +281,7 @@ impl Storage for Fake {
         }
     }
 
-    fn save_sorts(&self, sorts: &Sorts) -> Result<(), String> {
+    fn save_sorts(&self, sorts: &Sorts) -> Result<(), SaveError> {
         self.sort_saves.fetch_add(1, Ordering::Relaxed);
         *self.sorts.lock().unwrap() = sorts.clone();
         Ok(())
