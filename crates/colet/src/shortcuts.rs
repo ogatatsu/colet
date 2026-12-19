@@ -4,7 +4,7 @@ use gpui_kit::*;
 use crate::words;
 use crate::{
     app::Colet,
-    dialogs::{Dialog, DialogParts, label, push},
+    dialogs::{Dialog, DialogParts, push},
     metrics::scaled,
     theme::ActivePalette,
 };
@@ -33,20 +33,24 @@ impl Colet {
         }
     }
 
-    /// The keys, under a heading for each kind of work.
+    /// The keys, under a heading for each kind of work. Each line reads as a menu's does: what it does
+    /// first, in the text's own color, and its key after it, faint, so the list is scanned for the work.
+    /// The headings stand over the lines, in the text's color and heavier.
     pub(crate) fn shortcuts_dialog(&mut self, cx: &mut Context<Self>) -> DialogParts {
         let p = cx.palette();
         // One by one: an array of them all would lie whole on the stack, past what a debug build has.
         let content = div().flex().flex_col().gap_3().text_xs().children(words::shortcuts::shortcuts().iter().map(|&(heading, keys)| {
-            div().flex().flex_col().gap_1().child(label(p, heading)).children(keys.iter().map(|&(key, what)| {
-                div()
-                    .flex()
-                    .gap_3()
-                    // As wide as the longest key, so none wraps.
-                    .child(div().w(scaled(KEYS_WIDTH)).flex_none().text_color(p.text).child(key))
-                    // Wrapped in the room left, rather than cut at the dialog's edge.
-                    .child(div().flex_1().min_w_0().text_color(p.text_muted).child(what))
-            }))
+            div().flex().flex_col().gap_1().child(div().text_color(p.text).font_weight(FontWeight::SEMIBOLD).child(heading)).children(
+                keys.iter().map(|&(key, what)| {
+                    div()
+                        .flex()
+                        .gap_3()
+                        // Wrapped in the room left, rather than cut at the dialog's edge.
+                        .child(div().flex_1().min_w_0().text_color(p.text).child(what))
+                        // As wide as the longest key, so none wraps, and the keys start on one line.
+                        .child(div().w(scaled(KEYS_WIDTH)).flex_none().text_color(p.text_muted).child(key))
+                }),
+            )
         }));
         let buttons = vec![(
             "close-shortcuts",
