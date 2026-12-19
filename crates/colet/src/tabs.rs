@@ -3,7 +3,7 @@
 //! front again, when they are listed afresh. The strip they are drawn on is [`strip`]'s.
 use std::path::Path;
 
-use colet_core::paths::{folder_name, path_key, shown};
+use colet_core::paths::{folder_name, shown};
 use gpui_kit::*;
 
 use crate::words;
@@ -12,7 +12,7 @@ use crate::{
     app::{CloseTab, ReopenTab},
     menus::{Line, Popup, line, plain, shortcut},
     settings::{KeptTab, Settings},
-    state::{ColumnId, HomeKey, Kind, State},
+    state::{ColumnId, Kind, State},
 };
 
 /// What a line of a tab's menu does.
@@ -53,16 +53,7 @@ pub fn title(state: &State, settings: &Settings) -> Title {
         let name = saved.map_or_else(|| column_title(state, 1).0, |s| s.label().to_owned());
         return Title { glyph: "search", name, tip };
     }
-    // The column the row picked in home opened, while it is open still; the folders above it may be folded
-    // before it.
-    let opened = match state.columns[0].selected.as_slice() {
-        [key] => {
-            let path = HomeKey::on_disk(key);
-            state.columns.iter().rposition(|c| c.kind == Kind::Folder && path_key(&c.path) == path_key(&path))
-        }
-        _ => None,
-    };
-    let Some(at) = opened else { return Title { glyph: if active == 0 { "house" } else { "folder" }, name, tip } };
+    let Some(at) = state.opened_from_home() else { return Title { glyph: if active == 0 { "house" } else { "folder" }, name, tip } };
     let opened = &state.columns[at];
     let (place, place_tip) = column_title(state, at);
     let tip = if active == 0 { place_tip } else { tip };

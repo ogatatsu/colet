@@ -159,8 +159,11 @@ impl Colet {
             selected,
             highlighted,
             // The item a search result or favorite points at: its own fill, which wins over the selection but
-            // not over the one in the column worked in. Home marks its pick so while the columns are worked in.
-            pointed: (highlighted && (!selected || !marked)) || (kind == Kind::Home && selected && !marked),
+            // not over the one in the column worked in. Home marks its pick so while the columns are worked in,
+            // as long as what it opened is open still; once they have left it, it is grey, as a row selected
+            // aside elsewhere.
+            pointed: (highlighted && (!selected || !marked))
+                || (kind == Kind::Home && selected && !marked && self.state.opened_from_home().is_some()),
             lit: selected && marked && !aside,
             // The keys are on it: ringed, selected or not, while they are in this column.
             focused: keys && c.focused.as_ref() == Some(&entry.path),

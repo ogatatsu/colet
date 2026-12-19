@@ -604,3 +604,29 @@ fn lets_go_of_the_strip_hovered_when_the_pointer_leaves_the_window_off_it(cx: &m
     assert!(!lit(&left), "the strip still lit");
     assert!(!tip(&left), "its tip still out");
 }
+
+#[gpui_kit::test]
+fn lets_go_of_the_favorite_it_opened_once_the_columns_leave_it(cx: &mut TestAppContext) {
+    let fake = Arc::new(Fake {
+        roots: vec![folder(r"D:\")],
+        ..Fake::default().with_folders(&[
+            (r"D:\", vec![folder(r"D:\work"), folder(r"D:\other")]),
+            (r"D:\work", vec![]),
+            (r"D:\other", vec![]),
+        ])
+    });
+    fake.settings.lock().unwrap().favorites = vec![r"D:\work".into()];
+    let ui = open(cx, fake);
+    ui.click(cx, row(r"D:\work"));
+    assert_eq!(ui.read(cx, |v| v.state.folded_away()), 1);
+    // Open still, deeper or not, home stands by its pick.
+    assert_eq!(ui.read(cx, |v| v.state.opened_from_home()), Some(2));
+    // Another folder picked in the drive folded above it: home's pick is kept, but leads nowhere open now,
+    // so it is not lit as what the columns came from, and the tab is named for the column worked in.
+    ui.click(cx, "unfold");
+    ui.click(cx, row(r"D:\other"));
+    assert_eq!(ui.selected(cx, 0), [r"D:\work"]);
+    assert_eq!(ui.read(cx, |v| v.state.opened_from_home()), None);
+    let name = ui.read(cx, |v| crate::tabs::title(&v.state, v.stored.settings()).name);
+    assert_eq!(name, "D:");
+}

@@ -111,6 +111,18 @@ impl State {
     pub fn results_beside_home(&self) -> bool {
         self.columns.get(1).is_some_and(|c| c.kind == Kind::Search)
     }
+
+    /// The column of the folder the one row picked in home opened, while it is open still: the folders
+    /// above it may be folded before it, and the user may have gone deeper. None once the columns have
+    /// left it, as for a folder above it folded and another picked there, or with no folder picked.
+    pub fn opened_from_home(&self) -> Option<usize> {
+        let [key] = self.columns[0].selected.as_slice() else { return None };
+        if HomeKey::of(key).is_search() {
+            return None;
+        }
+        let path = path_key(&HomeKey::on_disk(key));
+        self.columns.iter().rposition(|c| c.kind == Kind::Folder && path_key(&c.path) == path)
+    }
 }
 #[cfg(test)]
 // A mark is a list of ranges, most often holding only one.
