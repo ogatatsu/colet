@@ -124,6 +124,31 @@ fn discards_stale_and_removed_column_responses() {
 }
 
 #[test]
+fn a_quiet_reload_keeps_it_loading_or_saying_why_it_could_not_list_until_answered() {
+    let mut s = State::new();
+    let c = s.column(Kind::Folder, Path::new(r"D:\work"), None);
+    let id = c.id;
+    s.columns = vec![c];
+    // Read again once watched, before its first listing came: still loading, not shown as empty.
+    s.load(id, 1, false);
+    s.load(id, 2, true);
+    assert!(s.columns[0].unread());
+    s.page(id, 2, vec![file(r"D:\work\a.txt")], 1, 0, &HashSet::new());
+    assert!(!s.columns[0].loading);
+    // Read again quietly, it still says why it could not list until the answer comes.
+    s.load(id, 3, false);
+    s.error(id, 3, "gone".into());
+    s.load(id, 4, true);
+    assert_eq!(s.columns[0].error.as_deref(), Some("gone"));
+    s.page(id, 4, vec![file(r"D:\work\a.txt")], 1, 0, &HashSet::new());
+    assert!(s.columns[0].error.is_none() && s.columns[0].entries.len() == 1);
+    // Tried again, it loads afresh.
+    s.error(id, 4, "gone".into());
+    s.load(id, 5, false);
+    assert!(s.columns[0].error.is_none() && s.columns[0].unread());
+}
+
+#[test]
 fn entered_before_the_results_come_lands_on_the_first_of_them() {
     let mut s = State::new();
     s.set_query("cat");

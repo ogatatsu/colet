@@ -26,12 +26,16 @@ impl State {
         true
     }
 
-    /// The column with `id` starts loading `request`; `quiet` keeps what it shows meanwhile.
+    /// The column with `id` starts loading `request`; `quiet` keeps what it shows meanwhile, as a folder
+    /// read again once watched, before its first listing came: still loading, or why it could not list,
+    /// until the answer says otherwise. Shown as listed, it would say the folder is empty.
     pub fn load(&mut self, id: ColumnId, request: u64, quiet: bool) {
         let Some(index) = self.index_of(id) else { return };
         let c = &mut self.columns[index];
-        c.loading = !quiet;
-        c.error = None;
+        if !quiet {
+            c.loading = true;
+            c.error = None;
+        }
         c.request = request;
     }
 

@@ -46,6 +46,34 @@ fn lists_a_folder_again_once_it_is_watched_for_what_changed_before(cx: &mut Test
 }
 
 #[gpui_kit::test]
+fn shows_a_folder_read_again_before_its_first_listing_came_as_loading_not_empty(cx: &mut TestAppContext) {
+    let fake =
+        Arc::new(Fake { roots: vec![Entry::folder(r"D:\", "D:")], ..Fake::default().with_folders(&[(r"D:\", vec![file(r"D:\a.txt")])]) });
+    let ui = open(cx, fake.clone());
+    // Opened, and read again as the watch on it begins, before the first listing answers.
+    ui.act(cx, |window, cx| window.click(row(r"D:\"), cx));
+    let id = ui.read(cx, |v| v.state.columns[1].id);
+    ui.view.update(cx, |v, cx| v.load(id, 0, true, cx));
+    assert!(ui.read(cx, |v| v.state.columns[1].unread()));
+    settle(cx);
+    assert_eq!(ui.read(cx, |v| (v.state.columns[1].loading, v.state.columns[1].entries.len())), (false, 1));
+}
+
+#[gpui_kit::test]
+fn keeps_saying_why_a_folder_could_not_be_listed_while_it_is_read_again(cx: &mut TestAppContext) {
+    let fake = Arc::new(Fake { roots: vec![Entry::folder(r"Q:\", "Q:")], ..Fake::default() });
+    let ui = open(cx, fake.clone());
+    ui.click(cx, row(r"Q:\"));
+    assert!(ui.read(cx, |v| v.state.columns[1].error.is_some()));
+    // F5 keeps what it shows until the answer comes: the error, not an empty folder.
+    ui.view.update(cx, |v, cx| v.refresh(cx));
+    assert!(ui.read(cx, |v| v.state.columns[1].error.is_some()));
+    fake.add(Path::new(r"Q:\"), file(r"Q:\a.txt"));
+    settle(cx);
+    assert_eq!(ui.read(cx, |v| (v.state.columns[1].error.is_some(), v.state.columns[1].entries.len())), (false, 1));
+}
+
+#[gpui_kit::test]
 fn reloads_the_results_when_everything_says_they_changed(cx: &mut TestAppContext) {
     let fake = Arc::new(Fake::default().with_results(vec![file(r"D:\x.txt")]));
     let ui = open(cx, fake.clone());
