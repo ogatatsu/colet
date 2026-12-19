@@ -25,11 +25,17 @@ fn reloads_only_the_folders_a_change_names(cx: &mut TestAppContext) {
     assert!(lists.contains(r"D:\") && lists.contains(r"D:\a"), "{lists:?}");
 }
 
+/// A folder on disk that nothing changes while the tests run, nor its parent, which the watcher watches
+/// too. A folder just made would not do: Windows sets the times of what holds it a moment later, and the
+/// watcher would tell of it from its own thread in the middle of the test.
+fn still_folder() -> String {
+    concat!(env!("CARGO_MANIFEST_DIR"), r"\src\tests").to_owned()
+}
+
 #[gpui_kit::test]
-fn lists_a_folder_again_once_it_is_watched_for_what_changed_before(cx: &mut TestAppContext) {
+fn lists_a_folder_once_its_watch_began_rather_than_before_and_again(cx: &mut TestAppContext) {
     // A folder on disk, which the watcher watches, beside one it cannot.
-    let dir = tempfile::tempdir().unwrap();
-    let real = dir.path().to_str().unwrap().to_owned();
+    let real = still_folder();
     let gone = r"Q:\not-there";
     let fake = Arc::new(Fake {
         roots: vec![Entry::folder(&real, "real"), Entry::folder(gone, "gone")],
@@ -38,11 +44,26 @@ fn lists_a_folder_again_once_it_is_watched_for_what_changed_before(cx: &mut Test
     let ui = open(cx, fake.clone());
     ui.click(cx, row(real.as_str()));
     settle(cx);
-    // Listed as it opened, and again once watched: what came in between shows.
-    assert_eq!(listings_of(&fake, &real), 2);
+    // Listed once watched, which tells of whatever changes after: once, not before and again after.
+    assert_eq!(listings_of(&fake, &real), 1);
     ui.click(cx, row(gone));
     settle(cx);
     assert_eq!(listings_of(&fake, gone), 1);
+}
+
+#[gpui_kit::test]
+fn lists_a_tab_s_folder_once_as_it_comes_back_to_the_front(cx: &mut TestAppContext) {
+    let real = still_folder();
+    let fake = Arc::new(Fake { roots: vec![Entry::folder(&real, "real")], ..Fake::default().with_folders(&[(&real, vec![])]) });
+    let ui = open(cx, fake.clone());
+    ui.click(cx, row(real.as_str()));
+    settle(cx);
+    ui.press(cx, "ctrl-t");
+    let before = listings_of(&fake, &real);
+    // Watched again as it comes to the front, and listed once that is done.
+    ui.press(cx, "ctrl-tab");
+    settle(cx);
+    assert_eq!(listings_of(&fake, &real), before + 1);
 }
 
 #[gpui_kit::test]

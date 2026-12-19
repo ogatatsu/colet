@@ -2,7 +2,7 @@
 use std::{
     collections::{HashMap, HashSet},
     ffi::OsString,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex, mpsc},
 };
 
@@ -76,6 +76,12 @@ impl Watching {
         let told = watcher.set(folders.clone());
         self.watched = folders;
         Ok(Some(told))
+    }
+
+    /// Whether `folder` is among the folders last [`set`](Self::set) to be watched.
+    pub fn watches(&self, folder: &Path) -> bool {
+        let key = path_key(folder);
+        self.watched.iter().any(|w| path_key(w) == key)
     }
 
     /// The folders the watcher could list but not watch that were not taken before.

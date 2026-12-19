@@ -39,6 +39,9 @@ use crate::{
 /// How long what changes is gathered, from the first change told, before it is taken in together.
 const GATHER: Duration = Duration::from_millis(200);
 
+/// How long a folder about to be watched waits for its watch before it is listed all the same.
+const WATCH_WAIT: Duration = Duration::from_millis(100);
+
 pub struct Loading {
     /// What the search results are asked of.
     search_engine: Arc<dyn SearchEngine>,
@@ -480,7 +483,8 @@ impl Colet {
     }
 
     /// The tab come to the front lists all its columns again: what it showed stays meanwhile, and what it
-    /// never listed shows as loading. What the tab before it still had out is let go of.
+    /// never listed shows as loading. What the tab before it still had out is let go of. Its folders are
+    /// watched again first, and listed once watched.
     pub(crate) fn relist(&mut self, cx: &mut Context<Self>) {
         let columns: Vec<(ColumnId, bool)> = self.state.columns.iter().map(|c| (c.id, c.request != 0)).collect();
         self.loading.update(cx, |loading, _| {
@@ -489,9 +493,7 @@ impl Colet {
                 loading.first(*id);
             }
         });
-        for (id, listed) in columns {
-            self.load(id, 0, listed, cx);
-        }
+        self.watch_then_list(columns, cx);
     }
 
     /// Reloads every column, keeping what each shows meanwhile.
@@ -531,19 +533,76 @@ impl Colet {
         })
     }
 
-    /// Watches as [`watch`](Self::watch) does, and lists again the folders newly watched once they are:
-    /// listed as their columns opened, before the watch on them began, they may have changed unseen in
-    /// between.
-    pub(crate) fn watch_and_list_again(&mut self, cx: &mut Context<Self>) {
-        let Some(told) = self.watch(cx) else { return };
-        let fresh = cx.background_executor().spawn(async move { told.recv().unwrap_or_default() });
-        cx.spawn(async move |this, cx| {
-            let fresh = fresh.await;
-            if !fresh.is_empty() {
-                this.update(cx, |this, cx| this.files_changed(Changes::Paths(fresh.into_iter().collect()), cx)).ok();
+    /// Watches as [`watch`](Self::watch) does, then lists `columns`, each with whether it keeps what it
+    /// shows meanwhile. A folder to be watched is listed once its watch began, which tells of whatever
+    /// changes after: listed once, not before and again after. A watch slower than [`WATCH_WAIT`], as a
+    /// share's may be, lets it be listed first, and again once watched, for what changed in between. A
+    /// folder newly watched that was listed before, as one watched again after an operation, is listed
+    /// again too.
+    pub(crate) fn watch_then_list(&mut self, columns: Vec<(ColumnId, bool)>, cx: &mut Context<Self>) {
+        let told = self.watch(cx);
+        let (waiting, now): (Vec<_>, Vec<_>) = columns.into_iter().partition(|(id, _)| {
+            told.is_some()
+                && self.state.index_of(*id).is_some_and(|i| {
+                    let c = &self.state.columns[i];
+                    c.kind == Kind::Folder && self.watching.watches(&c.path)
+                })
+        });
+        for (id, quiet) in now {
+            self.load(id, 0, quiet, cx);
+        }
+        let Some(told) = told else { return };
+        let watched = cx.background_executor().spawn(async move {
+            match told.recv_timeout(WATCH_WAIT) {
+                Ok(fresh) => Ok(fresh),
+                Err(mpsc::RecvTimeoutError::Timeout) => Err(Some(told)),
+                Err(mpsc::RecvTimeoutError::Disconnected) => Err(None),
             }
+        });
+        cx.spawn(async move |this, cx| {
+            let late = match watched.await {
+                Ok(fresh) => {
+                    this.update(cx, |this, cx| this.list_once_watched(&waiting, &fresh, cx)).ok();
+                    return;
+                }
+                Err(late) => late,
+            };
+            this.update(cx, |this, cx| {
+                for &(id, quiet) in &waiting {
+                    this.load(id, 0, quiet, cx);
+                }
+            })
+            .ok();
+            let Some(told) = late else { return };
+            let fresh = cx.background_executor().spawn(async move { told.recv().unwrap_or_default() }).await;
+            this.update(cx, |this, cx| this.list_folders_again(&fresh, &HashSet::new(), cx)).ok();
         })
         .detach();
+    }
+
+    /// The watch began on the folders `waiting` to be listed, and on `fresh`: those listed before it did
+    /// are listed again, for what changed unseen.
+    fn list_once_watched(&mut self, waiting: &[(ColumnId, bool)], fresh: &[PathBuf], cx: &mut Context<Self>) {
+        for &(id, quiet) in waiting {
+            self.load(id, 0, quiet, cx);
+        }
+        let listed: HashSet<ColumnId> = waiting.iter().map(|&(id, _)| id).collect();
+        self.list_folders_again(fresh, &listed, cx);
+    }
+
+    /// Lists again quietly the folder columns showing one of `folders`, but those `except` holds.
+    fn list_folders_again(&mut self, folders: &[PathBuf], except: &HashSet<ColumnId>, cx: &mut Context<Self>) {
+        let folders: HashSet<OsString> = folders.iter().map(|path| path_key(path)).collect();
+        let ids: Vec<ColumnId> = self
+            .state
+            .columns
+            .iter()
+            .filter(|c| c.kind == Kind::Folder && !except.contains(&c.id) && folders.contains(&path_key(&c.path)))
+            .map(|c| c.id)
+            .collect();
+        for id in ids {
+            self.load(id, 0, true, cx);
+        }
     }
 
     /// The tab in front searches no more, as another without a search came to the front, or its search
@@ -639,12 +698,8 @@ impl Colet {
                 return;
             }
         };
-        let folders: HashSet<OsString> = paths.iter().map(|path| path_key(path)).collect();
-        let ids: Vec<ColumnId> =
-            self.state.columns.iter().filter(|c| c.kind == Kind::Folder && folders.contains(&path_key(&c.path))).map(|c| c.id).collect();
-        for id in ids {
-            self.load(id, 0, true, cx);
-        }
+        let paths: Vec<PathBuf> = paths.into_iter().collect();
+        self.list_folders_again(&paths, &HashSet::new(), cx);
     }
 
     /// A busy disk reports changes each second: the first reloads at once, then at most one every couple

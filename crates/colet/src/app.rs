@@ -596,6 +596,7 @@ impl Colet {
         let fresh: Vec<(ColumnId, Kind)> = self
             .loading
             .update(cx, |loading, _| self.state.columns.iter().filter(|c| loading.first(c.id)).map(|c| (c.id, c.kind)).collect());
+        let mut lists = Vec::new();
         for (id, kind) in fresh {
             if kind == Kind::Search {
                 // Typing makes a new search per key; only the one still there after a pause runs.
@@ -605,10 +606,10 @@ impl Colet {
                 })
                 .detach();
             } else {
-                self.load(id, 0, false, cx);
+                lists.push((id, false));
             }
         }
-        self.watch_and_list_again(cx);
+        self.watch_then_list(lists, cx);
         if let Some(notice) = self.state.notice.take() {
             self.notify(notice, Tone::Info, cx);
         }
