@@ -310,11 +310,11 @@ pub struct Colet {
     pub columns_focus: FocusHandle,
     pub icons: Icons,
     /// The notices up in the window.
-    pub(crate) notices: Notices,
+    pub notices: Notices,
     /// Where the tab in front is scrolled.
     pub scrolls: Scrolls,
-    pub(crate) owner: shell::Owner,
-    pub(crate) backend: backend::Shared,
+    pub owner: shell::Owner,
+    pub backend: backend::Shared,
     /// The listings out, the search's reloads and the search engine: its own entity, which Colet says what to
     /// list and hears the answers from.
     pub loading: Entity<Loading>,
@@ -326,9 +326,9 @@ pub struct Colet {
     /// land, and which Colet observes.
     pub home_drag: Entity<HomeDragging>,
     /// The row the left button is down on, until it is let go of or a drag out starts.
-    pub(crate) press: Option<crate::drag_out::Press>,
+    pub press: Option<crate::drag_out::Press>,
     /// The buttons Tab stops at, each with the focus it keeps across frames.
-    pub(crate) stops: Stops,
+    pub stops: Stops,
     /// The dialog and the menu open, and where the keys go back to as they close.
     pub overlays: Overlays,
     pub crumbs: Trail,
@@ -343,7 +343,7 @@ pub struct Colet {
     /// What QuickLook was last told to show: a preview open follows the keys from it.
     quick_looked: Option<PathBuf>,
     /// Brings the window round to take in what changed off its thread.
-    pub(crate) wake: Wake,
+    pub wake: Wake,
     _subscriptions: Vec<Subscription>,
 }
 
