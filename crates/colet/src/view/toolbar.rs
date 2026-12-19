@@ -23,7 +23,7 @@ impl Colet {
         let refresh = Self::icon_button("refresh", "refresh-cw", words::refresh(), words::window::refresh_key(), true)
             .on_click(cx.listener(|this, _, _, cx| this.refresh(cx)));
         let refresh = self.ringed(refresh, "refresh", RingAt::Edge, window, cx);
-        let preferences = Self::icon_button("preferences", "sliders-horizontal", words::settings(), words::settings(), true)
+        let preferences = Self::icon_button("preferences", "settings", words::settings(), words::settings(), true)
             .on_click(cx.listener(|this, _, window, cx| this.open_preferences(window, cx)));
         let preferences = self.ringed(preferences, "preferences", RingAt::Edge, window, cx);
         let shortcuts = Self::icon_button("shortcuts", "keyboard", words::shortcuts::keys(), words::shortcuts::keys_key(), true)
