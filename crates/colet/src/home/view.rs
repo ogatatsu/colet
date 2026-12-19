@@ -41,8 +41,8 @@ impl Colet {
         div()
             .id("sidebar")
             .w(scaled(width))
-            .flex_none()
-            .h_full()
+            .flex_1()
+            .min_h_0()
             .relative()
             .flex()
             .flex_col()
@@ -102,8 +102,9 @@ impl Colet {
             })
             .child(keys)
             .child(self.resizer("sidebar-resizer", WidthOf::Sidebar, width, cx))
-            // Its left and bottom are the window's edges: drawn inside them.
-            .when(marked, |d| d.child(on_top(active_frame(p).left_0().bottom_0().id("home-frame").test_support())))
+            // Its left is the window's edge: drawn inside it. Its bottom falls on the line of the strip under
+            // the pane, as a column's falls on the status bar's.
+            .when(marked, |d| d.child(on_top(active_frame(p).left_0().bottom(-metrics::HAIRLINE).id("home-frame").test_support())))
             .test_support()
             .into_any_element()
     }

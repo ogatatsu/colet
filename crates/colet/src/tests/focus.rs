@@ -254,6 +254,31 @@ fn a_ring_stays_on_what_has_the_keys_while_the_mouse_moves(cx: &mut TestAppConte
 }
 
 #[gpui_kit::test]
+fn the_buttons_under_home_leave_the_column_worked_in_and_stand_between_home_and_the_columns(cx: &mut TestAppContext) {
+    let (_, ui) = in_work(cx);
+    ui.click(cx, row(r"D:\work\b.txt"));
+    let worked_in = ui.active(cx);
+    assert_ne!(worked_in, 0);
+    // Under home's pane, but not of it: a press there does not make home the column worked in.
+    ui.click(cx, "home-foot");
+    assert_eq!(ui.active(cx), worked_in);
+    assert!(ui.columns_focused(cx));
+    ui.click(cx, "shortcuts");
+    ui.press(cx, "escape");
+    assert_eq!(ui.active(cx), worked_in);
+    assert!(ui.columns_focused(cx));
+    // Tab goes as they are drawn: home, the preferences, the keys' list, the columns.
+    ui.press(cx, "ctrl-0");
+    assert!(ui.home_focused(cx));
+    ui.press(cx, "tab");
+    assert!(ui.has_keys(cx, "preferences"));
+    ui.press(cx, "tab");
+    assert!(ui.has_keys(cx, "shortcuts"));
+    ui.press(cx, "tab");
+    assert!(ui.columns_focused(cx));
+}
+
+#[gpui_kit::test]
 fn the_mouse_presses_a_button_leaving_the_keys_and_no_ring_on_it(cx: &mut TestAppContext) {
     let (_, ui) = in_work(cx);
     let work = ui.read(cx, |v| v.state.columns[2].id);

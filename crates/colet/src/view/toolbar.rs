@@ -1,5 +1,6 @@
-//! The bar along the top: back, forward and refresh, the search filters' button and the search field, the
-//! address, the keys' list and the preferences, each drawn by its own feature.
+//! The bar along the top: back, forward and refresh, the search filters' button and the search field, and
+//! the address, each drawn by its own feature. The whole app's buttons stand at the foot of home's pane
+//! ([`super::home_foot`]).
 use super::*;
 use crate::words;
 
@@ -23,12 +24,6 @@ impl Colet {
         let refresh = Self::icon_button("refresh", "refresh-cw", words::refresh(), words::window::refresh_key(), true)
             .on_click(cx.listener(|this, _, _, cx| this.refresh(cx)));
         let refresh = self.ringed(refresh, "refresh", RingAt::Edge, window, cx);
-        let preferences = Self::icon_button("preferences", "settings", words::settings(), words::settings(), true)
-            .on_click(cx.listener(|this, _, window, cx| this.open_preferences(window, cx)));
-        let preferences = self.ringed(preferences, "preferences", RingAt::Edge, window, cx);
-        let shortcuts = Self::icon_button("shortcuts", "keyboard", words::shortcuts::keys(), words::shortcuts::keys_key(), true)
-            .on_click(cx.listener(|this, _, window, cx| this.open_shortcuts(window, cx)));
-        let shortcuts = self.ringed(shortcuts, "shortcuts", RingAt::Edge, window, cx);
         div()
             .h_12()
             .flex_none()
@@ -43,8 +38,6 @@ impl Colet {
             .child(search_box)
             .child(self.field_resizer(cx))
             .child(address)
-            // The whole app's: its keys, and its preferences.
-            .child(div().flex().flex_none().gap_0p5().child(shortcuts).child(preferences))
             .into_any_element()
     }
 }

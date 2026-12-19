@@ -1,7 +1,8 @@
-//! The window as a whole: the tabs, the toolbar ([`toolbar`]), home's pane beside the columns, and the
-//! status bar ([`statusbar`]), each region drawn by its own feature (home, the columns, the search bar,
-//! the address); the keys and drags that span the window; and the parts every feature draws with: rings
-//! round what has the keys, tips, glyphs, scrollbars and menus dropped from a button.
+//! The window as a whole: the tabs, the toolbar ([`toolbar`]), home's pane beside the columns with the whole
+//! app's buttons under it ([`home_foot`]), and the status bar ([`statusbar`]), each region drawn by its own
+//! feature (home, the columns, the search bar, the address); the keys and drags that span the window; and
+//! the parts every feature draws with: rings round what has the keys, tips, glyphs, scrollbars and menus
+//! dropped from a button.
 use std::{ops::Range, rc::Rc};
 
 use colet_core::{paths::shown, time};
@@ -22,6 +23,7 @@ use crate::{
 };
 
 mod elements;
+mod home_foot;
 mod statusbar;
 mod toolbar;
 
@@ -336,6 +338,7 @@ impl Render for Colet {
         let p = cx.palette();
         let tabbar = self.tab_bar();
         let sidebar = self.render_sidebar(window, cx);
+        let home_foot = self.render_home_foot(window, cx);
         let toolbar = self.render_toolbar(window, cx);
         let main = self.render_columns(window, cx);
         div()
@@ -419,7 +422,8 @@ impl Render for Colet {
                     .min_h_0()
                     .w_full()
                     .flex()
-                    .child(sidebar)
+                    // Home's pane, and under it the whole app's buttons, level with the status bar.
+                    .child(div().flex_none().h_full().flex().flex_col().child(sidebar).child(home_foot))
                     .child(div().flex_1().min_w_0().h_full().flex().flex_col().child(main).child(self.render_statusbar(window, cx))),
             )
             // Over a dialog, a field's menu is drawn with it.

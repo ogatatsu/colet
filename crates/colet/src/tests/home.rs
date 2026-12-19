@@ -535,9 +535,13 @@ fn frames_home_worked_in_whole(cx: &mut TestAppContext) {
     assert!(ui.act(cx, |window, _| window.try_find("home-frame").is_none()));
     ui.press(cx, "ctrl-0");
     let (frame, pane) = ui.act(cx, |window, _| (window.find("home-frame").bounds(), window.find("sidebar").bounds()));
-    // Round the whole pane, its top on the path bar's line and its right on the pane's own.
-    assert_eq!((frame.left(), frame.right(), frame.bottom()), (pane.left(), pane.right() - px(1.), pane.bottom()));
+    // Round the whole pane, its top on the path bar's line, its right on the pane's own and its bottom on
+    // the line of the strip under it, level with the columns' frames on the status bar's.
+    assert_eq!((frame.left(), frame.right(), frame.bottom()), (pane.left(), pane.right() - px(1.), pane.bottom() + px(1.)));
     assert_eq!(frame.top(), pane.top() - px(1.));
+    let (foot, status) = ui.act(cx, |window, _| (window.find("home-foot").bounds(), window.find("place").bounds()));
+    assert_eq!(foot.top(), pane.bottom());
+    assert!(foot.top() < status.top() && status.bottom() <= foot.bottom(), "{foot:?} {status:?}");
 }
 
 #[gpui_kit::test]
