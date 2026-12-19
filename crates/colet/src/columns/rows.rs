@@ -9,6 +9,7 @@ use gpui_kit::*;
 use crate::words;
 use crate::{
     app::*,
+    folder_line::folder_line,
     home::{HomeDrag, HomeGhost, movable},
     metrics::{self, Scale, scaled},
     state::{ColumnId, HomeKey, Kind},
@@ -485,13 +486,11 @@ impl Colet {
                     div()
                         .relative()
                         .w_full()
-                        .overflow_hidden()
-                        .whitespace_nowrap()
-                        .text_ellipsis_start()
                         .text_xs()
                         .line_height(scaled(RESULT_FOLDER_LINE))
                         .text_color(muted)
-                        .child(with_marks(&row.entry.parent, &row.entry.marks.parent, mark))
+                        // Cut short where folders part, the drive kept: see `folder_line`.
+                        .child(folder_line(&row.entry.parent, &row.entry.marks.parent, mark))
                         .child(fits.parent.note()),
                 )
             })

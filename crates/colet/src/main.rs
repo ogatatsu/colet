@@ -11,6 +11,7 @@ mod crumbs;
 mod dialogs;
 mod drag_out;
 mod file_menu;
+mod folder_line;
 mod history;
 mod home;
 mod icons;
