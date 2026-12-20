@@ -18,7 +18,7 @@ use crate::{
     app::*,
     metrics::{self, Scale, scaled},
     state::Kind,
-    stops::Stop,
+    stops::{Stop, Stops},
     tabs::Front,
     theme::ActivePalette,
 };
@@ -237,12 +237,19 @@ pub enum RingAt {
 }
 
 impl Colet {
+    /// The library's `button`, ringed as [`Stops::ringed`] rings it.
+    pub(crate) fn ringed(&self, button: Button, key: impl Into<Stop>, at: RingAt, window: &Window, cx: &App) -> Div {
+        self.stops.ringed(button, key, at, window, cx)
+    }
+}
+
+impl Stops {
     /// The library's `button`, Tab reaching it through the stop `key`, ringed as Colet's own controls are
     /// rather than as the library rings it. The library's button leaves the keys where they are when the
     /// mouse presses it. Ringed round it, the ring's room is the caller's to give or lay over the gaps.
     pub(crate) fn ringed(&self, button: Button, key: impl Into<Stop>, at: RingAt, window: &Window, cx: &App) -> Div {
         let p = cx.palette();
-        let focus = self.stop(key, cx);
+        let focus = self.get_or_make(key.into(), cx);
         let shown = focus.is_focused(window);
         // The library's own corners, as the ring takes them.
         let radius = metrics::Radii::of(window, cx).md;
@@ -252,7 +259,9 @@ impl Colet {
             RingAt::Round => frame(p, shown, radius).flex().flex_none().child(button),
         }
     }
+}
 
+impl Colet {
     /// A button that opens a menu or the history, `open` telling whether it is, and closes it pressed
     /// again. A press outside what it opened closes that before the button's click comes, so the press
     /// notes whether it was open and [`Colet::pressed_shut`] tells the click.

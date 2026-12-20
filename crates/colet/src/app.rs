@@ -364,7 +364,7 @@ impl Colet {
 
     /// The shell's icon for `entry`, once it has come; see [`Icons::get`].
     pub(crate) fn icon(&self, entry: &colet_core::entry::Entry, cx: &App) -> Option<std::sync::Arc<RenderImage>> {
-        self.icons.get(entry, &self.this, cx)
+        self.icons.get(entry, cx)
     }
 }
 
@@ -443,7 +443,7 @@ impl Colet {
             address,
             home_focus: cx.focus_handle().tab_stop(true),
             columns_focus: cx.focus_handle().tab_stop(true),
-            icons: Icons::default(),
+            icons: Icons::new(cx.entity_id()),
             notices: Notices::new(Window::window_handle(window)),
             owner,
             backend,

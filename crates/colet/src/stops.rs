@@ -105,12 +105,13 @@ pub enum FilterTool {
 /// The stops, each made as it is first asked for. One not asked for between two frames, its button no
 /// longer drawn or sent the keys, goes as the next frame is drawn: no one has to say which buttons went.
 /// One with the keys stays, though: the keys can be sent to a button drawn only a frame or two later, as
-/// the window's dialog opens.
-#[derive(Default)]
+/// the window's dialog opens. A clone is the same stops, so what draws buttons apart from Colet holds one
+/// of its own.
+#[derive(Clone, Default)]
 pub struct Stops {
     handles: Rc<RefCell<HashMap<Stop, FocusHandle>>>,
     /// Asked for since the last frame began.
-    asked: RefCell<HashSet<Stop>>,
+    asked: Rc<RefCell<HashSet<Stop>>>,
 }
 
 impl Stops {
@@ -138,8 +139,8 @@ impl Stops {
 
     /// A frame begins: only the stops asked for since the last one began, and the one with the keys, are
     /// kept.
-    pub fn begin_frame(&mut self, window: &Window) {
-        let asked = std::mem::take(self.asked.get_mut());
+    pub fn begin_frame(&self, window: &Window) {
+        let asked = std::mem::take(&mut *self.asked.borrow_mut());
         self.handles.borrow_mut().retain(|stop, handle| asked.contains(stop) || handle.is_focused(window));
     }
 }
@@ -160,7 +161,7 @@ mod tests {
     #[gpui_kit::test]
     fn keeps_only_the_stops_asked_for_since_the_last_frame(cx: &mut gpui_kit::TestAppContext) {
         cx.add_empty_window().update(|window, cx| {
-            let mut stops = Stops::default();
+            let stops = Stops::default();
             let back = stops.get_or_make("back".into(), cx);
             stops.get_or_make(Stop::Star(1), cx);
             stops.begin_frame(window);
@@ -180,7 +181,7 @@ mod tests {
     #[gpui_kit::test]
     fn keeps_the_stop_with_the_keys_though_not_asked_for(cx: &mut gpui_kit::TestAppContext) {
         cx.add_empty_window().update(|window, cx| {
-            let mut stops = Stops::default();
+            let stops = Stops::default();
             let open = stops.get_or_make("confirm-open".into(), cx);
             open.focus(window, cx);
             stops.begin_frame(window);

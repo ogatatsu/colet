@@ -2,7 +2,7 @@
 //! the orders the columns are given apart from the default, each in a file of its own. Colet changes them
 //! through here, which counts the changes so only the last of a burst is written, and writes both at once
 //! as the window closes.
-use std::time::Duration;
+use std::{rc::Rc, time::Duration};
 
 use gpui_kit::*;
 
@@ -15,10 +15,12 @@ use crate::{
 };
 
 pub struct Stored {
-    settings: Settings,
+    /// Shared with what draws from them; changed through [`Rc::make_mut`], which copies only while a
+    /// frame still holds the settings it was drawn with.
+    settings: Rc<Settings>,
     settings_saves: Saves<Settings>,
     /// The orders the columns are given apart from the default, written as the settings are.
-    sorts: Sorts,
+    sorts: Rc<Sorts>,
     sorts_saves: Saves<Sorts>,
     /// The settings could not be written as the window closed: the next close goes without them.
     unsaved_close: bool,
@@ -30,7 +32,7 @@ pub type Change = u64;
 
 impl Stored {
     pub fn new(settings: Settings, settings_saves: Saves<Settings>, sorts: Sorts, sorts_saves: Saves<Sorts>) -> Self {
-        Self { settings, settings_saves, sorts, sorts_saves, unsaved_close: false }
+        Self { settings: Rc::new(settings), settings_saves, sorts: Rc::new(sorts), sorts_saves, unsaved_close: false }
     }
 
     pub fn settings(&self) -> &Settings {
@@ -44,14 +46,15 @@ impl Stored {
     /// Changes the settings, settled as they are kept: the change to save a moment later, if they are
     /// written at all. Never over a file that could not be read.
     pub fn change_settings(&mut self, change: impl FnOnce(&mut Settings)) -> Option<Change> {
-        change(&mut self.settings);
-        self.settings.normalize();
+        let settings = Rc::make_mut(&mut self.settings);
+        change(settings);
+        settings.normalize();
         self.settings_saves.changed()
     }
 
     /// Changes the columns' own orders: the change to save a moment later, if they are written at all.
     pub fn change_sorts(&mut self, change: impl FnOnce(&mut Sorts)) -> Option<Change> {
-        change(&mut self.sorts);
+        change(Rc::make_mut(&mut self.sorts));
         self.sorts_saves.changed()
     }
 
@@ -78,7 +81,8 @@ impl Stored {
     /// The tabs as they were kept, and the one in front, taken up once at start: they are kept again from
     /// the tabs open as the settings are next written.
     pub fn take_kept_tabs(&mut self) -> (Vec<KeptTab>, usize) {
-        (std::mem::take(&mut self.settings.tabs), self.settings.tab)
+        let settings = Rc::make_mut(&mut self.settings);
+        (std::mem::take(&mut settings.tabs), settings.tab)
     }
 
     /// The last close could not write the settings: this one goes without them.

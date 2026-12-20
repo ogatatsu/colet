@@ -1,19 +1,23 @@
 //! The shell's icons for rows, asked off the UI thread and kept: files are asked by extension, so a
 //! folder of thousands costs a handful of shell calls.
-use std::{cell::RefCell, collections::HashMap, sync::Arc};
+use std::{cell::RefCell, collections::HashMap, rc::Rc, sync::Arc};
 
 use colet_core::{
     entry::Entry,
     shell::{self, IconSource},
 };
-use gpui_kit::{App, RenderImage, WeakEntity};
-
-use crate::app::Colet;
+use gpui_kit::{App, EntityId, RenderImage};
 
 /// Each icon asked for: `None` while it is on its way, or when the shell has none. Asked as rows are
-/// drawn, which only read what draws them: what is asked is noted through a shared borrow.
-#[derive(Default)]
-pub struct Icons(RefCell<HashMap<IconSource, Option<Arc<RenderImage>>>>);
+/// drawn, which only read what draws them: what is asked is noted through a shared borrow. A clone is the
+/// same cache, so what draws rows holds one of its own; each icon that comes redraws the entity named as
+/// the cache was made.
+#[derive(Clone)]
+pub struct Icons {
+    cache: Rc<RefCell<HashMap<IconSource, Option<Arc<RenderImage>>>>>,
+    /// What draws the icons, redrawn as each comes.
+    redraws: EntityId,
+}
 
 /// How many it keeps before starting over.
 const LIMIT: usize = 4096;
@@ -35,15 +39,19 @@ pub fn source(entry: &Entry) -> IconSource {
 }
 
 impl Icons {
-    /// The icon for `entry`, or `None` while it is being asked for or when the shell has none; `view`
-    /// redraws once it arrives.
-    pub fn get(&self, entry: &Entry, view: &WeakEntity<Colet>, cx: &App) -> Option<Arc<RenderImage>> {
-        self.of(source(entry), view, cx)
+    /// None asked for yet; `redraws` is redrawn as each icon comes.
+    pub fn new(redraws: EntityId) -> Self {
+        Self { cache: Rc::default(), redraws }
+    }
+
+    /// The icon for `entry`, or `None` while it is being asked for or when the shell has none.
+    pub fn get(&self, entry: &Entry, cx: &App) -> Option<Arc<RenderImage>> {
+        self.of(source(entry), cx)
     }
 
     /// The icon for `source`, as [`Icons::get`] gives an entry's.
-    pub fn of(&self, source: IconSource, view: &WeakEntity<Colet>, cx: &App) -> Option<Arc<RenderImage>> {
-        let mut icons = self.0.borrow_mut();
+    pub fn of(&self, source: IconSource, cx: &App) -> Option<Arc<RenderImage>> {
+        let mut icons = self.cache.borrow_mut();
         if let Some(image) = icons.get(&source) {
             return image.clone();
         }
@@ -57,13 +65,13 @@ impl Icons {
             let buffer = image::RgbaImage::from_raw(icon.width, icon.height, icon.bgra)?;
             Some(Arc::new(RenderImage::new(smallvec::smallvec![image::Frame::new(buffer)])))
         });
-        let view = view.clone();
+        let (cache, redraws) = (self.cache.clone(), self.redraws);
         cx.spawn(async move |cx| {
             let image = task.await;
-            view.update(cx, |view, cx| {
-                view.icons.0.borrow_mut().insert(key, image);
-                cx.notify();
-            })
+            cx.update(|cx| {
+                cache.borrow_mut().insert(key, image);
+                cx.notify(redraws);
+            });
         })
         .detach();
         None
@@ -71,7 +79,7 @@ impl Icons {
 
     /// The icon for `source` if it has come, asking for nothing.
     pub fn peek(&self, source: &IconSource) -> Option<Arc<RenderImage>> {
-        self.0.borrow().get(source).cloned().flatten()
+        self.cache.borrow().get(source).cloned().flatten()
     }
 }
 

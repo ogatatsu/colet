@@ -312,11 +312,11 @@ impl Colet {
             }
             // Asked for now, and drawn once it has come.
             if let Some(source) = &picture {
-                self.icons.of(source.clone(), &self.this(), cx);
+                self.icons.of(source.clone(), cx);
             }
-            let (colet, drawn) = (colet.clone(), colet.clone());
+            let (colet, icons) = (colet.clone(), self.icons.clone());
             let item = PopupMenuItem::element(move |_, cx| {
-                let picture = picture.as_ref().map(|source| match drawn.upgrade().and_then(|c| c.read(cx).icons.peek(source)) {
+                let picture = picture.as_ref().map(|source| match icons.peek(source) {
                     Some(image) => img(image).size(crate::metrics::scaled(crate::metrics::ICON)).flex_none().into_any_element(),
                     None => div().size(crate::metrics::scaled(crate::metrics::ICON)).flex_none().into_any_element(),
                 });
