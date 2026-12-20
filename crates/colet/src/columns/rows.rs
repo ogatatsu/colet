@@ -14,6 +14,7 @@ use crate::{
     metrics::{self, Scale, scaled},
     scrolls::InSight,
     state::{ColumnId, HomeKey, Kind},
+    tabs::Front,
     theme::ActivePalette,
     view::*,
 };
@@ -39,13 +40,15 @@ pub(crate) fn row_part_id(row: &std::sync::Arc<ElementId>, part: &'static str) -
     ElementId::NamedChild(row.clone(), part.into())
 }
 
-/// A row being drawn: its item, its id, which its parts' ids are made from, and the theme's corners its
-/// parts round with.
+/// A row being drawn: its item, its id, which its parts' ids are made from, the theme's corners its
+/// parts round with, and whether it is selected, and lit as the selection in the column worked in.
 #[derive(Clone, Copy)]
 pub(crate) struct DrawnRow<'a> {
     entry: &'a Entry,
     id: &'a std::sync::Arc<ElementId>,
     radii: metrics::Radii,
+    selected: bool,
+    lit: bool,
 }
 
 pub(crate) fn row_height(kind: Kind) -> f32 {
@@ -107,7 +110,7 @@ impl RowInks {
     }
 }
 
-/// How a row stands, from the column, the clipboard, the menu and a drag in home; see [`Colet::row_look`].
+/// How a row stands, from the column, the clipboard, the menu and a drag in home; see [`Front::row_look`].
 struct RowLook {
     selected: bool,
     /// A search result or favorite points at it, or it is the saved search running.
@@ -135,27 +138,113 @@ struct RowLook {
 }
 
 impl Colet {
+    /// A click on the checkbox of `path`: it adds the row to the selection or takes it out, as Ctrl+click
+    /// does, and with Shift adds the rows from the anchor, as Ctrl+Shift+click does. Clicked twice, it
+    /// does so twice, opening nothing.
+    fn click_check(&mut self, column: ColumnId, path: &std::path::Path, event: &ClickEvent, cx: &mut Context<Self>) {
+        let Some(index) = self.front.read(cx).state.index_of(column) else { return };
+        if event.modifiers().shift {
+            self.front.update(cx, |front, _| front.state.add_range(index, path));
+        } else {
+            self.front.update(cx, |front, _| front.state.toggle(index, path));
+        }
+        self.front.update(cx, |front, _| front.state.set_active(index));
+        self.changed(cx);
+    }
+
+    /// A click on the row of `path` in the column `column`: a double one opens it; home picks one row at
+    /// a time, whatever is held; elsewhere Ctrl and Shift pick as they do in Explorer. Nothing if the column
+    /// has closed since it was drawn.
+    fn click_row(
+        &mut self,
+        column: ColumnId,
+        kind: Kind,
+        path: &std::path::Path,
+        event: &ClickEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let modifiers = event.modifiers();
+        if event.click_count() >= 2 {
+            self.open(column, path, window, cx);
+            return;
+        }
+        if kind == Kind::Home || !(modifiers.control || modifiers.shift) {
+            self.pick(column, path.to_owned(), window, cx);
+            return;
+        }
+        let Some(index) = self.front.read(cx).state.index_of(column) else { return };
+        if modifiers.control && modifiers.shift {
+            self.front.update(cx, |front, _| front.state.add_range(index, path));
+        } else if modifiers.control {
+            self.front.update(cx, |front, _| front.state.toggle(index, path));
+        } else {
+            self.front.update(cx, |front, _| front.state.extend(index, path));
+        }
+        self.front.update(cx, |front, _| front.state.set_active(index));
+        self.changed(cx);
+    }
+}
+
+/// How near the end of what a search's list has its last row in sight brings the next page.
+pub(crate) const PAGE_AHEAD: usize = 50;
+
+/// Laid on the results' list, it hears from the list each frame which of its rows are in sight, as the
+/// list has just scrolled them, a row moved to by the keys too, and notes how many are in sight or above
+/// them. With more to come, it asks for the next page of the results `id` once those come within
+/// [`PAGE_AHEAD`] of the end of what the list has: after the frame, so the rows themselves are only drawn,
+/// and [`Colet::more`] asks for nothing while one is on its way. It draws nothing.
+struct RowsInSight {
+    noted: InSight,
+    next_page: Option<(ColumnId, WeakEntity<Colet>)>,
+}
+
+impl UniformListDecoration for RowsInSight {
+    fn compute(
+        &self,
+        visible: Range<usize>,
+        _: Bounds<Pixels>,
+        _: Point<Pixels>,
+        _: Pixels,
+        count: usize,
+        _: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
+        self.noted.set(visible.end);
+        if let Some((id, view)) = self.next_page.clone()
+            && visible.end + PAGE_AHEAD >= count
+        {
+            cx.defer(move |cx| {
+                view.update(cx, |this, cx| this.more(id, cx)).ok();
+            });
+        }
+        Empty.into_any_element()
+    }
+}
+
+/// What the tab in front draws of its columns, handed Colet for all it draws them with.
+impl Front {
     /// How the row of `entry` in the column at `index` stands, `marked` while that column is worked in.
-    fn row_look(&self, index: usize, entry: &Entry, marked: bool, keys: bool, cx: &App) -> RowLook {
-        let c = &self.front.read(cx).state.columns[index];
+    fn row_look(&self, colet: &Colet, index: usize, entry: &Entry, marked: bool, keys: bool, cx: &App) -> RowLook {
+        let c = &self.state.columns[index];
         let kind = c.kind;
         let selected = c.selected.holds(&entry.path);
         let key = HomeKey::of(&entry.path);
         // Home lights the saved search that is running, narrowed and ordered as it was kept.
         let highlighted = c.highlight.as_ref() == Some(&entry.path)
             || matches!(key, HomeKey::Search { query, filter, narrow, order }
-                if self.front.read(cx).state.results_beside_home()
-                    && query == self.front.read(cx).state.query
-                    && filter == self.front.read(cx).state.search_filter.as_deref()
-                    && narrow == self.front.read(cx).state.search_narrowing().as_deref()
-                    && order == self.front.read(cx).state.search_order);
+                if self.state.results_beside_home()
+                    && query == self.state.query
+                    && filter == self.state.search_filter.as_deref()
+                    && narrow == self.state.search_narrowing().as_deref()
+                    && order == self.state.search_order);
         // On the clipboard, cut or copied, whoever put it there.
-        let clipboard = &self.operations.read(cx).clipboard;
+        let clipboard = &colet.operations.read(cx).clipboard;
         let held = clipboard.holds(&entry.path);
         let cut = held && clipboard.files.cut;
         // The menu acts on a row outside the selection, or the folder itself: the selection steps back, so
         // only what the menu acts on stands out.
-        let aside = self.menu().is_some_and(|m| m.column == c.id && m.paths.is_some());
+        let aside = colet.menu().is_some_and(|m| m.column == c.id && m.paths.is_some());
         RowLook {
             selected,
             highlighted,
@@ -164,18 +253,18 @@ impl Colet {
             // as long as what it opened is open still; once they have left it, it is grey, as a row selected
             // aside elsewhere.
             pointed: (highlighted && (!selected || !marked))
-                || (kind == Kind::Home && selected && !marked && self.front.read(cx).state.opened_from_home().is_some()),
+                || (kind == Kind::Home && selected && !marked && self.state.opened_from_home().is_some()),
             lit: selected && marked && !aside,
             // The keys are on it: ringed, selected or not, while they are in this column.
             focused: keys && c.focused.as_ref() == Some(&entry.path),
             // What a right-click opened the menu on, which it leaves unselected: ringed, as in Finder, until
             // it closes.
-            target: self.menu().is_some_and(|m| m.column == c.id && m.paths.as_deref() == Some(std::slice::from_ref(&entry.path))),
+            target: colet.menu().is_some_and(|m| m.column == c.id && m.paths.as_deref() == Some(std::slice::from_ref(&entry.path))),
             aside,
             held,
             cut,
             faded: (entry.hidden.is_hidden() || cut) && !selected,
-            dragged: kind == Kind::Home && self.home_drag.read(cx).carried().is_some_and(|d| d.path == entry.path),
+            dragged: kind == Kind::Home && colet.home_drag.read(cx).carried().is_some_and(|d| d.path == entry.path),
             // The filter a saved search runs within, faint beside its name.
             within: match &key {
                 HomeKey::Search { filter, .. } => filter.map(str::to_owned),
@@ -190,12 +279,12 @@ impl Colet {
         }
     }
 
-    pub(crate) fn row(&self, index: usize, entry: &Entry, marked: bool, keys: bool, cx: &App) -> AnyElement {
+    pub(crate) fn row(&self, colet: &Colet, index: usize, entry: &Entry, marked: bool, keys: bool, cx: &App) -> AnyElement {
         let p = cx.palette();
         let radii = self.radii(cx);
         let RowLook { selected, highlighted, pointed, lit, focused, target, aside, held, cut, faded, dragged, within, narrow } =
-            self.row_look(index, entry, marked, keys, cx);
-        let c = &self.front.read(cx).state.columns[index];
+            self.row_look(colet, index, entry, marked, keys, cx);
+        let c = &self.state.columns[index];
         // The handlers below keep the column by its id, not by where it stands: the columns may change before
         // the window is drawn again, and a press on this frame's row is not to land on whichever stands there.
         let column = c.id;
@@ -204,20 +293,20 @@ impl Colet {
         let narrowed = c.narrow.is_some();
         let focused_here = c.focused.as_ref() == Some(&entry.path);
         // While a row in home is carried, only the line tells where it goes.
-        let dragging = kind == Kind::Home && self.home_carried(cx).is_some();
+        let dragging = kind == Kind::Home && colet.home_carried(cx).is_some();
         let key = HomeKey::of(&entry.path);
         let saved = key.is_search();
         // A narrowed favorite's is its folder's: a drive's own, say.
         let image = match key {
-            HomeKey::Folder { path, narrow: Some(_) } => self.icon(&Entry { path: path.into_owned(), ..entry.clone() }, cx),
-            _ => self.icon(entry, cx),
+            HomeKey::Folder { path, narrow: Some(_) } => colet.icon(&Entry { path: path.into_owned(), ..entry.clone() }, cx),
+            _ => colet.icon(entry, cx),
         };
         let muted = if lit { p.on_accent_muted } else { p.text_muted };
         let path = entry.path.clone();
         // A favorite or saved search moves among its kind by dragging; it fades where it was meanwhile.
         // Narrowed, home hides some of its kind, and where among them it would land is not to be seen.
-        let drag = (kind == Kind::Home && !narrowed).then(|| movable(self.stored.settings(), &entry.path)).flatten().map(|shelf| {
-            (HomeDrag { path: entry.path.clone(), shelf }, image.clone(), self.home_drag.read(cx).rows().clone(), self.this())
+        let drag = (kind == Kind::Home && !narrowed).then(|| movable(colet.stored.settings(), &entry.path)).flatten().map(|shelf| {
+            (HomeDrag { path: entry.path.clone(), shelf }, image.clone(), colet.home_drag.read(cx).rows().clone(), colet.this())
         });
         let name = entry.name.clone();
         let picture = match (saved, image) {
@@ -229,13 +318,13 @@ impl Colet {
         let menu_path = entry.path.clone();
         let tab_path = entry.path.clone();
         let press_path = entry.path.clone();
-        let focused_row = (marked && focused_here).then(|| self.key_menu.row.clone());
+        let focused_row = (marked && focused_here).then(|| colet.key_menu.row.clone());
         // Built once a row: its parts take it as their parent's rather than each writing out the path.
         let id = std::sync::Arc::new(row_id(&entry.path));
-        let drawn = DrawnRow { entry, id: &id, radii };
+        let drawn = DrawnRow { entry, id: &id, radii, selected, lit };
         let fits = RowFits::default();
         // Not while a row is carried or about to be, nor while a menu lies over the rows.
-        let tip = (self.home_carried(cx).is_none() && self.press.is_none() && self.overlays.popup().is_none())
+        let tip = (colet.home_carried(cx).is_none() && colet.press.is_none() && colet.overlays.popup().is_none())
             .then(|| row_tip(entry, kind, fits.clone()));
         div()
             .id(ElementId::clone(&id))
@@ -243,7 +332,7 @@ impl Colet {
             // that is part of it.
             .on_mouse_down(
                 MouseButton::Right,
-                self.listener(move |this, event: &MouseDownEvent, window, cx| {
+                colet.listener(move |this, event: &MouseDownEvent, window, cx| {
                     cx.stop_propagation();
                     let Some(index) = this.front.read(cx).state.index_of(column) else { return };
                     let selected = this.front.read(cx).state.columns[index].selected.holds(&menu_path);
@@ -254,7 +343,7 @@ impl Colet {
             // As in a browser, the middle button opens it in a tab of its own, behind this one.
             .on_mouse_down(
                 MouseButton::Middle,
-                self.listener(move |this, _, _, cx| {
+                colet.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
                     this.open_in_tab(column, &tab_path, cx);
                 }),
@@ -263,7 +352,7 @@ impl Colet {
             .when(kind != Kind::Home, |r| {
                 r.on_mouse_down(
                     MouseButton::Left,
-                    self.listener(move |this, event: &MouseDownEvent, _, cx| {
+                    colet.listener(move |this, event: &MouseDownEvent, _, cx| {
                         this.press_row(column, press_path.clone(), event.position, cx)
                     }),
                 )
@@ -315,7 +404,7 @@ impl Colet {
             .when(faded, |r| r.text_color(p.text_muted))
             .map(|r| {
                 let picture = div().when(faded, |d| d.opacity(if cut { 0.35 } else { 0.6 })).child(picture);
-                if kind == Kind::Home { r.child(picture) } else { r.child(self.check(index, drawn, selected, lit, picture, cx)) }
+                if kind == Kind::Home { r.child(picture) } else { r.child(self.check(colet, index, drawn, picture, cx)) }
             })
             .child(self.row_name(
                 drawn,
@@ -347,7 +436,7 @@ impl Colet {
             })
             .when(kind != Kind::Home, |r| r.children(Self::row_cells(&id, entry, lit, muted, p)))
             .when_some(tip, |r, tip| r.tooltip(tip))
-            .on_click(self.listener(move |this, event: &ClickEvent, window, cx| {
+            .on_click(colet.listener(move |this, event: &ClickEvent, window, cx| {
                 this.click_row(column, kind, &path, event, window, cx);
             }))
             .test_support()
@@ -357,11 +446,12 @@ impl Colet {
     /// The icon, which turns to a checkbox while its row is one of several selected or the pointer is on it,
     /// as Explorer's item check boxes do: one alone is the row gone into, not a set being gathered. It takes
     /// the row's edge and the gap after it, to be easy to hit.
-    pub(crate) fn check(&self, index: usize, row: DrawnRow, selected: bool, lit: bool, picture: Div, cx: &App) -> impl IntoElement + use<> {
+    pub(crate) fn check(&self, colet: &Colet, index: usize, row: DrawnRow, picture: Div, cx: &App) -> impl IntoElement + use<> {
         let p = cx.palette();
+        let DrawnRow { selected, lit, .. } = row;
         let path = row.entry.path.clone();
-        let column = self.front.read(cx).state.columns[index].id;
-        let boxed = selected && self.front.read(cx).state.columns[index].selected.len() > 1;
+        let column = self.state.columns[index].id;
+        let boxed = selected && self.state.columns[index].selected.len() > 1;
         // Ringed on the row's own fill, filled on any other.
         let (fill, mark) = if lit { (p.on_accent, p.accent_fill) } else { (p.accent_fill, p.on_accent) };
         let check = div().size_3p5().rounded(scaled(row.radii.sm)).flex().items_center().justify_center().map(|b| {
@@ -397,25 +487,11 @@ impl Colet {
                     .when(!boxed, |d| d.invisible().group_hover(CHECK_GROUP, |s| s.visible()))
                     .child(check),
             )
-            .on_click(self.listener(move |this, event: &ClickEvent, _, cx| {
+            .on_click(colet.listener(move |this, event: &ClickEvent, _, cx| {
                 cx.stop_propagation();
                 this.click_check(column, &path, event, cx);
             }))
             .test_support()
-    }
-
-    /// A click on the checkbox of `path`: it adds the row to the selection or takes it out, as Ctrl+click
-    /// does, and with Shift adds the rows from the anchor, as Ctrl+Shift+click does. Clicked twice, it
-    /// does so twice, opening nothing.
-    fn click_check(&mut self, column: ColumnId, path: &std::path::Path, event: &ClickEvent, cx: &mut Context<Self>) {
-        let Some(index) = self.front.read(cx).state.index_of(column) else { return };
-        if event.modifiers().shift {
-            self.front.update(cx, |front, _| front.state.add_range(index, path));
-        } else {
-            self.front.update(cx, |front, _| front.state.toggle(index, path));
-        }
-        self.front.update(cx, |front, _| front.state.set_active(index));
-        self.changed(cx);
     }
 
     /// The name, with the filter a saved search runs within and what a favorite or saved search opens
@@ -527,58 +603,26 @@ impl Colet {
         [cell("modified", MODIFIED_WIDTH, modified, false), cell("size", SIZE_WIDTH, size, true), chevron]
     }
 
-    /// A click on the row of `path` in the column `column`: a double one opens it; home picks one row at
-    /// a time, whatever is held; elsewhere Ctrl and Shift pick as they do in Explorer. Nothing if the column
-    /// has closed since it was drawn.
-    fn click_row(
-        &mut self,
-        column: ColumnId,
-        kind: Kind,
-        path: &std::path::Path,
-        event: &ClickEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let modifiers = event.modifiers();
-        if event.click_count() >= 2 {
-            self.open(column, path, window, cx);
-            return;
-        }
-        if kind == Kind::Home || !(modifiers.control || modifiers.shift) {
-            self.pick(column, path.to_owned(), window, cx);
-            return;
-        }
-        let Some(index) = self.front.read(cx).state.index_of(column) else { return };
-        if modifiers.control && modifiers.shift {
-            self.front.update(cx, |front, _| front.state.add_range(index, path));
-        } else if modifiers.control {
-            self.front.update(cx, |front, _| front.state.toggle(index, path));
-        } else {
-            self.front.update(cx, |front, _| front.state.extend(index, path));
-        }
-        self.front.update(cx, |front, _| front.state.set_active(index));
-        self.changed(cx);
-    }
-
     /// The rows of a folder or the results: only those in sight are drawn, and the results load their
     /// next page as the list nears the end of what it has (see [`RowsInSight`]).
-    pub(crate) fn column_rows(&self, index: usize, marked: bool, keys: bool, cx: &App) -> AnyElement {
+    pub(crate) fn column_rows(&self, colet: &Colet, index: usize, marked: bool, keys: bool, cx: &App) -> AnyElement {
         let p = cx.palette();
-        let c = &self.front.read(cx).state.columns[index];
+        let c = &self.state.columns[index];
         let (id, count) = (c.id, c.entries.len());
         let more_to_come = c.kind == Kind::Search && count < c.total;
         // How many rows the results have in sight, which a reload reads as many of again, and their next page.
-        let (handle, noted) = self.front.read(cx).scrolls.rows.drawn(id);
-        let in_sight = (c.kind == Kind::Search).then(|| RowsInSight { noted, next_page: more_to_come.then(|| (id, self.this())) });
-        let view = self.this();
+        let (handle, noted) = self.scrolls.rows.drawn(id);
+        let in_sight = (c.kind == Kind::Search).then(|| RowsInSight { noted, next_page: more_to_come.then(|| (id, colet.this())) });
+        let view = colet.this();
         // Draws the rows asked for and nothing else: it can be called for any range, to measure as well.
         let mut list = uniform_list(("list", id), count, move |range, _, cx| {
             let Some(view) = view.upgrade() else { return Vec::new() };
-            let this = view.read(cx);
-            let Some(index) = this.front.read(cx).state.index_of(id) else { return Vec::new() };
-            let c = &this.front.read(cx).state.columns[index];
+            let colet = view.read(cx);
+            let front = colet.front.read(cx);
+            let Some(index) = front.state.index_of(id) else { return Vec::new() };
+            let c = &front.state.columns[index];
             let entries = &c.entries[range.start.min(c.entries.len())..range.end.min(c.entries.len())];
-            entries.iter().map(|entry| this.row(index, entry, marked, keys, cx)).collect()
+            entries.iter().map(|entry| front.row(colet, index, entry, marked, keys, cx)).collect()
         })
         .track_scroll(&handle)
         .when_some(in_sight, |list, in_sight| list.with_decoration(in_sight))
@@ -589,7 +633,7 @@ impl Colet {
         // Shift and the wheel send the columns sideways; the rows under it stay put. A list has no
         // builder for this, as a div has.
         list.style().restrict_scroll_to_axis = Some(true);
-        let title = self.front.read(cx).state.columns[index].title().into_owned();
+        let title = self.state.columns[index].title().into_owned();
         div()
             .id(("rows", id))
             .role(Role::ListBox)
@@ -602,44 +646,8 @@ impl Colet {
             .child(div().absolute().top_0().bottom_0().left_0().right(scaled(RESIZER_WIDTH / 2.)).child(scrollbar(
                 gpui_kit::base::Scrollbar::vertical(&handle),
                 p,
-                self.scale(cx),
+                self.scale(),
             )))
             .into_any_element()
-    }
-}
-
-/// How near the end of what a search's list has its last row in sight brings the next page.
-pub(crate) const PAGE_AHEAD: usize = 50;
-
-/// Laid on the results' list, it hears from the list each frame which of its rows are in sight, as the
-/// list has just scrolled them, a row moved to by the keys too, and notes how many are in sight or above
-/// them. With more to come, it asks for the next page of the results `id` once those come within
-/// [`PAGE_AHEAD`] of the end of what the list has: after the frame, so the rows themselves are only drawn,
-/// and [`Colet::more`] asks for nothing while one is on its way. It draws nothing.
-struct RowsInSight {
-    noted: InSight,
-    next_page: Option<(ColumnId, WeakEntity<Colet>)>,
-}
-
-impl UniformListDecoration for RowsInSight {
-    fn compute(
-        &self,
-        visible: Range<usize>,
-        _: Bounds<Pixels>,
-        _: Point<Pixels>,
-        _: Pixels,
-        count: usize,
-        _: &mut Window,
-        cx: &mut App,
-    ) -> AnyElement {
-        self.noted.set(visible.end);
-        if let Some((id, view)) = self.next_page.clone()
-            && visible.end + PAGE_AHEAD >= count
-        {
-            cx.defer(move |cx| {
-                view.update(cx, |this, cx| this.more(id, cx)).ok();
-            });
-        }
-        Empty.into_any_element()
     }
 }

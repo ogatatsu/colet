@@ -12,6 +12,7 @@ use crate::{
     home::{HomeDrag, movable},
     metrics::{self, scaled},
     state::Kind,
+    tabs::Front,
     theme::ActivePalette,
     view::*,
 };
@@ -25,7 +26,7 @@ impl Colet {
         let (id, narrowed) = (home.id, home.narrow.is_some());
         let field = self.front.read(cx).narrow_fields.input(id);
         let marked = self.front.read(cx).state.active == 0 && self.columns_marked(window);
-        let body = self.column_body(0, marked, window, cx);
+        let body = self.front.read(cx).column_body(self, 0, marked, window, cx);
         let width = self.sidebar_width(window);
         let keys = div()
             .id("home")
@@ -159,15 +160,16 @@ impl Render for HomeGhost {
     }
 }
 
-impl Colet {
+/// What the tab in front draws of its columns, handed Colet for all it draws them with.
+impl Front {
     /// Home's rows: a handful of places, so no need to virtualize. The kinds stand under headings, so they
     /// don't read as one list; a drag among them shows where it would land.
-    pub(crate) fn home_rows(&self, marked: bool, keys: bool, cx: &App) -> AnyElement {
+    pub(crate) fn home_rows(&self, colet: &Colet, marked: bool, keys: bool, cx: &App) -> AnyElement {
         let p = cx.palette();
-        let entries = self.front.read(cx).state.columns[0].entries.clone();
-        let groups = crate::home::home_groups(self.stored.settings(), &entries);
+        let entries = self.state.columns[0].entries.clone();
+        let groups = crate::home::home_groups(colet.stored.settings(), &entries);
         // Drawn afresh below, for a drag to find its place.
-        let dragging = self.home_drag.read(cx);
+        let dragging = colet.home_drag.read(cx);
         dragging.rows().borrow_mut().clear();
         dragging.headings().borrow_mut().clear();
         let headings = dragging.headings().clone();
@@ -179,11 +181,11 @@ impl Colet {
             .aria_label(words::home())
             .size_full()
             .overflow_y_scroll()
-            .track_scroll(&self.front.read(cx).scrolls.home)
+            .track_scroll(&self.scrolls.home)
             .on_drag_move(
-                self.listener(|this, event: &DragMoveEvent<HomeDrag>, _, cx| this.drag_home(event.event.position, event.bounds, cx)),
+                colet.listener(|this, event: &DragMoveEvent<HomeDrag>, _, cx| this.drag_home(event.event.position, event.bounds, cx)),
             )
-            .on_drop(self.listener(|this, drag: &HomeDrag, _, cx| this.drop_home(drag, cx)))
+            .on_drop(colet.listener(|this, drag: &HomeDrag, _, cx| this.drop_home(drag, cx)))
             .test_support();
         for (k, (title, items)) in groups.into_iter().enumerate() {
             let headings = headings.clone();
@@ -206,21 +208,22 @@ impl Colet {
             for (i, entry) in items.iter().enumerate() {
                 let line = landing.as_ref().and_then(|(shelf, before)| match before {
                     Some(before) => (*before == entry.path).then_some(true),
-                    None => (i + 1 == items.len() && movable(self.stored.settings(), &entry.path) == Some(*shelf)).then_some(false),
+                    None => (i + 1 == items.len() && movable(colet.stored.settings(), &entry.path) == Some(*shelf)).then_some(false),
                 });
-                rows = rows.child(div().px_1().relative().child(self.row(0, entry, marked, keys, cx)).when_some(line, |d, above| {
-                    d.child(
-                        div()
-                            .absolute()
-                            .left_1p5()
-                            .right_1p5()
-                            .h(scaled(LANDING_LINE))
-                            .rounded(cx.theme().radius_full())
-                            .bg(p.accent)
-                            .when(above, |l| l.top(scaled(-LANDING_LINE / 2.)))
-                            .when(!above, |l| l.bottom(scaled(-LANDING_LINE / 2.))),
-                    )
-                }));
+                rows =
+                    rows.child(div().px_1().relative().child(self.row(colet, 0, entry, marked, keys, cx)).when_some(line, |d, above| {
+                        d.child(
+                            div()
+                                .absolute()
+                                .left_1p5()
+                                .right_1p5()
+                                .h(scaled(LANDING_LINE))
+                                .rounded(cx.theme().radius_full())
+                                .bg(p.accent)
+                                .when(above, |l| l.top(scaled(-LANDING_LINE / 2.)))
+                                .when(!above, |l| l.bottom(scaled(-LANDING_LINE / 2.))),
+                        )
+                    }));
             }
         }
         div()
@@ -228,11 +231,7 @@ impl Colet {
             .min_h_0()
             .relative()
             .child(rows)
-            .child(div().absolute().inset_0().child(scrollbar(
-                gpui_kit::base::Scrollbar::vertical(&self.front.read(cx).scrolls.home),
-                p,
-                self.scale(cx),
-            )))
+            .child(div().absolute().inset_0().child(scrollbar(gpui_kit::base::Scrollbar::vertical(&self.scrolls.home), p, self.scale())))
             .into_any_element()
     }
 }

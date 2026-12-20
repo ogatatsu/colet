@@ -1,7 +1,10 @@
 //! The tabs on the strip, in order: which is in front, the others parked as they were, and the ones
 //! closed to bring back. Colet swaps a tab's [`Front`] in and out of its own; this keeps the list, the
 //! front and the closed ones in step as it does.
+use gpui_kit::WeakEntity;
+
 use crate::{
+    app::Colet,
     narrow_fields::NarrowFields,
     scrolls::Scrolls,
     state::{ColumnId, State},
@@ -43,12 +46,30 @@ pub struct Front {
     pub state: State,
     pub narrow_fields: NarrowFields,
     pub scrolls: Scrolls,
+    /// The window's Colet, which the tab in front draws its columns for and hands what is done in them
+    /// to; none while the tab is parked.
+    colet: Option<WeakEntity<Colet>>,
 }
 
 impl Front {
     /// A tab never in front yet: its fields and scrolls are made as it first comes there.
     pub fn new(state: State) -> Self {
-        Self { state, narrow_fields: NarrowFields::default(), scrolls: Scrolls::default() }
+        Self { state, ..Self::default() }
+    }
+
+    /// The tab in front of `colet`'s window, with nothing in it yet.
+    pub fn in_front_of(colet: WeakEntity<Colet>) -> Self {
+        Self { colet: Some(colet), ..Self::default() }
+    }
+
+    /// Puts `incoming` where this tab was, in front of the same Colet, handing this one back parked.
+    pub fn swap(&mut self, mut incoming: Front) -> Front {
+        incoming.colet = self.colet.take();
+        std::mem::replace(self, incoming)
+    }
+
+    pub(crate) fn colet(&self) -> Option<gpui_kit::Entity<Colet>> {
+        self.colet.as_ref().and_then(WeakEntity::upgrade)
     }
 }
 

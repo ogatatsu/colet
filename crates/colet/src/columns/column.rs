@@ -17,6 +17,7 @@ use crate::{
     metrics::{self, scaled},
     state::{Column, ColumnId, Kind},
     stops::Stop,
+    tabs::Front,
     theme::ActivePalette,
     view::*,
 };
@@ -199,81 +200,6 @@ impl Colet {
         .size_full()
     }
 
-    pub(crate) fn message(&self, icon_name: &'static str, text: String, cx: &App) -> Div {
-        let p = cx.palette();
-        div()
-            .flex()
-            .flex_col()
-            .items_center()
-            .gap_3()
-            .px_4()
-            .py_8()
-            .text_xs()
-            .text_color(p.text_muted)
-            .child(icon(icon_name, metrics::MESSAGE_GLYPH, p.text_faint))
-            .child(div().text_center().child(text))
-    }
-
-    pub(crate) fn loading(&self, cx: &App) -> Div {
-        let p = cx.palette();
-        div()
-            .flex()
-            .items_center()
-            .gap_2()
-            .px_4()
-            .py_3()
-            .text_xs()
-            .text_color(p.text_muted)
-            .child(Spinner::new().icon(glyph("loader-circle")).color(p.text_muted).with_size(self.scale(cx).px(metrics::GLYPH)))
-            .child(words::column::loading())
-    }
-
-    /// What a column lists, or why it lists nothing.
-    /// The column at `index` under its headings: its rows, or why it has none.
-    pub(crate) fn column_body(&self, index: usize, marked: bool, window: &Window, cx: &App) -> AnyElement {
-        let c = &self.front.read(cx).state.columns[index];
-        let (id, kind) = (c.id, c.kind);
-        if let Some(error) = c.error.clone() {
-            return self.column_error(id, error, window, cx);
-        }
-        if c.unread() {
-            return self.loading(cx).into_any_element();
-        }
-        if c.entries.is_empty() {
-            let (name, text) = match kind {
-                Kind::Search if c.narrow.is_some() => ("funnel", words::no_match()),
-                Kind::Search => ("search", words::no_match()),
-                Kind::Home if c.narrow.is_some() => ("funnel", words::no_match()),
-                Kind::Home => ("hard-drive", words::home::empty()),
-                Kind::Folder if c.shown_total() > 0 && c.is_narrowed() => ("funnel", words::no_match()),
-                Kind::Folder if c.total > 0 => ("eye-off", words::column::only_hidden()),
-                Kind::Folder => ("folder", words::column::empty_folder()),
-            };
-            return self.message(name, text.into(), cx).into_any_element();
-        }
-        // The keys are on the column worked in: its focused row is ringed.
-        let keys = marked && self.keys_in_column(window);
-        if kind == Kind::Home {
-            return self.home_rows(marked, keys, cx);
-        }
-        self.column_rows(index, marked, keys, cx)
-    }
-
-    /// Why the column `id` could not be listed, with a button to try again.
-    fn column_error(&self, id: ColumnId, error: String, window: &Window, cx: &App) -> AnyElement {
-        let retry = Button::new(("retry", id)).outline().icon(glyph("refresh-cw")).label(words::column::retry()).on_click(self.listener(
-            move |this, event: &ClickEvent, window, cx| {
-                // The button goes as the column loads: the keys go back to the columns.
-                if event.is_keyboard() {
-                    this.come_back_to_active(window, cx);
-                }
-                this.load(id, 0, false, cx);
-            },
-        ));
-        let retry = self.ringed(retry, Stop::Retry(id), RingAt::Round, window, cx).m(scaled(-RING_ROOM));
-        self.message("circle-alert", words::sentence(error), cx).child(retry).into_any_element()
-    }
-
     /// The edge a drag widens a column from: astride its border, so its scrollbar stays clear of it.
     pub(crate) fn resizer(&self, id: &'static str, of: WidthOf, width: f32, cx: &App) -> AnyElement {
         let p = cx.palette();
@@ -304,318 +230,6 @@ impl Colet {
             )
             .test_support();
         on_top(handle).into_any_element()
-    }
-
-    pub(crate) fn render_column(&self, index: usize, window: &Window, cx: &App) -> AnyElement {
-        let p = cx.palette();
-        let marked = index == self.front.read(cx).state.active && self.columns_marked(window);
-        let c: &Column = &self.front.read(cx).state.columns[index];
-        let (id, kind) = (c.id, c.kind);
-        let (width, of) = match kind {
-            Kind::Search => (self.widths.search, WidthOf::Search),
-            _ => (self.widths.column, WidthOf::Column),
-        };
-        let title = c.title().into_owned();
-        let header_title = title.clone();
-        let count = count_text(c);
-        let count_tip = count_said(c);
-        let narrowed = c.is_narrowed();
-        let field = self.front.read(cx).narrow_fields.input(id);
-        let path = shown(&c.path);
-        let star = self.star_button(index, window, cx);
-        let body = self.column_body(index, marked, window, cx);
-        let sort_button = self.sort_button(index, window, cx);
-        let headings = self.headings(index, cx);
-        div()
-            .id(("column", id))
-            .role(Role::Group)
-            .aria_label(words::column::label(&title))
-            // A press anywhere in it takes the keys there, before the columns' focus would send them to
-            // the first one beside home.
-            .on_mouse_down(
-                MouseButton::Left,
-                self.listener(move |this, _, _, cx| {
-                    if let Some(index) = this.front.read(cx).state.index_of(id) {
-                        this.front.update(cx, |front, _| front.state.set_active(index));
-                        cx.notify();
-                    }
-                }),
-            )
-            // Let go, it slides on screen as a crumb brings it, even when it was already active: sliding
-            // under the press would carry a button in it away from the pointer.
-            .on_click(self.listener(|this, _, _, cx| this.changed(cx)))
-            .on_mouse_down(
-                MouseButton::Right,
-                self.listener(move |this, event: &MouseDownEvent, window, cx| {
-                    cx.stop_propagation();
-                    this.open_menu(id, Some(Vec::new()), event.position, window, cx);
-                }),
-            )
-            .w(scaled(width))
-            .flex_none()
-            .h_full()
-            .relative()
-            .flex()
-            .flex_col()
-            .bg(p.surface)
-            .border_r_1()
-            .border_color(p.border)
-            .child(
-                div()
-                    .id(("head", id))
-                    .h(scaled(metrics::HEADING_HEIGHT))
-                    .flex_none()
-                    .pl_3()
-                    .pr_2()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .border_b_1()
-                    .border_color(p.border)
-                    .child(
-                        div()
-                            .id(("title", id))
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_xs()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(if marked { p.text } else { p.text_muted })
-                            .when(!path.is_empty(), |d| d.tip(path))
-                            .child(header_title),
-                    )
-                    .child(
-                        div()
-                            .id(("count", id))
-                            .text_xs()
-                            .text_color(p.text_faint)
-                            .when_some(count_tip, |d, said| d.aria_label(said.clone()).tip(said))
-                            .child(count)
-                            .test_support(),
-                    )
-                    .child(sort_button)
-                    .child(star)
-                    .when(index == self.front.read(cx).state.active, |d| {
-                        let cell = self.key_menu.heading.clone();
-                        d.relative().child(canvas(move |bounds, _, _| cell.set(Some(bounds)), |_, _, _, _| {}).absolute().size_full())
-                    })
-                    .test_support(),
-            )
-            .when_some(field, |d, input| {
-                d.child(
-                    div()
-                        .flex_none()
-                        .px_2()
-                        .py_1p5()
-                        .border_b_1()
-                        .border_color(p.border)
-                        .child(self.column_narrow_field(id, narrowed, &input, window, cx)),
-                )
-            })
-            .child(headings)
-            .child(body)
-            .child(self.resizer(if kind == Kind::Search { "search-resizer" } else { "column-resizer" }, of, width, cx))
-            // The scrolling columns' frame is drawn over their scroll, which would cut this one's edges.
-            // Out by a line on the left and below, so it falls on the lines there.
-            .when(marked && kind == Kind::Search, |d| d.child(on_top(active_frame(p).left(-metrics::HAIRLINE).bottom(-metrics::HAIRLINE))))
-            .test_support()
-            .into_any_element()
-    }
-
-    /// The star in the column's heading: keeps the folder as a favorite, or the search as a saved one, as
-    /// it is narrowed now, or lets go of it.
-    fn star_button(&self, index: usize, window: &Window, cx: &App) -> Div {
-        let p = cx.palette();
-        let c = &self.front.read(cx).state.columns[index];
-        let (id, kind) = (c.id, c.kind);
-        // What it is narrowed to now is part of what is kept, and so for the results is their order.
-        let narrowing = c.narrowing();
-        let kept = match kind {
-            Kind::Search => self
-                .stored
-                .settings()
-                .saved(
-                    &self.front.read(cx).state.query,
-                    self.front.read(cx).state.search_filter.as_deref(),
-                    narrowing.as_deref(),
-                    self.front.read(cx).state.search_order,
-                )
-                .is_some(),
-            _ => self.stored.settings().favorite(&c.path, narrowing.as_deref()).is_some(),
-        };
-        let label = match (kind, kept) {
-            (Kind::Search, true) => words::column::unsave_search_key(),
-            (Kind::Search, false) => words::column::save_search_key(),
-            (_, true) => words::column::remove_favorite_key(),
-            (_, false) => words::column::add_favorite_key(),
-        };
-        let star = Button::new(("star", id))
-            .ghost()
-            .xsmall()
-            .icon(if kept { glyph("star-fill").text_color(p.accent) } else { glyph("star") })
-            .accessibility_label(label)
-            .tooltip(label)
-            .on_click(self.listener(move |this, _, _, cx| {
-                if kind == Kind::Search {
-                    this.toggle_saved_current(cx);
-                } else if let Some(key) = this.front.read(cx).state.favorite_key_of(id) {
-                    this.toggle_favorite(&key, cx);
-                }
-            }));
-        self.ringed(star, Stop::Star(id), RingAt::Edge, window, cx)
-    }
-
-    /// The button of the column's own order, beside its star: accented while it is given one apart from
-    /// the default, and its menu under it.
-    fn sort_button(&self, index: usize, window: &Window, cx: &App) -> AnyElement {
-        let p = cx.palette();
-        let c = &self.front.read(cx).state.columns[index];
-        let id = c.id;
-        let (order, own) = (
-            self.front.read(cx).state.order_of(c, self.stored.sorts()),
-            self.front.read(cx).state.own_order(c, self.stored.sorts()).is_some(),
-        );
-        let open = self.column_sort_open() == Some(id);
-        let label = words::column::sort_order(words::order(order), own);
-        let button = Button::new(("column-sort", id))
-            .ghost()
-            .xsmall()
-            .icon(glyph("arrow-up-down").text_color(if own { p.accent } else { p.text_muted }))
-            .accessibility_label(label.clone())
-            // Pressed while its menu is open, and told so.
-            .open(open)
-            .aria_expanded(open)
-            // Shown only while the menu is shut: open, the tip would lie over it.
-            .when(!open, |b| b.tooltip(label))
-            // ↓ opens the menu as well as Enter and Space, as with the search filter's button.
-            .key_context(SORT)
-            .on_action(self.listener(move |this, _: &OpenSort, window, cx| this.open_column_sort(id, window, cx)))
-            .on_click(self.listener(move |this, event: &ClickEvent, window, cx| {
-                if this.column_sort_open() == Some(id) {
-                    this.close_menus(true, window, cx);
-                } else if !this.pressed_shut(event) {
-                    this.open_column_sort(id, window, cx);
-                }
-            }));
-        // The button takes no listener for the press, so the box round it notes it.
-        let button = self.ringed(button, Stop::ColumnSort(id), RingAt::Edge, window, cx);
-        div()
-            .relative()
-            .flex_none()
-            .child(self.opener(div().flex(), move |this| this.column_sort_open() == Some(id)).child(button))
-            .when_some(self.menu_element("column-sort-menu", words::sort_order()).filter(|_| open), |d, menu| {
-                d.child(drop_down(menu, MenuSide::Right, 160., Some(160.), self.scale(cx)))
-            })
-            .into_any_element()
-    }
-
-    /// The headings over the column's rows, each sorting it by what it heads; the one it goes by shows
-    /// the way it runs. Laid out as a row is, so each stands over its cells.
-    pub(crate) fn headings(&self, index: usize, cx: &App) -> AnyElement {
-        let p = cx.palette();
-        let kind = self.front.read(cx).state.columns[index].kind;
-        let check_all = (kind != Kind::Home).then(|| self.check_all(index, cx));
-        let state = &self.front.read(cx).state;
-        let c = &state.columns[index];
-        let id = c.id;
-        let order = state.order_of(c, self.stored.sorts());
-        let search = kind == Kind::Search;
-        let heading = |by: Sort, name: &'static str| {
-            let chosen = order.by == by;
-            let label = if chosen {
-                words::column::sorted_by_in(words::sort_name(by), words::direction(order.descending))
-            } else {
-                words::column::sorted_by(words::sort_name(by))
-            };
-            // The sizes stand flush right, and their heading with them: its arrow goes before the name, so
-            // the name ends where the sizes do.
-            let flush_right = by == Sort::Size;
-            let arrow = chosen.then(|| icon(if order.descending { "arrow-down" } else { "arrow-up" }, metrics::TINY_GLYPH, p.text_muted));
-            let heading_id = std::sync::Arc::new(ElementId::from((name, id)));
-            div()
-                .id(ElementId::clone(&heading_id))
-                .role(Role::Button)
-                .aria_label(label)
-                .h_full()
-                .px_1()
-                .flex()
-                .items_center()
-                .when(flush_right, |d| d.justify_end())
-                .gap_0p5()
-                .rounded(scaled(self.radii(cx).sm))
-                .hover(|d| d.bg(p.hover))
-                .text_color(if chosen { p.text } else { p.text_muted })
-                .map(|d| {
-                    let name = div()
-                        .id(ElementId::NamedChild(heading_id.clone(), "name".into()))
-                        .flex_none()
-                        .child(words::sort_name(by))
-                        .test_support();
-                    if flush_right { d.children(arrow).child(name) } else { d.child(name).children(arrow) }
-                })
-                .on_click(self.listener(move |this, _, _, cx| this.sort_by_heading(id, by, cx)))
-                .test_support()
-        };
-        // The row's room: the list's 4px, then the row's 8px and its 2px ring; inside, the gap between cells.
-        // Each heading reaches 4px past its cells, over the gap, so its text stands where theirs does: at
-        // their left, or for the sizes, at their right.
-        div()
-            .flex_none()
-            .h_6()
-            .px_2p5()
-            .flex()
-            .items_center()
-            .border_b_1()
-            .border_color(p.border)
-            .text_xs()
-            .children(check_all)
-            // The search results' items are in all sorts of folders, shown under their names: they sort by
-            // those too, from a heading beside the name's, the rest of the room left bare.
-            .map(|d| {
-                if search {
-                    d.child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .h_full()
-                            .flex()
-                            .child(heading(Sort::Name, "sort-by-name").flex_none())
-                            .child(heading(Sort::Location, "sort-by-location").flex_none()),
-                    )
-                } else {
-                    d.child(heading(Sort::Name, "sort-by-name").flex_1().min_w_0())
-                }
-            })
-            .child(heading(Sort::Modified, "sort-by-modified").w(scaled(MODIFIED_WIDTH + MODIFIED_TRAIL + 8.)).flex_none())
-            .child(heading(Sort::Size, "sort-by-size").w(scaled(SIZE_WIDTH + 8.)).flex_none())
-            .child(div().w(scaled(CHEVRON + 8.)).flex_none())
-            .into_any_element()
-    }
-
-    /// The checkbox heading the rows' own, over them: checked while every row shown is picked, a click
-    /// then picks none, and otherwise all. Disabled while there are no rows. A Tab stop, as the library's
-    /// checkbox is: Space presses it.
-    fn check_all(&self, index: usize, cx: &App) -> impl IntoElement + use<> {
-        let c = &self.front.read(cx).state.columns[index];
-        let (id, empty, all) = (c.id, c.entries.is_empty(), c.all_selected());
-        div()
-            .flex_none()
-            .h_full()
-            // Where the rows' checkboxes stand, then the gap to their names less the heading's own 4px.
-            .ml_1()
-            .mr_1()
-            .w_4()
-            .flex()
-            .items_center()
-            .justify_center()
-            .child(Checkbox::new(("check-all", id)).small().accessibility_label(words::select_all()).checked(all).disabled(empty).on_click(
-                self.listener(move |this, _, _, cx| {
-                    let Some(index) = this.front.read(cx).state.index_of(id) else { return };
-                    this.front.update(cx, |front, _| front.state.toggle_all(index));
-                    this.front.update(cx, |front, _| front.state.set_active(index));
-                    this.changed(cx);
-                }),
-            ))
     }
 
     /// The field narrowing the column `id` to the names holding what is typed there.
@@ -678,5 +292,387 @@ impl Colet {
                 .children(clear)
                 .test_support(),
         )
+    }
+}
+
+/// What the tab in front draws of its columns, handed Colet for all it draws them with.
+impl Front {
+    pub(crate) fn message(&self, icon_name: &'static str, text: String, cx: &App) -> Div {
+        let p = cx.palette();
+        div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap_3()
+            .px_4()
+            .py_8()
+            .text_xs()
+            .text_color(p.text_muted)
+            .child(icon(icon_name, metrics::MESSAGE_GLYPH, p.text_faint))
+            .child(div().text_center().child(text))
+    }
+
+    pub(crate) fn loading(&self, cx: &App) -> Div {
+        let p = cx.palette();
+        div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .px_4()
+            .py_3()
+            .text_xs()
+            .text_color(p.text_muted)
+            .child(Spinner::new().icon(glyph("loader-circle")).color(p.text_muted).with_size(self.scale().px(metrics::GLYPH)))
+            .child(words::column::loading())
+    }
+
+    /// What a column lists, or why it lists nothing.
+    /// The column at `index` under its headings: its rows, or why it has none.
+    pub(crate) fn column_body(&self, colet: &Colet, index: usize, marked: bool, window: &Window, cx: &App) -> AnyElement {
+        let c = &self.state.columns[index];
+        let (id, kind) = (c.id, c.kind);
+        if let Some(error) = c.error.clone() {
+            return self.column_error(colet, id, error, window, cx);
+        }
+        if c.unread() {
+            return self.loading(cx).into_any_element();
+        }
+        if c.entries.is_empty() {
+            let (name, text) = match kind {
+                Kind::Search if c.narrow.is_some() => ("funnel", words::no_match()),
+                Kind::Search => ("search", words::no_match()),
+                Kind::Home if c.narrow.is_some() => ("funnel", words::no_match()),
+                Kind::Home => ("hard-drive", words::home::empty()),
+                Kind::Folder if c.shown_total() > 0 && c.is_narrowed() => ("funnel", words::no_match()),
+                Kind::Folder if c.total > 0 => ("eye-off", words::column::only_hidden()),
+                Kind::Folder => ("folder", words::column::empty_folder()),
+            };
+            return self.message(name, text.into(), cx).into_any_element();
+        }
+        // The keys are on the column worked in: its focused row is ringed.
+        let keys = marked && colet.keys_in_column(window);
+        if kind == Kind::Home {
+            return self.home_rows(colet, marked, keys, cx);
+        }
+        self.column_rows(colet, index, marked, keys, cx)
+    }
+
+    /// Why the column `id` could not be listed, with a button to try again.
+    fn column_error(&self, colet: &Colet, id: ColumnId, error: String, window: &Window, cx: &App) -> AnyElement {
+        let retry = Button::new(("retry", id)).outline().icon(glyph("refresh-cw")).label(words::column::retry()).on_click(colet.listener(
+            move |this, event: &ClickEvent, window, cx| {
+                // The button goes as the column loads: the keys go back to the columns.
+                if event.is_keyboard() {
+                    this.come_back_to_active(window, cx);
+                }
+                this.load(id, 0, false, cx);
+            },
+        ));
+        let retry = colet.ringed(retry, Stop::Retry(id), RingAt::Round, window, cx).m(scaled(-RING_ROOM));
+        self.message("circle-alert", words::sentence(error), cx).child(retry).into_any_element()
+    }
+
+    pub(crate) fn render_column(&self, colet: &Colet, index: usize, window: &Window, cx: &App) -> AnyElement {
+        let p = cx.palette();
+        let marked = index == self.state.active && colet.columns_marked(window);
+        let c: &Column = &self.state.columns[index];
+        let (id, kind) = (c.id, c.kind);
+        let (width, of) = match kind {
+            Kind::Search => (colet.widths.search, WidthOf::Search),
+            _ => (colet.widths.column, WidthOf::Column),
+        };
+        let title = c.title().into_owned();
+        let header_title = title.clone();
+        let count = count_text(c);
+        let count_tip = count_said(c);
+        let narrowed = c.is_narrowed();
+        let field = self.narrow_fields.input(id);
+        let path = shown(&c.path);
+        let star = self.star_button(colet, index, window, cx);
+        let body = self.column_body(colet, index, marked, window, cx);
+        let sort_button = self.sort_button(colet, index, window, cx);
+        let headings = self.headings(colet, index, cx);
+        div()
+            .id(("column", id))
+            .role(Role::Group)
+            .aria_label(words::column::label(&title))
+            // A press anywhere in it takes the keys there, before the columns' focus would send them to
+            // the first one beside home.
+            .on_mouse_down(
+                MouseButton::Left,
+                colet.listener(move |this, _, _, cx| {
+                    if let Some(index) = this.front.read(cx).state.index_of(id) {
+                        this.front.update(cx, |front, _| front.state.set_active(index));
+                        cx.notify();
+                    }
+                }),
+            )
+            // Let go, it slides on screen as a crumb brings it, even when it was already active: sliding
+            // under the press would carry a button in it away from the pointer.
+            .on_click(colet.listener(|this, _, _, cx| this.changed(cx)))
+            .on_mouse_down(
+                MouseButton::Right,
+                colet.listener(move |this, event: &MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    this.open_menu(id, Some(Vec::new()), event.position, window, cx);
+                }),
+            )
+            .w(scaled(width))
+            .flex_none()
+            .h_full()
+            .relative()
+            .flex()
+            .flex_col()
+            .bg(p.surface)
+            .border_r_1()
+            .border_color(p.border)
+            .child(
+                div()
+                    .id(("head", id))
+                    .h(scaled(metrics::HEADING_HEIGHT))
+                    .flex_none()
+                    .pl_3()
+                    .pr_2()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .border_b_1()
+                    .border_color(p.border)
+                    .child(
+                        div()
+                            .id(("title", id))
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(if marked { p.text } else { p.text_muted })
+                            .when(!path.is_empty(), |d| d.tip(path))
+                            .child(header_title),
+                    )
+                    .child(
+                        div()
+                            .id(("count", id))
+                            .text_xs()
+                            .text_color(p.text_faint)
+                            .when_some(count_tip, |d, said| d.aria_label(said.clone()).tip(said))
+                            .child(count)
+                            .test_support(),
+                    )
+                    .child(sort_button)
+                    .child(star)
+                    .when(index == self.state.active, |d| {
+                        let cell = colet.key_menu.heading.clone();
+                        d.relative().child(canvas(move |bounds, _, _| cell.set(Some(bounds)), |_, _, _, _| {}).absolute().size_full())
+                    })
+                    .test_support(),
+            )
+            .when_some(field, |d, input| {
+                d.child(
+                    div()
+                        .flex_none()
+                        .px_2()
+                        .py_1p5()
+                        .border_b_1()
+                        .border_color(p.border)
+                        .child(colet.column_narrow_field(id, narrowed, &input, window, cx)),
+                )
+            })
+            .child(headings)
+            .child(body)
+            .child(colet.resizer(if kind == Kind::Search { "search-resizer" } else { "column-resizer" }, of, width, cx))
+            // The scrolling columns' frame is drawn over their scroll, which would cut this one's edges.
+            // Out by a line on the left and below, so it falls on the lines there.
+            .when(marked && kind == Kind::Search, |d| d.child(on_top(active_frame(p).left(-metrics::HAIRLINE).bottom(-metrics::HAIRLINE))))
+            .test_support()
+            .into_any_element()
+    }
+
+    /// The star in the column's heading: keeps the folder as a favorite, or the search as a saved one, as
+    /// it is narrowed now, or lets go of it.
+    fn star_button(&self, colet: &Colet, index: usize, window: &Window, cx: &App) -> Div {
+        let p = cx.palette();
+        let c = &self.state.columns[index];
+        let (id, kind) = (c.id, c.kind);
+        // What it is narrowed to now is part of what is kept, and so for the results is their order.
+        let narrowing = c.narrowing();
+        let kept = match kind {
+            Kind::Search => colet
+                .stored
+                .settings()
+                .saved(&self.state.query, self.state.search_filter.as_deref(), narrowing.as_deref(), self.state.search_order)
+                .is_some(),
+            _ => colet.stored.settings().favorite(&c.path, narrowing.as_deref()).is_some(),
+        };
+        let label = match (kind, kept) {
+            (Kind::Search, true) => words::column::unsave_search_key(),
+            (Kind::Search, false) => words::column::save_search_key(),
+            (_, true) => words::column::remove_favorite_key(),
+            (_, false) => words::column::add_favorite_key(),
+        };
+        let star = Button::new(("star", id))
+            .ghost()
+            .xsmall()
+            .icon(if kept { glyph("star-fill").text_color(p.accent) } else { glyph("star") })
+            .accessibility_label(label)
+            .tooltip(label)
+            .on_click(colet.listener(move |this, _, _, cx| {
+                if kind == Kind::Search {
+                    this.toggle_saved_current(cx);
+                } else if let Some(key) = this.front.read(cx).state.favorite_key_of(id) {
+                    this.toggle_favorite(&key, cx);
+                }
+            }));
+        colet.ringed(star, Stop::Star(id), RingAt::Edge, window, cx)
+    }
+
+    /// The button of the column's own order, beside its star: accented while it is given one apart from
+    /// the default, and its menu under it.
+    fn sort_button(&self, colet: &Colet, index: usize, window: &Window, cx: &App) -> AnyElement {
+        let p = cx.palette();
+        let c = &self.state.columns[index];
+        let id = c.id;
+        let (order, own) = (self.state.order_of(c, colet.stored.sorts()), self.state.own_order(c, colet.stored.sorts()).is_some());
+        let open = colet.column_sort_open() == Some(id);
+        let label = words::column::sort_order(words::order(order), own);
+        let button = Button::new(("column-sort", id))
+            .ghost()
+            .xsmall()
+            .icon(glyph("arrow-up-down").text_color(if own { p.accent } else { p.text_muted }))
+            .accessibility_label(label.clone())
+            // Pressed while its menu is open, and told so.
+            .open(open)
+            .aria_expanded(open)
+            // Shown only while the menu is shut: open, the tip would lie over it.
+            .when(!open, |b| b.tooltip(label))
+            // ↓ opens the menu as well as Enter and Space, as with the search filter's button.
+            .key_context(SORT)
+            .on_action(colet.listener(move |this, _: &OpenSort, window, cx| this.open_column_sort(id, window, cx)))
+            .on_click(colet.listener(move |this, event: &ClickEvent, window, cx| {
+                if this.column_sort_open() == Some(id) {
+                    this.close_menus(true, window, cx);
+                } else if !this.pressed_shut(event) {
+                    this.open_column_sort(id, window, cx);
+                }
+            }));
+        // The button takes no listener for the press, so the box round it notes it.
+        let button = colet.ringed(button, Stop::ColumnSort(id), RingAt::Edge, window, cx);
+        div()
+            .relative()
+            .flex_none()
+            .child(colet.opener(div().flex(), move |this| this.column_sort_open() == Some(id)).child(button))
+            .when_some(colet.menu_element("column-sort-menu", words::sort_order()).filter(|_| open), |d, menu| {
+                d.child(drop_down(menu, MenuSide::Right, 160., Some(160.), self.scale()))
+            })
+            .into_any_element()
+    }
+
+    /// The headings over the column's rows, each sorting it by what it heads; the one it goes by shows
+    /// the way it runs. Laid out as a row is, so each stands over its cells.
+    pub(crate) fn headings(&self, colet: &Colet, index: usize, cx: &App) -> AnyElement {
+        let p = cx.palette();
+        let kind = self.state.columns[index].kind;
+        let check_all = (kind != Kind::Home).then(|| self.check_all(colet, index));
+        let state = &self.state;
+        let c = &state.columns[index];
+        let id = c.id;
+        let order = state.order_of(c, colet.stored.sorts());
+        let search = kind == Kind::Search;
+        let heading = |by: Sort, name: &'static str| {
+            let chosen = order.by == by;
+            let label = if chosen {
+                words::column::sorted_by_in(words::sort_name(by), words::direction(order.descending))
+            } else {
+                words::column::sorted_by(words::sort_name(by))
+            };
+            // The sizes stand flush right, and their heading with them: its arrow goes before the name, so
+            // the name ends where the sizes do.
+            let flush_right = by == Sort::Size;
+            let arrow = chosen.then(|| icon(if order.descending { "arrow-down" } else { "arrow-up" }, metrics::TINY_GLYPH, p.text_muted));
+            let heading_id = std::sync::Arc::new(ElementId::from((name, id)));
+            div()
+                .id(ElementId::clone(&heading_id))
+                .role(Role::Button)
+                .aria_label(label)
+                .h_full()
+                .px_1()
+                .flex()
+                .items_center()
+                .when(flush_right, |d| d.justify_end())
+                .gap_0p5()
+                .rounded(scaled(self.radii(cx).sm))
+                .hover(|d| d.bg(p.hover))
+                .text_color(if chosen { p.text } else { p.text_muted })
+                .map(|d| {
+                    let name = div()
+                        .id(ElementId::NamedChild(heading_id.clone(), "name".into()))
+                        .flex_none()
+                        .child(words::sort_name(by))
+                        .test_support();
+                    if flush_right { d.children(arrow).child(name) } else { d.child(name).children(arrow) }
+                })
+                .on_click(colet.listener(move |this, _, _, cx| this.sort_by_heading(id, by, cx)))
+                .test_support()
+        };
+        // The row's room: the list's 4px, then the row's 8px and its 2px ring; inside, the gap between cells.
+        // Each heading reaches 4px past its cells, over the gap, so its text stands where theirs does: at
+        // their left, or for the sizes, at their right.
+        div()
+            .flex_none()
+            .h_6()
+            .px_2p5()
+            .flex()
+            .items_center()
+            .border_b_1()
+            .border_color(p.border)
+            .text_xs()
+            .children(check_all)
+            // The search results' items are in all sorts of folders, shown under their names: they sort by
+            // those too, from a heading beside the name's, the rest of the room left bare.
+            .map(|d| {
+                if search {
+                    d.child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .flex()
+                            .child(heading(Sort::Name, "sort-by-name").flex_none())
+                            .child(heading(Sort::Location, "sort-by-location").flex_none()),
+                    )
+                } else {
+                    d.child(heading(Sort::Name, "sort-by-name").flex_1().min_w_0())
+                }
+            })
+            .child(heading(Sort::Modified, "sort-by-modified").w(scaled(MODIFIED_WIDTH + MODIFIED_TRAIL + 8.)).flex_none())
+            .child(heading(Sort::Size, "sort-by-size").w(scaled(SIZE_WIDTH + 8.)).flex_none())
+            .child(div().w(scaled(CHEVRON + 8.)).flex_none())
+            .into_any_element()
+    }
+
+    /// The checkbox heading the rows' own, over them: checked while every row shown is picked, a click
+    /// then picks none, and otherwise all. Disabled while there are no rows. A Tab stop, as the library's
+    /// checkbox is: Space presses it.
+    fn check_all(&self, colet: &Colet, index: usize) -> impl IntoElement + use<> {
+        let c = &self.state.columns[index];
+        let (id, empty, all) = (c.id, c.entries.is_empty(), c.all_selected());
+        div()
+            .flex_none()
+            .h_full()
+            // Where the rows' checkboxes stand, then the gap to their names less the heading's own 4px.
+            .ml_1()
+            .mr_1()
+            .w_4()
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(Checkbox::new(("check-all", id)).small().accessibility_label(words::select_all()).checked(all).disabled(empty).on_click(
+                colet.listener(move |this, _, _, cx| {
+                    let Some(index) = this.front.read(cx).state.index_of(id) else { return };
+                    this.front.update(cx, |front, _| front.state.toggle_all(index));
+                    this.front.update(cx, |front, _| front.state.set_active(index));
+                    this.changed(cx);
+                }),
+            ))
     }
 }

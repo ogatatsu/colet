@@ -19,6 +19,7 @@ use crate::{
     metrics::{self, Scale, scaled},
     state::Kind,
     stops::Stop,
+    tabs::Front,
     theme::ActivePalette,
 };
 
@@ -286,19 +287,26 @@ impl Colet {
         self.front.update(cx, |front, cx| {
             front.scrolls.sideways.rescale(Scale::of(window), window.scale_factor());
             front.reveal(column, window, cx);
-            let ids = front.state.column_ids();
-            front.scrolls.rows.ready(ids);
         });
     }
 
     /// The zoom this frame is drawn at, as [`Render::render`] reads it before anything is drawn.
     pub(crate) fn scale(&self, cx: &App) -> Scale {
-        self.front.read(cx).scrolls.sideways.scale
+        self.front.read(cx).scale()
+    }
+}
+
+/// The zoom as the tab in front draws its columns at it: read from it, not from Colet, which can't read
+/// the tab while the tab draws.
+impl Front {
+    /// The zoom this frame is drawn at, as Colet's frame set it before anything was drawn.
+    pub(crate) fn scale(&self) -> Scale {
+        self.scrolls.sideways.scale
     }
 
     /// The theme's corners at the zoom this frame is drawn at.
     pub(crate) fn radii(&self, cx: &App) -> metrics::Radii {
-        metrics::Radii::at(self.scale(cx), cx)
+        metrics::Radii::at(self.scale(), cx)
     }
 }
 
@@ -340,7 +348,6 @@ impl Render for Colet {
         let sidebar = self.render_sidebar(window, cx);
         let home_foot = self.render_home_foot(window, cx);
         let toolbar = self.render_toolbar(window, cx);
-        let main = self.render_columns(window, cx);
         div()
             .id("colet")
             .size_full()
@@ -424,7 +431,16 @@ impl Render for Colet {
                     .flex()
                     // Home's pane, and under it the whole app's buttons, level with the status bar.
                     .child(div().flex_none().h_full().flex().flex_col().child(sidebar).child(home_foot))
-                    .child(div().flex_1().min_w_0().h_full().flex().flex_col().child(main).child(self.render_statusbar(window, cx))),
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .flex()
+                            .flex_col()
+                            .child(self.front.clone())
+                            .child(self.render_statusbar(window, cx)),
+                    ),
             )
             // Over a dialog, a field's menu is drawn with it.
             .children(if !self.overlays.has_dialog() { self.render_menu(cx) } else { None })

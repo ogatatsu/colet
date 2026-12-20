@@ -41,188 +41,6 @@ impl Colet {
         let room = Scale::of(window).down(f32::from(window.viewport_size().width)) - MAIN_MIN;
         self.widths.sidebar.min(room.max(SIDEBAR_WIDTHS.0))
     }
-
-    /// The strip the `away` folders folded above a result stand in for, which brings them out.
-    pub(crate) fn unfold_strip(&self, away: usize, window: &Window, cx: &App) -> AnyElement {
-        let p = cx.palette();
-        let focus = self.stop("unfold", cx);
-        div()
-            .id("unfold-strip")
-            .w(scaled(FOLD_WIDTH))
-            .h_full()
-            .flex_none()
-            .relative()
-            .flex()
-            .flex_col()
-            .items_center()
-            .bg(p.bg)
-            .border_r_1()
-            .border_color(p.border)
-            .hover(|d| d.bg(p.hover))
-            // In line with the columns' headings, where the eye runs, and how many it holds below.
-            .child(
-                div()
-                    .id("unfold-head")
-                    .h(scaled(metrics::HEADING_HEIGHT))
-                    .w_full()
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .border_b_1()
-                    .border_color(p.border)
-                    .child(icon("chevrons-left", metrics::GLYPH, p.text_muted))
-                    .test_support(),
-            )
-            .child(
-                // Written down the strip, as Japanese is set upright: the count across, as in upright text,
-                // then "階層", so it reads as what it counts and not as a bare number.
-                div()
-                    .id("unfold-count")
-                    .pt_2()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .text_xs()
-                    .text_color(p.text_muted)
-                    .font_features(crate::view::written_down())
-                    .child(away.to_string())
-                    .children(words::column::folded().iter().copied())
-                    .test_support(),
-            )
-            // The button laid over the whole strip: its ring's room would push the heading's line off the
-            // columns'.
-            .child(
-                // Gone once pressed: clicked, the keys stay where they were rather than go with it; pressed
-                // with the keys on it, they go to the column worked in.
-                keep_focus(ring(div().id("unfold").track_focus(&focus), p, focus.is_focused(window), 0.))
-                    .role(Role::Button)
-                    .aria_label(words::column::show_levels_above(away))
-                    .absolute()
-                    .inset_0()
-                    .tip(words::column::show_levels_above_key(away))
-                    .on_click(self.listener(|this, event: &ClickEvent, window, cx| {
-                        this.front.update(cx, |front, _| front.state.unfold());
-                        if event.is_keyboard() {
-                            this.come_back_to_active(window, cx);
-                        } else {
-                            this.changed(cx);
-                        }
-                    }))
-                    .test_support(),
-            )
-            .into_any_element()
-    }
-
-    /// The scrolling `columns` in their sideways scroll, with its scrollbar and a shade on each edge that
-    /// cuts a column.
-    pub(crate) fn scrolling_columns(&self, columns: Vec<AnyElement>, window: &Window, cx: &App) -> AnyElement {
-        let p = cx.palette();
-        let screen = self.front.read(cx).on_screen(self.widths.column);
-        // As wide as the columns are drawn side by side, each rounded on its own.
-        let content = screen.count as f32 * self.front.read(cx).column_drawn(self.widths.column);
-        let hold = self.front.read(cx).scrolls.sideways.hold;
-        let fit = self.this();
-        let shade = |angle: f32| linear_gradient(angle, linear_color_stop(p.shade, 0.), linear_color_stop(p.shade.opacity(0.), 1.));
-        div()
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            .relative()
-            // Laid out with the columns' view and prepainted ahead of it: where the columns rest follows a
-            // change in its width before they are drawn.
-            .child(
-                canvas(
-                    move |bounds, window, cx| {
-                        let view = Scale::of(window).down(f32::from(bounds.size.width));
-                        fit.update(cx, |this, cx| {
-                            if this.front.update(cx, |front, _| front.fit(view, this.widths.column)) {
-                                cx.notify();
-                            }
-                        })
-                        .ok();
-                    },
-                    |_, _, _, _| {},
-                )
-                .absolute()
-                .inset_0(),
-            )
-            .child(
-                div()
-                    .id("columns-scroll")
-                    .size_full()
-                    .overflow_x_scroll()
-                    // A wheel turned down scrolls the column under it, not the columns sideways.
-                    .restrict_scroll_to_axis()
-                    .track_scroll(&self.front.read(cx).scrolls.sideways.scroll)
-                    // The crumbs' bar and the edges' shades follow the columns as they scroll.
-                    .on_scroll(self.listener(|_, _, _, cx| cx.notify()))
-                    .child(div().h_full().w(scaled(content)).flex().children(columns))
-                    // The room past the last column is no column's: a press there leaves the keys where they
-                    // are, rather than the columns' focus sending them beside home.
-                    .child(
-                        keep_focus(div().id("columns-rest")).absolute().top_0().bottom_0().left(scaled(content)).right_0().test_support(),
-                    )
-                    // Room up to a view's width past where the columns were brought, so the scroll width
-                    // cannot shrink under them while they slide back. A view wide however wide layout makes
-                    // it: reckoned here, it would be the last frame's.
-                    .child(div().absolute().top_0().left(scaled(hold)).w_full().h_0())
-                    .test_support(),
-            )
-            .child(div().absolute().inset_0().child(scrollbar(
-                gpui_kit::base::Scrollbar::horizontal(&self.front.read(cx).scrolls.sideways.scroll),
-                p,
-                self.scale(cx),
-            )))
-            .when(screen.hidden_left(), |d| {
-                d.child(div().id("shade-left").absolute().top_0().bottom_0().left_0().w_7().bg(shade(90.)).test_support())
-            })
-            .when(screen.hidden_right(), |d| {
-                d.child(div().id("shade-right").absolute().top_0().bottom_0().right_0().w_7().bg(shade(270.)).test_support())
-            })
-            .child(self.scrolling_frame(window, cx))
-            .into_any_element()
-    }
-
-    /// The frame round the active one of the scrolling columns, drawn over them from outside their scroll
-    /// so it lies on the lines round the column: the one before it (or what stands left of the scroll),
-    /// the path bar's above, its own, and the status bar's below. Where the column is cut, it runs along
-    /// the edge of the view. Read at paint, it stays on the column as it scrolls.
-    fn scrolling_frame(&self, window: &Window, cx: &App) -> impl IntoElement {
-        let active = if self.columns_marked(window) { self.front.read(cx).scrolling(self.widths.column).1 } else { None };
-        let (scroll, width, color) = (
-            self.front.read(cx).scrolls.sideways.scroll.clone(),
-            self.front.read(cx).column_drawn(self.widths.column),
-            cx.palette().accent,
-        );
-        // A pixel past the view on every side but the right, where the window ends; drawn last, or the
-        // status bar drawn after the columns would cover its bottom.
-        on_top(
-            canvas(
-                |_, _, _| {},
-                move |bounds, _, window, _| {
-                    let Some(active) = active else { return };
-                    // Reckoned as drawn, so the frame's lines stay a pixel wide and on the column's at any
-                    // zoom.
-                    let width = Scale::of(window).up(width);
-                    let view = f32::from(bounds.size.width) - 1.;
-                    let start = active as f32 * width + f32::from(scroll.offset().x);
-                    let (left, right) = ((start - 1.).max(-1.), (start + width).min(view));
-                    if right - left <= 2. {
-                        return;
-                    }
-                    let origin = point(bounds.origin.x + px(1. + left), bounds.origin.y);
-                    window.paint_quad(outline(Bounds::new(origin, size(px(right - left), bounds.size.height)), color, BorderStyle::Solid));
-                },
-            )
-            .absolute()
-            // A pixel's line, which stays one at any zoom.
-            .top(-metrics::HAIRLINE)
-            .bottom(-metrics::HAIRLINE)
-            .left(-metrics::HAIRLINE)
-            .right_0(),
-        )
-    }
 }
 
 /// The tab's columns scrolled sideways, each `column` wide as dragged (at 100%), the width every folder
@@ -380,5 +198,186 @@ impl Front {
             }
         }
         true
+    }
+}
+
+/// What the tab in front draws of its columns, handed Colet for all it draws them with.
+impl Front {
+    /// The strip the `away` folders folded above a result stand in for, which brings them out.
+    pub(crate) fn unfold_strip(&self, colet: &Colet, away: usize, window: &Window, cx: &App) -> AnyElement {
+        let p = cx.palette();
+        let focus = colet.stop("unfold", cx);
+        div()
+            .id("unfold-strip")
+            .w(scaled(FOLD_WIDTH))
+            .h_full()
+            .flex_none()
+            .relative()
+            .flex()
+            .flex_col()
+            .items_center()
+            .bg(p.bg)
+            .border_r_1()
+            .border_color(p.border)
+            .hover(|d| d.bg(p.hover))
+            // In line with the columns' headings, where the eye runs, and how many it holds below.
+            .child(
+                div()
+                    .id("unfold-head")
+                    .h(scaled(metrics::HEADING_HEIGHT))
+                    .w_full()
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .border_b_1()
+                    .border_color(p.border)
+                    .child(icon("chevrons-left", metrics::GLYPH, p.text_muted))
+                    .test_support(),
+            )
+            .child(
+                // Written down the strip, as Japanese is set upright: the count across, as in upright text,
+                // then "階層", so it reads as what it counts and not as a bare number.
+                div()
+                    .id("unfold-count")
+                    .pt_2()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .text_xs()
+                    .text_color(p.text_muted)
+                    .font_features(crate::view::written_down())
+                    .child(away.to_string())
+                    .children(words::column::folded().iter().copied())
+                    .test_support(),
+            )
+            // The button laid over the whole strip: its ring's room would push the heading's line off the
+            // columns'.
+            .child(
+                // Gone once pressed: clicked, the keys stay where they were rather than go with it; pressed
+                // with the keys on it, they go to the column worked in.
+                keep_focus(ring(div().id("unfold").track_focus(&focus), p, focus.is_focused(window), 0.))
+                    .role(Role::Button)
+                    .aria_label(words::column::show_levels_above(away))
+                    .absolute()
+                    .inset_0()
+                    .tip(words::column::show_levels_above_key(away))
+                    .on_click(colet.listener(|this, event: &ClickEvent, window, cx| {
+                        this.front.update(cx, |front, _| front.state.unfold());
+                        if event.is_keyboard() {
+                            this.come_back_to_active(window, cx);
+                        } else {
+                            this.changed(cx);
+                        }
+                    }))
+                    .test_support(),
+            )
+            .into_any_element()
+    }
+
+    /// The scrolling `columns` in their sideways scroll, with its scrollbar and a shade on each edge that
+    /// cuts a column.
+    pub(crate) fn scrolling_columns(&self, colet: &Colet, columns: Vec<AnyElement>, window: &Window, cx: &App) -> AnyElement {
+        let p = cx.palette();
+        let screen = self.on_screen(colet.widths.column);
+        // As wide as the columns are drawn side by side, each rounded on its own.
+        let content = screen.count as f32 * self.column_drawn(colet.widths.column);
+        let hold = self.scrolls.sideways.hold;
+        let fit = colet.this();
+        let shade = |angle: f32| linear_gradient(angle, linear_color_stop(p.shade, 0.), linear_color_stop(p.shade.opacity(0.), 1.));
+        div()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .relative()
+            // Laid out with the columns' view and prepainted ahead of it: where the columns rest follows a
+            // change in its width before they are drawn.
+            .child(
+                canvas(
+                    move |bounds, window, cx| {
+                        let view = Scale::of(window).down(f32::from(bounds.size.width));
+                        fit.update(cx, |this, cx| {
+                            if this.front.update(cx, |front, _| front.fit(view, this.widths.column)) {
+                                cx.notify();
+                            }
+                        })
+                        .ok();
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .inset_0(),
+            )
+            .child(
+                div()
+                    .id("columns-scroll")
+                    .size_full()
+                    .overflow_x_scroll()
+                    // A wheel turned down scrolls the column under it, not the columns sideways.
+                    .restrict_scroll_to_axis()
+                    .track_scroll(&self.scrolls.sideways.scroll)
+                    // The crumbs' bar and the edges' shades follow the columns as they scroll.
+                    .on_scroll(colet.listener(|_, _, _, cx| cx.notify()))
+                    .child(div().h_full().w(scaled(content)).flex().children(columns))
+                    // The room past the last column is no column's: a press there leaves the keys where they
+                    // are, rather than the columns' focus sending them beside home.
+                    .child(
+                        keep_focus(div().id("columns-rest")).absolute().top_0().bottom_0().left(scaled(content)).right_0().test_support(),
+                    )
+                    // Room up to a view's width past where the columns were brought, so the scroll width
+                    // cannot shrink under them while they slide back. A view wide however wide layout makes
+                    // it: reckoned here, it would be the last frame's.
+                    .child(div().absolute().top_0().left(scaled(hold)).w_full().h_0())
+                    .test_support(),
+            )
+            .child(div().absolute().inset_0().child(scrollbar(
+                gpui_kit::base::Scrollbar::horizontal(&self.scrolls.sideways.scroll),
+                p,
+                self.scale(),
+            )))
+            .when(screen.hidden_left(), |d| {
+                d.child(div().id("shade-left").absolute().top_0().bottom_0().left_0().w_7().bg(shade(90.)).test_support())
+            })
+            .when(screen.hidden_right(), |d| {
+                d.child(div().id("shade-right").absolute().top_0().bottom_0().right_0().w_7().bg(shade(270.)).test_support())
+            })
+            .child(self.scrolling_frame(colet, window, cx))
+            .into_any_element()
+    }
+
+    /// The frame round the active one of the scrolling columns, drawn over them from outside their scroll
+    /// so it lies on the lines round the column: the one before it (or what stands left of the scroll),
+    /// the path bar's above, its own, and the status bar's below. Where the column is cut, it runs along
+    /// the edge of the view. Read at paint, it stays on the column as it scrolls.
+    fn scrolling_frame(&self, colet: &Colet, window: &Window, cx: &App) -> impl IntoElement {
+        let active = if colet.columns_marked(window) { self.scrolling(colet.widths.column).1 } else { None };
+        let (scroll, width, color) = (self.scrolls.sideways.scroll.clone(), self.column_drawn(colet.widths.column), cx.palette().accent);
+        // A pixel past the view on every side but the right, where the window ends; drawn last, or the
+        // status bar drawn after the columns would cover its bottom.
+        on_top(
+            canvas(
+                |_, _, _| {},
+                move |bounds, _, window, _| {
+                    let Some(active) = active else { return };
+                    // Reckoned as drawn, so the frame's lines stay a pixel wide and on the column's at any
+                    // zoom.
+                    let width = Scale::of(window).up(width);
+                    let view = f32::from(bounds.size.width) - 1.;
+                    let start = active as f32 * width + f32::from(scroll.offset().x);
+                    let (left, right) = ((start - 1.).max(-1.), (start + width).min(view));
+                    if right - left <= 2. {
+                        return;
+                    }
+                    let origin = point(bounds.origin.x + px(1. + left), bounds.origin.y);
+                    window.paint_quad(outline(Bounds::new(origin, size(px(right - left), bounds.size.height)), color, BorderStyle::Solid));
+                },
+            )
+            .absolute()
+            // A pixel's line, which stays one at any zoom.
+            .top(-metrics::HAIRLINE)
+            .bottom(-metrics::HAIRLINE)
+            .left(-metrics::HAIRLINE)
+            .right_0(),
+        )
     }
 }

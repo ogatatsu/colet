@@ -429,7 +429,10 @@ impl Colet {
         let home_drag = cx.new(|_| HomeDragging::default());
         subscriptions.push(cx.observe(&home_drag, |_, _, cx| cx.notify()));
         let mut this = Self {
-            front: cx.new(|_| Front::default()),
+            front: {
+                let this = cx.weak_entity();
+                cx.new(|_| Front::in_front_of(this))
+            },
             this: cx.weak_entity(),
             tabs: Tabs::default(),
             tab_strip,

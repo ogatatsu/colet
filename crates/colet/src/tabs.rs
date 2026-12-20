@@ -182,7 +182,7 @@ impl Colet {
         // columns afresh, so the press's column may name one of the incoming tab's.
         self.press = None;
         let filter = self.search.update(cx, |search, cx| search.set_filter(filter, cx));
-        (self.front.update(cx, |front, _| std::mem::replace(front, incoming)), filter)
+        (self.front.update(cx, |front, _| front.swap(incoming)), filter)
     }
 
     /// Brings the tab at `index` to the front, listed afresh and keeping what it picked and where it was
