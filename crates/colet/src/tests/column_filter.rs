@@ -104,12 +104,13 @@ fn hands_what_an_ime_composes_in_the_rows_on_to_their_field(cx: &mut TestAppCont
     ui.click(cx, row(r"D:\"));
     ui.press(cx, "right");
     let id = ui.read(cx, |v| v.front.state.columns[1].id);
-    let view = ui.view.clone();
+    // The rows take text for the tab in front, which draws them.
+    let front = ui.view.read_with(cx, |v, _| v.front.clone());
     // The IME shows its panel at the column's own field, not home's beside it.
-    let at = ui.act(cx, |window, cx| view.update(cx, |v, cx| v.bounds_for_range(0..0, Bounds::default(), window, cx)));
+    let at = ui.act(cx, |window, cx| front.update(cx, |v, cx| v.bounds_for_range(0..0, Bounds::default(), window, cx)));
     let column = ui.act(cx, |window, _| window.find(("column", id)).bounds());
     assert!(at.expect("the field's caret").origin.x > column.left());
-    ui.act(cx, |window, cx| view.update(cx, |v, cx| v.replace_and_mark_text_in_range(None, "しゃ", Some(2..2), window, cx)));
+    ui.act(cx, |window, cx| front.update(cx, |v, cx| v.replace_and_mark_text_in_range(None, "しゃ", Some(2..2), window, cx)));
     settle(cx);
     assert!(!ui.columns_focused(cx));
     let input = ui.view.read_with(cx, |v, cx| v.front.read(cx).narrow_fields[&id].input.clone());

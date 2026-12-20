@@ -12,11 +12,13 @@ use crate::{app::*, tabs::Front, theme::ActivePalette};
 
 mod column;
 mod events;
+mod keys;
 mod rows;
 mod scrolling;
 
 pub(crate) use column::count_said;
 pub(crate) use events::{ColumnsEvent, Telling};
+pub(crate) use keys::put_in_field;
 pub(crate) use rows::{CHEVRON, MODIFIED_TRAIL, MODIFIED_WIDTH, PAGE_AHEAD, SIZE_WIDTH, row_height};
 #[cfg(test)]
 pub(crate) use rows::{row_id, row_part_id};
@@ -55,12 +57,12 @@ impl Front {
             .flex()
             .relative()
             .bg(p.bg)
-            .child(colet.takes_text(&colet.columns_focus))
+            .child(self.takes_text(&colet.columns_focus))
             .children(results_column)
             .children(strip)
             .child(scrolling)
             // Nothing searched or opened leaves this side dark; show where to start.
-            .when(only_home, |d| d.child(colet.home_hint(window, cx)));
-        colet.column_keys(main).into_any_element()
+            .when(only_home, |d| d.child(self.home_hint(colet, window, cx)));
+        self.column_keys(colet, main).into_any_element()
     }
 }

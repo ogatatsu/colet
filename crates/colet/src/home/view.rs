@@ -37,9 +37,9 @@ impl Colet {
             .relative()
             .flex()
             .flex_col()
-            .child(self.takes_text(&self.home_focus))
+            .child(self.front.read(cx).takes_text(&self.home_focus))
             .child(body);
-        let keys = self.column_keys(keys);
+        let keys = self.front.read(cx).column_keys(self, keys);
         div()
             .id("sidebar")
             .w(scaled(width))
@@ -98,12 +98,12 @@ impl Colet {
                         .py_1p5()
                         .border_b_1()
                         .border_color(p.border)
-                        .child(self.column_narrow_field(id, narrowed, &input, window, cx))
+                        .child(self.front.read(cx).column_narrow_field(self, id, narrowed, &input, window, cx))
                         .test_support(),
                 )
             })
             .child(keys)
-            .child(self.resizer("sidebar-resizer", WidthOf::Sidebar, width, cx))
+            .child(self.resizer("sidebar-resizer", self.start_resizing(WidthOf::Sidebar, width), cx))
             // Its left is the window's edge: drawn inside it. Its bottom falls on the line of the strip under
             // the pane, as a column's falls on the status bar's.
             .when(marked, |d| d.child(on_top(active_frame(p).left_0().bottom(-metrics::HAIRLINE).id("home-frame").test_support())))

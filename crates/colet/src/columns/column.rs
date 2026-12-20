@@ -1,7 +1,7 @@
 //! A column: its heading, narrowing field, headings, rows and the edge that widens it.
 
 use colet_core::{entry::Sort, paths::shown, time};
-use gpui_kit::base::input::{self, Input, InputState};
+
 use gpui_kit::component::{
     Disableable, Selectable, Sizable,
     button::{Button, ButtonVariants},
@@ -68,141 +68,22 @@ impl Colet {
         self.changed(cx);
     }
 
-    /// The keys are on the rows, home's or the columns', not on a field or a button among them.
-    fn keys_on_rows(&self, window: &Window) -> bool {
-        self.home_focus.is_focused(window) || self.columns_focus.is_focused(window)
-    }
-
-    /// The keys are on one of the buttons that are stops for Tab.
-    fn stop_focused(&self, window: &Window) -> bool {
-        self.stops.has_keys(window)
-    }
-
-    /// `act` on `A`, a key that moves through the rows or between columns, while the keys are on the rows.
-    /// On a field or a button among them, it is theirs to take or leave: it moves nothing.
-    fn on_rows<A: Action>(&self, el: Stateful<Div>, act: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static) -> Stateful<Div> {
-        el.on_action(self.listener(move |this, _: &A, window, cx| {
-            if this.keys_on_rows(window) {
-                act(this, window, cx);
-            } else {
-                cx.propagate();
-            }
-        }))
-    }
-
-    /// The keys that move through a column and between them, for home's pane and the columns alike.
-    pub(crate) fn column_keys(&self, el: Stateful<Div>) -> Stateful<Div> {
-        let el = el.key_context(COLUMNS);
-        let el = self.on_rows::<SelectPrevious>(el, |this, window, cx| this.step(-1, window, cx));
-        let el = self.on_rows::<SelectNext>(el, |this, window, cx| this.step(1, window, cx));
-        let el = self.on_rows::<SelectPageUp>(el, |this, window, cx| this.step(-10, window, cx));
-        let el = self.on_rows::<SelectPageDown>(el, |this, window, cx| this.step(10, window, cx));
-        let el = self.on_rows::<SelectFirst>(el, |this, window, cx| this.step(-isize::MAX / 2, window, cx));
-        let el = self.on_rows::<SelectLast>(el, |this, window, cx| this.step(isize::MAX / 2, window, cx));
-        let el = self.on_rows::<ColumnLeft>(el, |this, window, cx| this.move_column(false, window, cx));
-        let el = self.on_rows::<ColumnRight>(el, |this, window, cx| this.move_column(true, window, cx));
-        // Shift+↑↓ pick on the way, Ctrl moves the keys alone, both together add.
-        let el = self.on_rows::<ExtendUp>(el, |this, window, cx| this.extend_step(-1, false, window, cx));
-        let el = self.on_rows::<ExtendDown>(el, |this, window, cx| this.extend_step(1, false, window, cx));
-        let el = self.on_rows::<AddUp>(el, |this, window, cx| this.extend_step(-1, true, window, cx));
-        let el = self.on_rows::<AddDown>(el, |this, window, cx| this.extend_step(1, true, window, cx));
-        let el = self.on_rows::<FocusPrevious>(el, |this, _, cx| this.focus_step(-1, cx));
-        let el = self.on_rows::<FocusNext>(el, |this, _, cx| this.focus_step(1, cx));
-        let el = self.on_rows::<FocusPageUp>(el, |this, _, cx| this.focus_step(-10, cx));
-        let el = self.on_rows::<FocusPageDown>(el, |this, _, cx| this.focus_step(10, cx));
-        let el = self.on_rows::<FocusFirst>(el, |this, _, cx| this.focus_step(-isize::MAX / 2, cx));
-        let el = self.on_rows::<FocusLast>(el, |this, _, cx| this.focus_step(isize::MAX / 2, cx));
-        let el = self.on_rows::<TogglePicked>(el, |this, window, cx| {
-            this.front.update(cx, |front, _| front.state.toggle_focused());
-            // A saved search picked alone in home runs, which the field shows.
-            this.sync_search_field(window, cx);
-            this.changed(cx);
-        });
-        el.on_action(self.listener(|this, _: &RenameItem, window, cx| this.ask_rename(window, cx)))
-            .on_action(self.listener(|this, _: &CopyItems, _, cx| this.copy(false, cx)))
-            .on_action(self.listener(|this, _: &CutItems, _, cx| this.copy(true, cx)))
-            .on_action(self.listener(|this, _: &PasteItems, _, cx| this.paste(cx)))
-            .on_action(self.listener(|this, _: &CopyPaths, _, cx| this.copy_paths(cx)))
-            .on_action(self.listener(|this, _: &ShowProperties, _, cx| this.show_properties(cx)))
-            .on_action(self.listener(|this, _: &NewFolder, window, cx| this.ask_new_folder(window, cx)))
-            .on_action(self.listener(|this, _: &RecycleItems, _, cx| this.delete_picked(false, cx)))
-            .on_action(self.listener(|this, _: &RecycleItemsForGood, _, cx| this.delete_picked(true, cx)))
-            // Home picks one row at a time: Ctrl+A picks nothing there, and Shift moves as the arrows do.
-            .on_action(self.listener(|this, _: &SelectAll, _, cx| {
-                if !this.front.read(cx).state.in_home() {
-                    this.front.update(cx, |front, _| front.state.select_all(front.state.active));
-                    this.changed(cx);
-                }
-            }))
-            .on_action(self.listener(|this, _: &QuickLook, window, cx| {
-                if this.keys_on_rows(window) {
-                    this.quick_look(cx);
-                } else {
-                    // A field types it, a button is pressed by it.
-                    cx.propagate();
-                }
-            }))
-            .on_action(self.listener(|this, _: &OpenMenu, window, cx| {
-                // Under the focused row, as from the keyboard; or the column's top.
-                // Neither drawn only before the first frame: the window's corner, which the menu is kept in from.
-                let at = this.key_menu.at(this.scale(cx)).unwrap_or_default();
-                this.open_menu(this.front.read(cx).state.active_id(), None, at, window, cx);
-            }))
-            .on_action(self.listener(|this, _: &OpenItem, window, cx| {
-                // A button among the rows is pressed by it, as by space.
-                if this.stop_focused(window) {
-                    cx.propagate();
-                    return;
-                }
-                let c = &this.front.read(cx).state.columns[this.front.read(cx).state.active];
-                // Several picked open together, as the menu's 開く does.
-                if c.shown_selected().len() > 1 {
-                    this.open_picked(window, cx);
-                } else if let Some(path) = c.focused.clone() {
-                    this.open(c.id, &path, window, cx);
-                }
-            }))
-            // The row the keys are on opens in a tab of its own, behind this one; with none, the folder
-            // column's own folder.
-            .on_action(self.listener(|this, _: &OpenInNewTab, _, cx| {
-                let c = &this.front.read(cx).state.columns[this.front.read(cx).state.active];
-                let own = (c.kind == Kind::Folder).then(|| c.path.clone());
-                if let Some(path) = c.focused.clone().or_else(|| c.highlight.clone()).or(own) {
-                    this.open_in_tab(c.id, &path, cx);
-                }
-            }))
-            .on_action(self.listener(|this, _: &TrimNarrowing, window, cx| {
-                if !this.trim_narrowing(window, cx) {
-                    cx.propagate();
-                }
-            }))
-            .on_action(self.listener(|this, _: &ClearNarrowing, window, cx| {
-                let c = &this.front.read(cx).state.columns[this.front.read(cx).state.active];
-                if c.is_narrowed() {
-                    this.clear_narrowing(c.id, window, cx);
-                } else {
-                    cx.propagate();
-                }
-            }))
-    }
-
-    /// While `focus`, the rows', has the keys, what is typed there goes to their column's field.
-    pub(crate) fn takes_text(&self, focus: &FocusHandle) -> impl IntoElement {
-        let (focus, view) = (focus.clone(), self.this().upgrade());
-        canvas(
-            |_, _, _| {},
-            move |bounds, _, window, cx| {
-                if let Some(view) = view {
-                    window.handle_input(&focus, ElementInputHandler::new(bounds, view), cx);
-                }
-            },
-        )
-        .absolute()
-        .size_full()
+    /// What starts a drag widening what `of` names, from `width`, pressed on its edge.
+    pub(crate) fn start_resizing(&self, of: WidthOf, width: f32) -> impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static {
+        self.listener(move |this, event: &MouseDownEvent, _, cx| {
+            this.widths.start_resize(of, event.position.x, width);
+            cx.stop_propagation();
+        })
     }
 
     /// The edge a drag widens a column from: astride its border, so its scrollbar stays clear of it.
-    pub(crate) fn resizer(&self, id: &'static str, of: WidthOf, width: f32, cx: &App) -> AnyElement {
+    /// `press` starts the drag, and keeps the press from what lies under the edge.
+    pub(crate) fn resizer(
+        &self,
+        id: &'static str,
+        press: impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static,
+        cx: &App,
+    ) -> AnyElement {
         let p = cx.palette();
         // Over what lies past the border, drawn after it; none over a dialog, which covers it.
         if self.overlays.has_dialog() {
@@ -222,77 +103,9 @@ impl Colet {
             .cursor_col_resize()
             // A line on the border, not a band over the rows.
             .child(div().w_0p5().h_full().group_hover(id, |d| d.bg(p.accent)))
-            .on_mouse_down(
-                MouseButton::Left,
-                self.listener(move |this, event: &MouseDownEvent, _, cx| {
-                    this.widths.start_resize(of, event.position.x, width);
-                    cx.stop_propagation();
-                }),
-            )
+            .on_mouse_down(MouseButton::Left, press)
             .test_support();
         on_top(handle).into_any_element()
-    }
-
-    /// The field narrowing the column `id` to the names holding what is typed there.
-    pub(crate) fn column_narrow_field(&self, id: ColumnId, narrowed: bool, input: &Entity<InputState>, window: &Window, cx: &App) -> Div {
-        let p = cx.palette();
-        let radii = metrics::Radii::of(window, cx);
-        let focused = self.has_keys(input, window, cx);
-        let has_text = !input.read(cx).value().is_empty();
-        let clear = has_text.then(|| {
-            let clear = Button::new(("clear-filter", id))
-                .ghost()
-                .xsmall()
-                .icon(glyph("x"))
-                .accessibility_label(words::column::clear_filter())
-                .tooltip(words::column::clear_filter_key())
-                .on_click(self.listener(move |this, _, window, cx| {
-                    if let Some(field) = this.front.read(cx).narrow_fields.get(&id) {
-                        let input = field.input.clone();
-                        input.update(cx, |input, cx| {
-                            input.set_value("", window, cx);
-                            input.focus(window, cx);
-                        });
-                        this.narrow(id, "", cx);
-                    }
-                }));
-            self.ringed(clear, Stop::ClearFilter(id), RingAt::Edge, window, cx)
-        });
-        // Ringed as the search field is; the ring lies over the gaps around.
-        frame(p, focused, radii.md).m(scaled(-RING_ROOM)).child(
-            div()
-                .id(("filter", id))
-                .w_full()
-                .h(scaled(metrics::SMALL_CONTROL_HEIGHT))
-                .pl_2()
-                .pr_0p5()
-                .flex()
-                .items_center()
-                .gap_2()
-                .bg(p.surface)
-                .border_1()
-                .border_color(p.border_strong)
-                .rounded(scaled(radii.md))
-                // Accented while it has the keys, or narrows the rows from out of them.
-                .child(icon("funnel", metrics::INLINE_GLYPH, if focused || narrowed { p.accent } else { p.text_muted }))
-                .child(div().flex_1().min_w_0().capture_any_mouse_down(self.right_press_menu(input)).child(Input::new(input)))
-                // ↓ picks a row it lets through, as a click does, going there; Esc clears it, then goes there too.
-                .capture_action(self.listener(move |this, _: &input::MoveDown, window, cx| {
-                    cx.stop_propagation();
-                    this.open_from_narrow_field(id, window, cx);
-                }))
-                .on_action(self.listener(move |this, _: &input::Escape, window, cx| {
-                    cx.stop_propagation();
-                    this.escape_narrow_field(id, window, cx);
-                }))
-                // ← and → past the text's ends stay here, not going on to the next column; Enter does
-                // as ↓ does.
-                .on_action(|_: &input::MoveLeft, _, cx| cx.stop_propagation())
-                .on_action(|_: &input::MoveRight, _, cx| cx.stop_propagation())
-                .on_action(|_: &input::Enter, _, cx| cx.stop_propagation())
-                .children(clear)
-                .test_support(),
-        )
     }
 }
 
@@ -461,12 +274,16 @@ impl Front {
                         .py_1p5()
                         .border_b_1()
                         .border_color(p.border)
-                        .child(colet.column_narrow_field(id, narrowed, &input, window, cx)),
+                        .child(self.column_narrow_field(colet, id, narrowed, &input, window, cx)),
                 )
             })
             .child(headings)
             .child(body)
-            .child(colet.resizer(if kind == Kind::Search { "search-resizer" } else { "column-resizer" }, of, width, cx))
+            .child(colet.resizer(
+                if kind == Kind::Search { "search-resizer" } else { "column-resizer" },
+                self.tell_alone(move |event: &MouseDownEvent| ColumnsEvent::Resize { of, x: event.position.x, width }),
+                cx,
+            ))
             // The scrolling columns' frame is drawn over their scroll, which would cut this one's edges.
             // Out by a line on the left and below, so it falls on the lines there.
             .when(marked && kind == Kind::Search, |d| d.child(on_top(active_frame(p).left(-metrics::HAIRLINE).bottom(-metrics::HAIRLINE))))
@@ -534,10 +351,13 @@ impl Front {
         div()
             .relative()
             .flex_none()
-            .child(colet.opener(div().flex(), move |this| this.column_sort_open() == Some(id)).child(button))
-            .when_some(colet.menu_element("column-sort-menu", words::sort_order()).filter(|_| open), |d, menu| {
-                d.child(drop_down(menu, MenuSide::Right, 160., Some(160.), self.scale()))
-            })
+            .child(div().flex().capture_any_mouse_down(self.tell(move |_: &MouseDownEvent| ColumnsEvent::SortPressed(id))).child(button))
+            .when_some(
+                colet
+                    .menu_element_with("column-sort-menu", words::sort_order(), self.tell(|_: &CloseMenu| ColumnsEvent::CloseMenus))
+                    .filter(|_| open),
+                |d, menu| d.child(drop_down(menu, MenuSide::Right, 160., Some(160.), self.scale())),
+            )
             .into_any_element()
     }
 

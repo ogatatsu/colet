@@ -3,13 +3,15 @@
 //! tells Colet a [`ColumnsEvent`]; Colet does it in [`Colet::on_columns_event`], after the input that
 //! asked for it has gone through the elements.
 
-use std::path::PathBuf;
+use std::{ops::Range, path::PathBuf};
 
 use colet_core::entry::Sort;
+use gpui_kit::base::input::InputState;
 use gpui_kit::*;
 
 use crate::{
     app::*,
+    columns::keys::ColumnKey,
     home::HomeDrag,
     state::{ColumnId, Kind},
     tabs::Front,
@@ -59,6 +61,30 @@ pub enum ColumnsEvent {
     HomeDragged { at: Point<Pixels>, list: Bounds<Pixels> },
     /// The one carried in home was let go of.
     HomeDropped(HomeDrag),
+    /// A key the columns take, while the keys are among their rows.
+    Key(ColumnKey),
+    /// Typed in the rows, for the column worked in's field, which is not made yet: `caret` where the IME
+    /// marks it, if it does.
+    Typed { text: String, caret: Option<Option<Range<usize>>> },
+    /// Typed in the rows and put in the column worked in's field, which took the keys.
+    TypedIn,
+    /// A field's own menu, at `at`, the field having taken the keys.
+    TextMenu { input: Entity<InputState>, at: Point<Pixels> },
+    /// The column's field was cleared by its button: it takes the keys.
+    ClearField(ColumnId),
+    /// ↓ in the column's field: the first row it lets through is picked, and the keys go there.
+    FieldDown(ColumnId),
+    /// Esc in the column's field: it clears, then the keys go to the rows.
+    FieldEscape(ColumnId),
+    /// The edge of what `of` names was pressed at `x`, as wide as `width`: a drag widens it.
+    Resize { of: WidthOf, x: Pixels, width: f32 },
+    /// The column's order button was pressed, before its click comes: a press while its menu is open shuts
+    /// it, and the click then leaves it shut.
+    SortPressed(ColumnId),
+    /// The open menu is to close, by the key that opens it.
+    CloseMenus,
+    /// One of the examples to search for, shown while nothing is searched or opened, was chosen.
+    SearchFor(&'static str),
 }
 
 impl EventEmitter<ColumnsEvent> for Front {}
@@ -185,6 +211,30 @@ impl Colet {
             ColumnsEvent::HomeDragStarted(drag) => self.start_home_drag(drag, cx),
             ColumnsEvent::HomeDragged { at, list } => self.drag_home(*at, *list, cx),
             ColumnsEvent::HomeDropped(drag) => self.drop_home(drag, cx),
+            ColumnsEvent::Key(key) => self.on_column_key(*key, window, cx),
+            ColumnsEvent::Typed { text, caret } => self.type_into_narrowing(text, caret.clone(), window, cx),
+            ColumnsEvent::TypedIn => self.changed(cx),
+            ColumnsEvent::TextMenu { input, at } => self.open_text_menu(input.clone(), *at, window, cx),
+            ColumnsEvent::ClearField(column) => {
+                let Some(input) = self.front.read(cx).narrow_fields.input(*column) else { return };
+                input.update(cx, |input, cx| {
+                    input.set_value("", window, cx);
+                    input.focus(window, cx);
+                });
+                self.narrow(*column, "", cx);
+            }
+            ColumnsEvent::FieldDown(column) => self.open_from_narrow_field(*column, window, cx),
+            ColumnsEvent::FieldEscape(column) => self.escape_narrow_field(*column, window, cx),
+            ColumnsEvent::Resize { of, x, width } => self.widths.start_resize(*of, *x, *width),
+            ColumnsEvent::SortPressed(column) => {
+                let open = self.column_sort_open() == Some(*column);
+                self.overlays.note_press(open);
+            }
+            ColumnsEvent::CloseMenus => self.close_menus(true, window, cx),
+            ColumnsEvent::SearchFor(query) => {
+                let filter = self.chosen_filter(cx);
+                self.search_for(query, filter, window, cx);
+            }
         }
     }
 }

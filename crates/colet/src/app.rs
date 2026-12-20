@@ -3,7 +3,6 @@
 use std::{
     borrow::Cow,
     collections::HashSet,
-    ops::Range,
     path::{Path, PathBuf},
     sync::Arc,
     time::Duration,
@@ -909,67 +908,5 @@ impl Colet {
         if keys {
             self.come_back_to_active(window, cx);
         }
-    }
-}
-
-/// The rows take text as a field does, though they hold none: what is typed there, and what an IME
-/// composes, goes on in their column's field. Taking text keeps the IME on while the keys are in them.
-impl EntityInputHandler for Colet {
-    fn text_for_range(&mut self, _: Range<usize>, _: &mut Option<Range<usize>>, _: &mut Window, _: &mut Context<Self>) -> Option<String> {
-        None
-    }
-
-    fn selected_text_range(&mut self, _: bool, _: &mut Window, _: &mut Context<Self>) -> Option<UTF16Selection> {
-        Some(UTF16Selection { range: 0..0, reversed: false })
-    }
-
-    fn marked_text_range(&self, _: &mut Window, _: &mut Context<Self>) -> Option<Range<usize>> {
-        None
-    }
-
-    fn unmark_text(&mut self, _: &mut Window, _: &mut Context<Self>) {}
-
-    // A paste in the rows pastes files, from its keys.
-    fn paste(&mut self, _: ClipboardItem, _: &mut Window, _: &mut Context<Self>) {}
-
-    // Space with the IME on comes here as the space it types, not as the key: QuickLook all the same.
-    fn replace_text_in_range(&mut self, _: Option<Range<usize>>, text: &str, window: &mut Window, cx: &mut Context<Self>) {
-        if !text.is_empty() && text.trim().is_empty() {
-            self.quick_look(cx);
-            return;
-        }
-        self.type_into_narrowing(text, None, window, cx);
-    }
-
-    fn replace_and_mark_text_in_range(
-        &mut self,
-        _: Option<Range<usize>>,
-        text: &str,
-        caret: Option<Range<usize>>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.type_into_narrowing(text, Some(caret), window, cx);
-    }
-
-    // Where the IME shows what it composes: at the end of the field it goes on in, the column's own, not
-    // the one it was last shown at.
-    fn bounds_for_range(
-        &mut self,
-        _: Range<usize>,
-        _: Bounds<Pixels>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Option<Bounds<Pixels>> {
-        let id = self.front.read(cx).state.active_id();
-        let input = self.front.read(cx).narrow_fields.get(&id)?.input.clone();
-        input.update(cx, |input, cx| {
-            let end = input.value().encode_utf16().count();
-            input.bounds_for_range(end..end, input.text_bounds()?, window, cx)
-        })
-    }
-
-    fn character_index_for_point(&mut self, _: Point<Pixels>, _: &mut Window, _: &mut Context<Self>) -> Option<usize> {
-        None
     }
 }

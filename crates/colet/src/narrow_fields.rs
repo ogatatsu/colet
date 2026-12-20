@@ -12,7 +12,7 @@ use gpui_kit::*;
 use crate::words;
 use crate::{
     app::Colet,
-    state::{ColumnId, Kind, narrow_words, room_for_a_word},
+    state::{ColumnId, Kind, narrow_words},
     theme::ActivePalette,
 };
 
@@ -141,17 +141,7 @@ impl Colet {
         let id = self.front.read(cx).state.active_id();
         self.sync_narrow_fields(window, cx);
         let Some(input) = self.front.read(cx).narrow_fields.input(id) else { return };
-        input.update(cx, |input, cx| {
-            let held = room_for_a_word(&input.value());
-            input.set_value(held, window, cx);
-            input.focus(window, cx);
-            match marked {
-                Some(caret) => input.replace_and_mark_text_in_range(None, text, caret, window, cx),
-                None => input.replace_text_in_range(None, text, window, cx),
-            }
-        });
-        // The IME's panel goes on under the field's caret, now the field's to tell.
-        window.invalidate_character_coordinates();
+        crate::columns::put_in_field(&input, text, marked, window, cx);
         self.changed(cx);
     }
 

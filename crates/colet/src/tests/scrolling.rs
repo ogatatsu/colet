@@ -79,8 +79,7 @@ fn widens_a_column_by_an_edge_astride_its_border_even_past_it(cx: &mut TestAppCo
     // Above the columns' scrollbar along the bottom, which keeps its presses.
     assert!(edge.bottom() <= column.bottom() - px(8.), "{edge:?} {column:?}");
     let past = point(column.right() + px(1.), edge.center().y);
-    ui.act(cx, |window, cx| window.drag(past, point(past.x + px(40.), past.y), cx));
-    settle(cx);
+    ui.drag(cx, past, point(past.x + px(40.), past.y));
     assert_eq!(ui.read(cx, |v| v.widths.column), before + 40.);
 }
 
@@ -107,8 +106,7 @@ fn leaves_the_edge_of_a_column_scrolled_out_of_view_unpressable(cx: &mut TestApp
         })
     });
     let at = hidden.expect("an edge scrolled out of view");
-    ui.act(cx, |window, cx| window.drag(at, point(at.x + px(40.), at.y), cx));
-    settle(cx);
+    ui.drag(cx, at, point(at.x + px(40.), at.y));
     assert_eq!(ui.read(cx, |v| v.widths.column), before);
 }
 
@@ -334,10 +332,14 @@ fn keeps_the_last_column_at_the_right_edge_as_a_width_is_dragged(cx: &mut TestAp
     // The columns' width, both ways. Home's edge is there only while it is out, pushing the columns aside.
     for by in [60., -60.] {
         let edge = ui.act(cx, |window, _| window.within(("column", last)).find("column-resizer").bounds().center());
-        ui.act(cx, |window, cx| window.drag(edge, point(edge.x + px(by), edge.y), cx));
+        let before = ui.read(cx, |v| v.widths.column);
+        ui.drag(cx, edge, point(edge.x + px(by), edge.y));
+        // The edge lies on the window's: dragged out past it, the window hears nothing; drawn in, it narrows.
+        if by < 0. {
+            assert_eq!(ui.read(cx, |v| v.widths.column), before + by);
+        }
         let room = room_past_last(&ui, cx);
         assert!(room.abs() < 1., "{by}: {room}");
-        settle(cx);
     }
 }
 

@@ -623,6 +623,27 @@ impl Ui {
         settle(cx);
     }
 
+    /// Drags from `from` to `to` as a hand does: the press, the moves and the release each events of
+    /// their own, with what the press set off run before the pointer moves. It moves there by steps, as
+    /// the library's drag does, so a drag past the window's edge goes as far as the window hears it.
+    fn drag(&self, cx: &mut TestAppContext, from: gpui_kit::Point<gpui_kit::Pixels>, to: gpui_kit::Point<gpui_kit::Pixels>) {
+        use gpui_kit::{MouseButton, test::TestEventExt};
+        self.act(cx, |window, cx| {
+            window.pointer_move(from, None, cx);
+            window.pointer_down(from, MouseButton::Left, cx);
+        });
+        cx.run_until_parked();
+        self.act(cx, |window, cx| {
+            for step in 1..=8 {
+                let part = step as f32 / 8.;
+                window.pointer_move(point(from.x + (to.x - from.x) * part, from.y + (to.y - from.y) * part), Some(MouseButton::Left), cx);
+            }
+        });
+        cx.run_until_parked();
+        self.act(cx, |window, cx| window.pointer_up(to, MouseButton::Left, cx));
+        settle(cx);
+    }
+
     fn click_with(&self, cx: &mut TestAppContext, id: impl Into<ElementId>, modifiers: Modifiers) {
         let id = id.into();
         self.act(cx, |window, cx| window.click_with_modifiers(id, modifiers, cx));

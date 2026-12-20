@@ -13,8 +13,10 @@ use gpui_kit::*;
 use crate::words;
 use crate::{
     app::*,
+    columns::ColumnsEvent,
     metrics::{self, scaled},
     stops::Stop,
+    tabs::Front,
     theme::ActivePalette,
     view::*,
 };
@@ -191,9 +193,12 @@ impl Colet {
             })
             .into_any_element()
     }
+}
 
+/// Where to start, drawn by the tab in front in the columns' place.
+impl Front {
     /// The examples to search for, while nothing is searched or opened.
-    pub(crate) fn home_hint(&self, window: &Window, cx: &App) -> AnyElement {
+    pub(crate) fn home_hint(&self, colet: &Colet, window: &Window, cx: &App) -> AnyElement {
         let p = cx.palette();
         div()
             .absolute()
@@ -219,11 +224,8 @@ impl Colet {
                     .gap_1p5()
                     .child(div().text_color(p.accent).font_family(metrics::FONT_CODE).child(query))
                     .child(label)
-                    .on_click(self.listener(move |this, _, window, cx| {
-                        let filter = this.chosen_filter(cx);
-                        this.search_for(query, filter, window, cx)
-                    }));
-                self.ringed(button, Stop::Hint(query.to_string()), RingAt::Round, window, cx)
+                    .on_click(self.tell(move |_: &ClickEvent| ColumnsEvent::SearchFor(query)));
+                colet.ringed(button, Stop::Hint(query.to_string()), RingAt::Round, window, cx)
             })))
             .into_any_element()
     }

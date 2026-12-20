@@ -4,6 +4,7 @@
 use std::{
     cell::RefCell,
     collections::{HashMap, HashSet},
+    rc::Rc,
 };
 
 use colet_core::entry::{Order, Sort};
@@ -107,7 +108,7 @@ pub enum FilterTool {
 /// the window's dialog opens.
 #[derive(Default)]
 pub struct Stops {
-    handles: RefCell<HashMap<Stop, FocusHandle>>,
+    handles: Rc<RefCell<HashMap<Stop, FocusHandle>>>,
     /// Asked for since the last frame began.
     asked: RefCell<HashSet<Stop>>,
 }
@@ -125,9 +126,9 @@ impl Stops {
         self.handles.borrow().get(stop).cloned()
     }
 
-    /// The keys are on one of the stops.
-    pub fn has_keys(&self, window: &Window) -> bool {
-        self.handles.borrow().values().any(|handle| handle.is_focused(window))
+    /// What tells whether the keys are on one of the stops, as they are when it is asked, not as drawn.
+    pub fn keys(&self) -> StopKeys {
+        StopKeys(self.handles.clone())
     }
 
     /// The keys are on a choice of a radio group, whichever group.
@@ -139,7 +140,16 @@ impl Stops {
     /// kept.
     pub fn begin_frame(&mut self, window: &Window) {
         let asked = std::mem::take(self.asked.get_mut());
-        self.handles.get_mut().retain(|stop, handle| asked.contains(stop) || handle.is_focused(window));
+        self.handles.borrow_mut().retain(|stop, handle| asked.contains(stop) || handle.is_focused(window));
+    }
+}
+
+/// Whether the keys are on one of the stops: see [`Stops::keys`].
+pub struct StopKeys(Rc<RefCell<HashMap<Stop, FocusHandle>>>);
+
+impl StopKeys {
+    pub fn has_keys(&self, window: &Window) -> bool {
+        self.0.borrow().values().any(|handle| handle.is_focused(window))
     }
 }
 
