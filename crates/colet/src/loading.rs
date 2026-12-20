@@ -427,7 +427,7 @@ impl Colet {
                 let count = if offset > 0 {
                     PAGE
                 } else {
-                    let in_sight = crate::columns::rows_in_sight(self.scrolls.rows.handle(id), c.entries.len()).unwrap_or(0);
+                    let in_sight = self.scrolls.rows.rows_in_sight(id).unwrap_or(0);
                     let keep: HashSet<&Path> = c.selected.iter().chain(&c.focused).chain(&c.highlight).map(PathBuf::as_path).collect();
                     let last_kept = c.entries.iter().rposition(|e| keep.contains(e.path.as_path()));
                     reread_count(c.entries.len(), last_kept, in_sight)

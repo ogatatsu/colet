@@ -185,6 +185,32 @@ fn loads_the_next_page_of_results_as_the_list_nears_its_end(cx: &mut TestAppCont
 }
 
 #[gpui_kit::test]
+fn reads_again_on_a_refresh_the_pages_of_the_results_in_sight(cx: &mut TestAppContext) {
+    let results: Vec<Entry> = (0..1200).map(|i| file(&format!(r"D:ile{i:04}.txt"))).collect();
+    let fake = Arc::new(Fake::default().with_results(results));
+    let ui = open(cx, fake.clone());
+    ui.input(cx, "file");
+    let id = ui.read(cx, |v| v.state.columns[1].id);
+    let handle = ui.view.update(cx, |v, _| v.list_handle(id));
+    handle.scroll_to_item(499, ScrollStrategy::Bottom);
+    settle(cx);
+    ui.act(cx, |_, _| ());
+    settle(cx);
+    assert_eq!(ui.read(cx, |v| v.state.columns[1].entries.len()), 1000);
+    // Far into the second page, picking nothing there: the first two pages hold the rows in sight.
+    handle.scroll_to_item(900, ScrollStrategy::Center);
+    ui.act(cx, |_, _| ());
+    settle(cx);
+    let pages = |offset: usize| fake.searches.lock().unwrap().iter().filter(|(_, o)| *o == offset).count();
+    let (first, second) = (pages(0), pages(500));
+    ui.press(cx, "f5");
+    // Read again from the first in one search reaching past them, not a page that leaves them to be
+    // read in again after it.
+    assert_eq!((pages(0), pages(500)), (first + 1, second));
+    assert_eq!(ui.read(cx, |v| v.state.columns[1].entries.len()), 1000);
+}
+
+#[gpui_kit::test]
 fn narrows_the_results_by_name_through_everything_keeping_the_one_picked(cx: &mut TestAppContext) {
     let fake = Arc::new(Fake::default().with_results(vec![file(r"D:\alpha.txt"), file(r"D:\beta.txt"), file(r"D:\alphabet.txt")]));
     let ui = open(cx, fake.clone());

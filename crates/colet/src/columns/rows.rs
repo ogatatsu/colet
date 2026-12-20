@@ -12,6 +12,7 @@ use crate::{
     folder_line::folder_line,
     home::{HomeDrag, HomeGhost, movable},
     metrics::{self, Scale, scaled},
+    scrolls::InSight,
     state::{ColumnId, HomeKey, Kind},
     theme::ActivePalette,
     view::*,
@@ -573,12 +574,17 @@ impl Colet {
     }
 
     /// The rows of a folder or the results: only those in sight are drawn, and the results load their
-    /// next page as the list nears the end of what it has (see [`next_page_at_end`]).
+    /// next page as the list nears the end of what it has (see [`RowsInSight`]).
     pub(crate) fn column_rows(&mut self, index: usize, marked: bool, keys: bool, cx: &mut Context<Self>) -> AnyElement {
         let p = cx.palette();
         let c = &self.state.columns[index];
         let (id, count) = (c.id, c.entries.len());
         let more_to_come = c.kind == Kind::Search && count < c.total;
+        // How many rows the results have in sight, which a reload reads as many of again, and their next page.
+        let in_sight = (c.kind == Kind::Search).then(|| RowsInSight {
+            noted: self.scrolls.rows.in_sight(id).clone(),
+            next_page: more_to_come.then(|| (id, cx.entity().downgrade())),
+        });
         let view = cx.entity();
         let handle = self.list_handle(id);
         // Draws the rows asked for and nothing else: it can be called for any range, to measure as well.
@@ -592,6 +598,7 @@ impl Colet {
             })
         })
         .track_scroll(&handle)
+        .when_some(in_sight, |list, in_sight| list.with_decoration(in_sight))
         .size_full()
         .p_1()
         // The last row scrolls clear of the columns' scrollbar laid over the bottom.
@@ -608,7 +615,6 @@ impl Colet {
             .min_h_0()
             .relative()
             .child(list)
-            .when(more_to_come, |d| d.child(next_page_at_end(id, count, &handle, cx)))
             // Clear of the half of the edge that falls inside.
             .child(div().absolute().top_0().bottom_0().left_0().right(scaled(RESIZER_WIDTH / 2.)).child(scrollbar(
                 gpui_kit::base::Scrollbar::vertical(&handle),
@@ -622,36 +628,35 @@ impl Colet {
 /// How near the end of what a search's list has its last row in sight brings the next page.
 pub(crate) const PAGE_AHEAD: usize = 50;
 
-/// How many of the `count` rows the list laid out last are in sight or above them; `None` before it is
-/// laid out.
-pub(crate) fn rows_in_sight(handle: &UniformListScrollHandle, count: usize) -> Option<usize> {
-    let state = handle.0.borrow();
-    let size = state.last_item_size?;
-    // A row's height as laid out, not as set: it follows the text's size.
-    let row = size.contents.height / count.max(1) as f32;
-    if row <= px(0.) {
-        return None;
-    }
-    Some(((-state.base_handle.offset().y + size.item.height) / row).ceil().max(0.) as usize)
+/// Laid on the results' list, it hears from the list each frame which of its rows are in sight, as the
+/// list has just scrolled them, a row moved to by the keys too, and notes how many are in sight or above
+/// them. With more to come, it asks for the next page of the results `id` once those come within
+/// [`PAGE_AHEAD`] of the end of what the list has: after the frame, so the rows themselves are only drawn,
+/// and [`Colet::more`] asks for nothing while one is on its way. It draws nothing.
+struct RowsInSight {
+    noted: InSight,
+    next_page: Option<(ColumnId, WeakEntity<Colet>)>,
 }
 
-/// Asks for the next page of the results `id` once the rows in sight come within [`PAGE_AHEAD`] of the
-/// `count` it has. Placed after the list, it reads the list's scroll as the list has just laid it out, a
-/// row moved to by the keys too, so the rows themselves are only drawn; the page is asked for after the
-/// frame, and [`Colet::more`] asks for nothing while one is on its way.
-fn next_page_at_end(id: ColumnId, count: usize, handle: &UniformListScrollHandle, cx: &mut Context<Colet>) -> impl IntoElement {
-    let (handle, view) = (handle.clone(), cx.entity().downgrade());
-    canvas(
-        move |_, _, cx| {
-            let Some(in_sight) = rows_in_sight(&handle, count) else { return };
-            if in_sight + PAGE_AHEAD >= count {
-                cx.defer(move |cx| {
-                    view.update(cx, |this, cx| this.more(id, cx)).ok();
-                });
-            }
-        },
-        |_, _, _, _| {},
-    )
-    .absolute()
-    .size_0()
+impl UniformListDecoration for RowsInSight {
+    fn compute(
+        &self,
+        visible: Range<usize>,
+        _: Bounds<Pixels>,
+        _: Point<Pixels>,
+        _: Pixels,
+        count: usize,
+        _: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
+        self.noted.set(visible.end);
+        if let Some((id, view)) = self.next_page.clone()
+            && visible.end + PAGE_AHEAD >= count
+        {
+            cx.defer(move |cx| {
+                view.update(cx, |this, cx| this.more(id, cx)).ok();
+            });
+        }
+        Empty.into_any_element()
+    }
 }

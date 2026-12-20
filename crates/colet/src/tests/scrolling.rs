@@ -596,7 +596,8 @@ fn turns_the_wheel_with_shift_to_send_the_columns_sideways_leaving_the_rows_unde
         }
     }
     let column = ui.read(cx, |v| v.state.columns.iter().find(|c| c.path == chain[7]).unwrap().id);
-    let rows = |ui: &Ui, cx: &mut TestAppContext| ui.read(cx, |v| v.scrolls.rows.handles[&column].0.borrow().base_handle.offset().y);
+    let rows =
+        |ui: &Ui, cx: &mut TestAppContext| ui.read(cx, |v| gpui_kit::base::ScrollbarHandle::offset(&v.scrolls.rows.handles[&column]).y);
     let columns = |ui: &Ui, cx: &mut TestAppContext| ui.read(cx, |v| v.scrolls.sideways.scroll.offset().x);
     let wheel = |ui: &Ui, cx: &mut TestAppContext, x: f32, y: f32| {
         ui.act(cx, |window, cx| window.scroll(("column", column), ScrollDelta::Lines(point(x, y)), cx));
