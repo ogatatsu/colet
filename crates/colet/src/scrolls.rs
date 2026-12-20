@@ -7,9 +7,15 @@ use std::{
     rc::Rc,
 };
 
-use gpui_kit::{ScrollHandle, UniformListScrollHandle};
+use gpui_kit::{ScrollHandle, ScrollStrategy, UniformListScrollHandle};
 
-use crate::{reveal::Sideways, state::ColumnId};
+use crate::{
+    home::home_groups,
+    reveal::Sideways,
+    settings::Settings,
+    state::{ColumnId, Kind},
+    tabs::Front,
+};
 
 #[derive(Default)]
 pub struct Scrolls {
@@ -69,5 +75,34 @@ impl RowScrolls {
         self.handles.retain(|id, _| live.contains(id));
         self.scrolled_to.retain(|id, _| live.contains(id));
         self.in_sight.retain(|id, _| live.contains(id));
+    }
+}
+
+impl Front {
+    /// Keeps the focused row of each column in sight, once it is listed; home's rows stand under the
+    /// headings `settings` group them by.
+    pub fn scroll_rows(&mut self, settings: &Settings) {
+        for c in &self.state.columns {
+            let Some(path) = c.focused.as_ref().or(c.highlight.as_ref()) else { continue };
+            if self.scrolls.rows.scrolled_to.get(&c.id) == Some(path) {
+                continue;
+            }
+            let Some(index) = c.entries.iter().position(|e| &e.path == path) else { continue };
+            if c.kind == Kind::Home {
+                let mut row = 0;
+                for (_, entries) in home_groups(settings, &c.entries) {
+                    row += 1; // The heading is a child of the same scroll container.
+                    if let Some(at) = entries.iter().position(|e| &e.path == path) {
+                        self.scrolls.home.scroll_to_item(row + at);
+                        break;
+                    }
+                    row += entries.len();
+                }
+            } else {
+                let handle = self.scrolls.rows.handle(c.id);
+                handle.scroll_to_item(index, ScrollStrategy::Nearest);
+            }
+            self.scrolls.rows.scrolled_to.insert(c.id, path.clone());
+        }
     }
 }

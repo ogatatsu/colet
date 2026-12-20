@@ -20,7 +20,7 @@ use crate::{
     crumbs::Trail,
     dialogs::Dialog,
     history::HistoryPanel,
-    home::{HomeDragging, home_groups},
+    home::HomeDragging,
     icons::Icons,
     kept_file::{File, Loaded, SaveError, Saves},
     loading::Loading,
@@ -442,7 +442,7 @@ impl Colet {
         let colet = cx.entity();
         this._subscriptions.push(cx.observe_in(&colet, window, |this, _, window, cx| {
             this.sync_narrow_fields(window, cx);
-            this.scroll_rows();
+            this.front.scroll_rows(this.stored.settings());
             this.sync_dialog(window, cx);
         }));
         // Tab, a click or a closing overlay bringing the keys to home or the columns makes that the column
@@ -477,7 +477,7 @@ impl Colet {
             }
         }));
         this.sync_narrow_fields(window, cx);
-        this.scroll_rows();
+        this.front.scroll_rows(this.stored.settings());
         crate::theme::set_zoom(this.stored.settings().zoom, cx);
         this.focus_search(window, cx);
         this.sync(cx);
@@ -873,34 +873,6 @@ impl Colet {
         self.address.update(cx, |address, cx| address.close(cx));
         if keys {
             self.come_back_to_active(window, cx);
-        }
-    }
-
-    // ---- Scrolling ----
-
-    /// Keeps the focused row of each column in sight, once it is listed.
-    pub fn scroll_rows(&mut self) {
-        for c in &self.front.state.columns {
-            let Some(path) = c.focused.as_ref().or(c.highlight.as_ref()) else { continue };
-            if self.front.scrolls.rows.scrolled_to.get(&c.id) == Some(path) {
-                continue;
-            }
-            let Some(index) = c.entries.iter().position(|e| &e.path == path) else { continue };
-            if c.kind == Kind::Home {
-                let mut row = 0;
-                for (_, entries) in home_groups(self.stored.settings(), &c.entries) {
-                    row += 1; // The heading is a child of the same scroll container.
-                    if let Some(at) = entries.iter().position(|e| &e.path == path) {
-                        self.front.scrolls.home.scroll_to_item(row + at);
-                        break;
-                    }
-                    row += entries.len();
-                }
-            } else {
-                let handle = self.front.scrolls.rows.handle(c.id);
-                handle.scroll_to_item(index, ScrollStrategy::Nearest);
-            }
-            self.front.scrolls.rows.scrolled_to.insert(c.id, path.clone());
         }
     }
 }

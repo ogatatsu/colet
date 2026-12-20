@@ -411,7 +411,7 @@ impl Colet {
         let request = self.loading.update(cx, |loading, _| loading.start(id));
         self.front.state.load(id, request, quiet);
         let c = &self.front.state.columns[index];
-        let sort = self.order_of(c);
+        let sort = self.front.state.order_of(c, self.stored.sorts());
         let job = match c.kind {
             Kind::Home => Job::Home(self.stored.settings().clone()),
             Kind::Search => {

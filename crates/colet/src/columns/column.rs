@@ -468,7 +468,8 @@ impl Colet {
         let p = cx.palette();
         let c = &self.front.state.columns[index];
         let id = c.id;
-        let (order, own) = (self.order_of(c), self.own_order(c).is_some());
+        let (order, own) =
+            (self.front.state.order_of(c, self.stored.sorts()), self.front.state.own_order(c, self.stored.sorts()).is_some());
         let open = self.column_sort_open() == Some(id);
         let label = words::column::sort_order(words::order(order), own);
         let button = Button::new(("column-sort", id))
@@ -509,7 +510,7 @@ impl Colet {
         let p = cx.palette();
         let c = &self.front.state.columns[index];
         let id = c.id;
-        let order = self.order_of(c);
+        let order = self.front.state.order_of(c, self.stored.sorts());
         let check_all = (c.kind != Kind::Home).then(|| self.check_all(index, cx));
         let search = c.kind == Kind::Search;
         let heading = |by: Sort, name: &'static str| {

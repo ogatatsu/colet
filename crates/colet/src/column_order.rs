@@ -8,7 +8,8 @@ use crate::words;
 use crate::{
     app::Colet,
     menus::{Line, Popup, choice},
-    state::{Column, ColumnId, Kind},
+    sorts::Sorts,
+    state::{Column, ColumnId, Kind, State},
 };
 
 /// What a line of a column's order's menu does.
@@ -23,25 +24,33 @@ pub enum OrderCommand {
     Unsort(ColumnId),
 }
 
-impl Colet {
+/// The order a tab's columns are listed in, given `sorts`, the folders' orders kept for every tab.
+impl State {
     /// The order the column `c` is listed in: its own, or the default.
-    pub fn order_of(&self, c: &Column) -> Order {
-        self.own_order(c).unwrap_or_default()
+    pub fn order_of(&self, c: &Column, sorts: &Sorts) -> Order {
+        self.own_order(c, sorts).unwrap_or_default()
     }
 
     /// The order the column `c` is given apart from the default: its folder's, kept for every tab, or the
     /// search results', this tab's own.
-    pub fn own_order(&self, c: &Column) -> Option<Order> {
+    pub fn own_order(&self, c: &Column, sorts: &Sorts) -> Option<Order> {
         match c.kind {
             Kind::Home => None,
-            Kind::Search => (self.front.state.search_order != Order::default()).then_some(self.front.state.search_order),
-            Kind::Folder => self.stored.sorts().folder(&c.path),
+            Kind::Search => (self.search_order != Order::default()).then_some(self.search_order),
+            Kind::Folder => sorts.folder(&c.path),
         }
     }
 
     /// The order of the column `id`, or the default when it is gone.
+    fn order_for(&self, id: ColumnId, sorts: &Sorts) -> Order {
+        self.index_of(id).map(|index| self.order_of(&self.columns[index], sorts)).unwrap_or_default()
+    }
+}
+
+impl Colet {
+    /// The order of the column `id` in the tab in front, or the default when it is gone.
     fn order_for(&self, id: ColumnId) -> Order {
-        self.front.state.index_of(id).map(|index| self.order_of(&self.front.state.columns[index])).unwrap_or_default()
+        self.front.state.order_for(id, self.stored.sorts())
     }
 
     /// Sorts the column `id` by `by`, keeping the way it runs.
@@ -74,7 +83,13 @@ impl Colet {
             self.overlays.forget_popup();
         }
         let orders = |this: &Self| -> Vec<(ColumnId, Order)> {
-            this.front.state.columns.iter().filter(|c| c.kind != Kind::Home).map(|c| (c.id, this.order_of(c))).collect()
+            this.front
+                .state
+                .columns
+                .iter()
+                .filter(|c| c.kind != Kind::Home)
+                .map(|c| (c.id, this.front.state.order_of(c, this.stored.sorts())))
+                .collect()
         };
         let before = orders(self);
         if let Some(index) = self.front.state.index_of(id) {
@@ -84,7 +99,7 @@ impl Colet {
                 self.front.state.search_order = order;
                 // The tab keeps it between starts.
                 self.keep_tabs(cx);
-            } else if own != self.own_order(c) {
+            } else if own != self.front.state.own_order(c, self.stored.sorts()) {
                 let path = c.path.clone();
                 self.update_sorts(|sorts| sorts.set_folder(&path, own), cx);
             }
@@ -117,7 +132,7 @@ impl Colet {
     pub(crate) fn order_lines(&self, id: ColumnId) -> Vec<Line> {
         let Some(column) = self.front.state.index_of(id).map(|i| &self.front.state.columns[i]) else { return Vec::new() };
         let target = column.id;
-        let sort = self.order_of(column);
+        let sort = self.front.state.order_of(column, self.stored.sorts());
         // By location only the search results, whose items are in all sorts of folders.
         let search = column.kind == Kind::Search;
         let mut lines: Vec<Line> = Sort::ALL
@@ -134,7 +149,7 @@ impl Colet {
         let first = sort.folders_first;
         lines.push(choice("folders-first", words::column::folders_first(), OrderCommand::FoldersFirst(target, !first), first).grouped());
         // A column given its own order goes back to the default from here.
-        let own = self.own_order(column).is_some();
+        let own = self.front.state.own_order(column, self.stored.sorts()).is_some();
         lines.push(
             Line { off: (!own).then_some(""), ..choice("unsort", words::column::unsort(), OrderCommand::Unsort(target), false) }.grouped(),
         );
@@ -149,5 +164,37 @@ impl Colet {
             OrderCommand::FoldersFirst(target, first) => self.set_folders_first(target, first, cx),
             OrderCommand::Unsort(id) => self.set_order(id, Order::default(), cx),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::{ColumnId, Kind, Order, Sort, Sorts, State};
+
+    #[test]
+    fn lists_a_folder_in_its_kept_order_and_the_results_in_the_tab_s_own() {
+        let mut state = State::opening(Path::new(r"D:\a"), true);
+        let mut sorts = Sorts::default();
+        let folder = state.columns.iter().find(|c| c.kind == Kind::Folder && c.path == Path::new(r"D:\a")).unwrap().id;
+        let column = |state: &State, id| state.columns[state.index_of(id).unwrap()].clone();
+        // Nothing kept: the default, and no order of its own.
+        assert_eq!(state.own_order(&column(&state, folder), &sorts), None);
+        assert_eq!(state.order_for(folder, &sorts), Order::default());
+        // The folder's order is kept for it whatever case its path is written in.
+        let by_size = Order { by: Sort::Size, descending: true, ..Order::default() };
+        sorts.set_folder(Path::new(r"d:\A"), Some(by_size));
+        assert_eq!(state.own_order(&column(&state, folder), &sorts), Some(by_size));
+        assert_eq!(state.order_for(folder, &sorts), by_size);
+        // Home has none; a column gone takes the default.
+        assert_eq!(state.own_order(&state.columns[0].clone(), &sorts), None);
+        assert_eq!(state.order_for(ColumnId::MAX, &sorts), Order::default());
+        // The results go by the tab's own order, not by the folders'.
+        let mut results = column(&state, folder);
+        results.kind = Kind::Search;
+        assert_eq!(state.own_order(&results, &sorts), None);
+        state.search_order = by_size;
+        assert_eq!(state.order_of(&results, &sorts), by_size);
     }
 }
