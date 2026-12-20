@@ -18,6 +18,7 @@ use crate::{
     home::{FavoriteDialog, SavedSearchDialog},
     metrics::{self, Scale, scaled},
     ops::NameDialog,
+    preferences::PreferencesDialog,
     search_filters::FiltersDialog,
     stops::{Stop, Stops},
     theme::{ActivePalette, Palette},
@@ -34,8 +35,8 @@ pub enum Dialog {
     EditFavorite(Entity<FavoriteDialog>),
     /// The search filters, to add to, put in order, edit or delete: their own.
     Filters(Entity<FiltersDialog>),
-    /// The theme, the display, and what shows.
-    Preferences,
+    /// The language, the theme, the display, and what shows: their own.
+    Preferences(Entity<PreferencesDialog>),
     /// The keys, listed.
     Shortcuts,
     /// The files to open together, asked about first when they are many.
@@ -50,7 +51,7 @@ impl Dialog {
             Dialog::EditSearch(dialog) => dialog.read(cx).fields(),
             Dialog::EditFavorite(dialog) => dialog.read(cx).fields(),
             Dialog::Filters(dialog) => dialog.read(cx).fields(),
-            Dialog::Preferences | Dialog::Shortcuts | Dialog::Open { .. } => Vec::new(),
+            Dialog::Preferences(_) | Dialog::Shortcuts | Dialog::Open { .. } => Vec::new(),
         }
     }
 }
@@ -269,18 +270,6 @@ pub(crate) fn radio_group<T: 'static>(
 }
 
 impl Colet {
-    /// `choices` as a [`radio_group`] in a dialog Colet draws itself.
-    pub(crate) fn radio_group(
-        &self,
-        id: &'static str,
-        label: &'static str,
-        choices: Vec<Choice<Colet>>,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        radio_group(&self.stops.clone(), id, label, choices, window, cx)
-    }
-
     /// Opens `dialog`, a dialog of its own, as `wrap` holds it, and hears it until it closes: `keep` keeps
     /// the changes it asks, and Colet closes it and opens its fields' menus.
     pub(crate) fn open_own_dialog<T, C>(
@@ -372,7 +361,7 @@ impl Colet {
             Dialog::EditFavorite(dialog) => dialog.update(cx, |dialog, cx| dialog.parts(&look, window, cx)),
             Dialog::EditSearch(dialog) => dialog.update(cx, |dialog, cx| dialog.parts(&look, window, cx)),
             Dialog::Filters(dialog) => dialog.update(cx, |dialog, cx| dialog.parts(&look, window, cx)),
-            Dialog::Preferences => self.preferences_dialog(window, cx),
+            Dialog::Preferences(dialog) => dialog.update(cx, |dialog, cx| dialog.parts(window, cx)),
             Dialog::Shortcuts => self.shortcuts_dialog(cx),
             Dialog::Open { paths } => {
                 let count = paths.len();

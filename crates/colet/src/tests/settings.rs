@@ -45,7 +45,7 @@ fn opens_the_preferences_with_the_language_taking_the_keys(cx: &mut TestAppConte
     let ui = open(cx, fake.clone());
     ui.input(cx, "x");
     ui.click(cx, "preferences");
-    assert!(ui.read(cx, |v| matches!(v.overlays.dialog(), Some(crate::dialogs::Dialog::Preferences))));
+    assert!(ui.read(cx, |v| matches!(v.overlays.dialog(), Some(crate::dialogs::Dialog::Preferences(_)))));
     // The language chosen, the first group, takes the keys, there being no field to type in.
     assert!(ui.act(cx, |window, cx| ui.view.update(cx, |v, cx| v.stop(Stop::Language(Language::System), cx).is_focused(window))));
     ui.click(cx, "close-preferences");
@@ -299,5 +299,5 @@ fn leaves_the_keys_shut_over_a_menu_or_another_dialog(cx: &mut TestAppContext) {
     ui.press(cx, "escape");
     ui.click(cx, "preferences");
     ui.press(cx, "ctrl-/");
-    assert!(ui.read(cx, |v| matches!(v.overlays.dialog(), Some(crate::dialogs::Dialog::Preferences))));
+    assert!(ui.read(cx, |v| matches!(v.overlays.dialog(), Some(crate::dialogs::Dialog::Preferences(_)))));
 }

@@ -33,29 +33,32 @@ impl Colet {
         }
     }
 
-    /// The keys, under a heading for each kind of work. Each line reads as a menu's does: what it does
-    /// first, in the text's own color, and its key after it, faint, so the list is scanned for the work.
-    /// The headings stand over the lines, in the text's color and heavier.
-    pub(crate) fn shortcuts_dialog(&mut self, cx: &mut Context<Self>) -> DialogParts {
-        let p = cx.palette();
-        // One by one: an array of them all would lie whole on the stack, past what a debug build has.
-        let content = div().flex().flex_col().gap_3().text_xs().children(words::shortcuts::shortcuts().iter().map(|&(heading, keys)| {
-            div().flex().flex_col().gap_1().child(div().text_color(p.text).font_weight(FontWeight::SEMIBOLD).child(heading)).children(
-                keys.iter().map(|&(key, what)| {
-                    div()
-                        .flex()
-                        .gap_3()
-                        // Wrapped in the room left, rather than cut at the dialog's edge.
-                        .child(div().flex_1().min_w_0().text_color(p.text).child(what))
-                        // As wide as the longest key, so none wraps, and the keys start on one line.
-                        .child(div().w(scaled(KEYS_WIDTH)).flex_none().text_color(p.text_muted).child(key))
-                }),
-            )
-        }));
-        let buttons = vec![(
-            "close-shortcuts",
-            push("close-shortcuts", words::close(), false, true).on_click(cx.listener(|this, _, window, cx| this.close_dialog(window, cx))),
-        )];
-        (words::shortcuts::keys(), content, buttons)
+    /// The keys, listed, the dialog closed by its button.
+    pub(crate) fn shortcuts_dialog(&self, cx: &mut Context<Self>) -> DialogParts {
+        shortcuts_parts(cx.listener(|this, _, window, cx| this.close_dialog(window, cx)), cx)
     }
+}
+
+/// The keys, under a heading for each kind of work, the dialog closed by `close`. Each line reads as a menu's
+/// does: what it does first, in the text's own color, and its key after it, faint, so the list is scanned for
+/// the work. The headings stand over the lines, in the text's color and heavier. It reads nothing of Colet's,
+/// nor keeps anything, so it is drawn afresh rather than an entity of its own.
+fn shortcuts_parts(close: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static, cx: &App) -> DialogParts {
+    let p = cx.palette();
+    // One by one: an array of them all would lie whole on the stack, past what a debug build has.
+    let content = div().flex().flex_col().gap_3().text_xs().children(words::shortcuts::shortcuts().iter().map(|&(heading, keys)| {
+        div().flex().flex_col().gap_1().child(div().text_color(p.text).font_weight(FontWeight::SEMIBOLD).child(heading)).children(
+            keys.iter().map(|&(key, what)| {
+                div()
+                    .flex()
+                    .gap_3()
+                    // Wrapped in the room left, rather than cut at the dialog's edge.
+                    .child(div().flex_1().min_w_0().text_color(p.text).child(what))
+                    // As wide as the longest key, so none wraps, and the keys start on one line.
+                    .child(div().w(scaled(KEYS_WIDTH)).flex_none().text_color(p.text_muted).child(key))
+            }),
+        )
+    }));
+    let buttons = vec![("close-shortcuts", push("close-shortcuts", words::close(), false, true).on_click(close))];
+    (words::shortcuts::keys(), content, buttons)
 }
