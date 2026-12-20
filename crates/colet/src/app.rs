@@ -341,6 +341,9 @@ pub struct Colet {
     pub wake: Wake,
     /// Colet itself, for the handlers of what is drawn outside its own render: the tab's columns.
     this: WeakEntity<Colet>,
+    /// The fields, the scrolls and the dialog are asked to follow what changed, once the update asking
+    /// it is done: see [`Colet::settle`].
+    settling: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -447,6 +450,7 @@ impl Colet {
             history,
             quick_looked: None,
             wake,
+            settling: false,
             _subscriptions: subscriptions,
         };
         for problem in [problem, sorts_problem].into_iter().flatten() {
@@ -458,14 +462,6 @@ impl Colet {
         let address = this.address.read(cx).field().clone();
         cx.palette().style_input(&address, cx);
         this.restore_tabs(window, cx);
-        // The window's dialog, the columns' fields and their scrolls follow `dialog` and the columns as each
-        // change to Colet settles, before it is drawn.
-        let colet = cx.entity();
-        this._subscriptions.push(cx.observe_in(&colet, window, |this, _, window, cx| {
-            this.sync_narrow_fields(window, cx);
-            this.front.update(cx, |front, _| front.scroll_rows(this.stored.settings()));
-            this.sync_dialog(window, cx);
-        }));
         // Tab, a click or a closing overlay bringing the keys to home or the columns makes that the column
         // worked in.
         let (home, columns) = (this.home_focus.clone(), this.columns_focus.clone());
@@ -580,7 +576,32 @@ impl Colet {
         self.sync(cx);
         self.follow_quick_look(cx);
         self.keep_tabs(cx);
+        self.settle(cx);
         cx.notify();
+    }
+
+    /// The columns' fields, their scrolls and the window's dialog follow what changed, once the update
+    /// that changed it is done and before the frame is drawn: they need the window, which an update of
+    /// Colet's alone does not have. Asked again before it is done, it is done once.
+    pub(crate) fn settle(&mut self, cx: &mut Context<Self>) {
+        if std::mem::replace(&mut self.settling, true) {
+            return;
+        }
+        let (colet, id) = (cx.weak_entity(), cx.entity_id());
+        cx.defer(move |cx| {
+            let settled = cx.with_window(id, |window, cx| colet.update(cx, |this, cx| this.settle_now(window, cx)));
+            // With no window to settle in, the next change asks again.
+            if settled.is_none() {
+                colet.update(cx, |this, _| this.settling = false).ok();
+            }
+        });
+    }
+
+    fn settle_now(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.settling = false;
+        self.sync_narrow_fields(window, cx);
+        self.front.update(cx, |front, _| front.scroll_rows(self.stored.settings()));
+        self.sync_dialog(window, cx);
     }
 
     fn sync(&mut self, cx: &mut Context<Self>) {

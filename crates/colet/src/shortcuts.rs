@@ -17,7 +17,7 @@ impl Colet {
     /// The close button takes the keys, there being nothing else in the dialog to press.
     pub fn open_shortcuts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.begin_dialog(window, cx);
-        self.overlays.set_dialog(Dialog::Shortcuts);
+        self.show_dialog(Dialog::Shortcuts, cx);
         self.stop("close-shortcuts", cx).focus(window, cx);
         cx.notify();
     }

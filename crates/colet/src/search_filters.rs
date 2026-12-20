@@ -50,7 +50,7 @@ impl Colet {
     /// The list of filters, back from an edit or a deletion asked about.
     pub fn back_to_filters(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.begin_dialog(window, cx);
-        self.overlays.set_dialog(Dialog::Filters { edit: None, deleting: None });
+        self.show_dialog(Dialog::Filters { edit: None, deleting: None }, cx);
         self.overlays.dialog_focus().focus(window, cx);
         cx.notify();
     }
@@ -82,7 +82,7 @@ impl Colet {
             cx.palette().style_input(input, cx);
         }
         name.update(cx, |input, cx| input.focus(window, cx));
-        self.overlays.set_dialog(Dialog::Filters { edit: Some(FilterEdit { original, name, query }), deleting: None });
+        self.show_dialog(Dialog::Filters { edit: Some(FilterEdit { original, name, query }), deleting: None }, cx);
         cx.notify();
     }
 
@@ -147,7 +147,7 @@ impl Colet {
     /// Asks before the filter named `name` goes.
     pub fn ask_delete_filter(&mut self, name: String, window: &mut Window, cx: &mut Context<Self>) {
         self.begin_dialog(window, cx);
-        self.overlays.set_dialog(Dialog::Filters { edit: None, deleting: Some(name) });
+        self.show_dialog(Dialog::Filters { edit: None, deleting: Some(name) }, cx);
         self.overlays.dialog_focus().focus(window, cx);
         cx.notify();
     }

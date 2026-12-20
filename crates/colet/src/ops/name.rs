@@ -67,7 +67,7 @@ impl Colet {
             input.focus(window, cx);
             input.set_selected_range(0..select_end, cx);
         });
-        self.overlays.set_dialog(Dialog::Name { request, input, tried: false, taken: None, checking: None });
+        self.show_dialog(Dialog::Name { request, input, tried: false, taken: None, checking: None }, cx);
         cx.notify();
     }
 

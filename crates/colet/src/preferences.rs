@@ -20,7 +20,7 @@ impl Colet {
         self.begin_dialog(window, cx);
         // The language now chosen, the first group, takes the keys, as a radio group's checked one does.
         self.stop(Stop::Language(self.stored.settings().language), cx).focus(window, cx);
-        self.overlays.set_dialog(Dialog::Preferences);
+        self.show_dialog(Dialog::Preferences, cx);
         cx.notify();
     }
 

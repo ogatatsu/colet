@@ -227,10 +227,19 @@ impl Colet {
         self.overlays.forget_dialog_listeners();
     }
 
-    /// The keys go back to where they were as the dialog opened, or the menu that opened it.
+    /// Makes `dialog` the one open, in place of any before it; the window's dialog follows once this update
+    /// is done.
+    pub(crate) fn show_dialog(&mut self, dialog: Dialog, cx: &mut Context<Self>) {
+        self.overlays.set_dialog(dialog);
+        self.settle(cx);
+    }
+
+    /// The keys go back to where they were as the dialog opened, or the menu that opened it; the window's
+    /// dialog closes once this update is done.
     pub fn close_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.overlays.close_dialog();
         self.restore_keys(window, cx);
+        self.settle(cx);
         cx.notify();
     }
 

@@ -19,7 +19,7 @@ impl Colet {
                 let files: Vec<PathBuf> = picked.into_iter().filter(|e| !e.directory).map(|e| e.path).collect();
                 if files.len() >= ASK_TO_OPEN {
                     self.begin_dialog(window, cx);
-                    self.overlays.set_dialog(Dialog::Open { paths: files });
+                    self.show_dialog(Dialog::Open { paths: files }, cx);
                     self.stop("confirm-open", cx).focus(window, cx);
                     cx.notify();
                 } else {

@@ -417,7 +417,7 @@ impl Colet {
         let narrow = self.edit_field(found.narrow.clone().unwrap_or_default(), words::none().into(), Self::submit_edit, window, cx);
         name.update(cx, |input, cx| input.focus(window, cx));
         let (filter, order) = (found.filter.clone(), found.order);
-        self.overlays.set_dialog(Dialog::EditSearch(SearchEdit { original: found, name, query, filter, narrow, order }));
+        self.show_dialog(Dialog::EditSearch(SearchEdit { original: found, name, query, filter, narrow, order }), cx);
         cx.notify();
     }
 
@@ -494,7 +494,7 @@ impl Colet {
         let narrow =
             self.edit_field(found.narrow.clone().unwrap_or_default(), words::none().into(), Self::submit_favorite_edit, window, cx);
         name.update(cx, |input, cx| input.focus(window, cx));
-        self.overlays.set_dialog(Dialog::EditFavorite { original: found, name, narrow });
+        self.show_dialog(Dialog::EditFavorite { original: found, name, narrow }, cx);
         cx.notify();
     }
 

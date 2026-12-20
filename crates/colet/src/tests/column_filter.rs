@@ -215,11 +215,11 @@ fn narrows_a_folder_by_name_typed_in_its_rows_and_lists_all_again_on_escape(cx: 
     ui.click(cx, ("clear-filter", id));
     assert_eq!(shown(&ui, cx).len(), 3);
     assert_eq!(typed(&ui, cx), "");
-    // Lifted for what was made or pasted, the field empties too.
+    // Lifted for what was made or pasted, the field empties too, as the operation's end tells Colet.
     ui.input(cx, "be");
     ui.view.update(cx, |v, cx| {
         v.front.update(cx, |front, _| front.state.set_narrowing(1, None));
-        cx.notify();
+        v.changed(cx);
     });
     settle(cx);
     ui.act(cx, |_, _| ());

@@ -104,7 +104,7 @@ impl Front {
 
     /// Each column has its scroll and its note of the rows in sight, for the frame to draw it with, and
     /// keeps its focused row in sight once it is listed; home's rows stand under the headings `settings`
-    /// group them by. Called as each change to Colet settles, before it is drawn.
+    /// group them by. Called as each change to Colet settles, before it is drawn (see [`crate::app::Colet::settle`]).
     pub fn scroll_rows(&mut self, settings: &Settings) {
         let ids = self.state.column_ids();
         self.scrolls.rows.ready(ids);
