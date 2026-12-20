@@ -129,8 +129,10 @@ pub struct SlowProperties {
 
 /// Connect to the unnamed instance, or to `instance` when given. The SDK waits out a busy pipe itself,
 /// for up to 30 seconds.
-unsafe fn open(instance: Option<&str>) -> Handle {
+fn open(instance: Option<&str>) -> Handle {
     let name = instance.map(Wide::new);
+    // SAFETY: the name, when given, is a NUL-ended wide string that outlives the call; null asks for the unnamed
+    // instance.
     unsafe { Everything3_ConnectW(name.as_ref().map_or(ptr::null(), |n| n.get().0)) }
 }
 
@@ -140,6 +142,7 @@ pub fn count(query: &str) -> Result<usize, SearchError> {
     if query.contains('\0') {
         return Err(SearchError::NulInQuery);
     }
+    // SAFETY: `client` and `state` are made here, checked not null, used only while alive and let go of once.
     unsafe {
         let client = open(None);
         if client.is_null() {
@@ -156,7 +159,13 @@ pub fn count(query: &str) -> Result<usize, SearchError> {
 }
 
 /// How many `query` finds, asked of `client` in `state`.
+///
+/// # Safety
+///
+/// `client` is a live connection and `state` a live search state, both the caller's.
 unsafe fn count_in(client: Handle, state: Handle, query: &str) -> Result<usize, SearchError> {
+    // SAFETY: the caller holds `client` and `state` live; the query is a NUL-ended wide string that outlives the
+    // call it is given to, and the result list is let go of once.
     unsafe {
         set(Everything3_SetSearchTextW(state, Wide::new(query).get().0))?;
         // The viewport's setters return FALSE in the pinned upstream version, though they set it.
@@ -202,7 +211,14 @@ struct Watch {
 impl Watch {
     /// Gives `client`, which it then owns, the search in `state`, and waits on it, telling `tell` once it
     /// hears a change or fails; `None` if the search fails, having let go of `client`.
+    ///
+    /// # Safety
+    ///
+    /// `client` is a live connection, handed over to the watch, and `state` a live search state, read
+    /// only during this call.
     unsafe fn start(client: Handle, state: Handle, tell: Option<Tell>) -> Option<Self> {
+        // SAFETY: `client` and `state` are live, as the caller holds; the result list is let go of once, and the
+        // client too if the search fails, as the watch will not have it.
         unsafe {
             Everything3_SetSearchViewportOffset(state, 0);
             Everything3_SetSearchViewportCount(state, 1);
@@ -220,6 +236,9 @@ impl Watch {
             let client = address as Handle;
             loop {
                 // Holds the client's lock until a change comes, or the client is shut down.
+                // SAFETY: the client is the watch's own, used on this thread alone; it lives until the drop has
+                // joined this thread, and the shutdown that wakes this wait is the one call made on it from
+                // elsewhere.
                 if unsafe { Everything3_WaitForResultListChange(client) } != 0 {
                     // Nothing clears the change on this client, so waiting again would return at once,
                     // over and over: it stays heard until a fresh search starts another watch.
@@ -229,6 +248,7 @@ impl Watch {
                     }
                     return;
                 }
+                // SAFETY: takes no arguments; read on the thread whose call set it.
                 let error = unsafe { Everything3_GetLastError() };
                 if error == 0 {
                     // Woken for nothing while being stopped: done, rather than wait on a client shut
@@ -256,12 +276,15 @@ impl Watch {
 impl Drop for Watch {
     fn drop(&mut self) {
         self.news.stopping.store(true, Ordering::Release);
+        // SAFETY: the client is the watch's own and still live; shutting it down is how the SDK wakes its waiting
+        // thread, from another.
         unsafe {
             Everything3_ShutdownClient(self.client);
         }
         if let Some(thread) = self.thread.take() {
             thread.join().ok();
         }
+        // SAFETY: the waiting thread has been joined, so nothing else uses the client, let go of once.
         unsafe {
             Everything3_DestroyClient(self.client);
         }
@@ -289,12 +312,12 @@ pub struct SearchSession {
     warning: Option<SlowProperties>,
 }
 
-// SAFETY: the raw pointers are the SDK's client and search state, which belong to no thread: the SDK
-// talks to Everything over a named pipe, from whichever thread calls it. Moving the session to another
-// thread is therefore sound. Its errors come through Windows' per-thread last error, read on the thread
-// that made the call, within the same method. It stays !Sync, so it is used by one thread at a time; the app keeps it
-// behind a lock. The watch's own client is used on its thread alone, and shut down and let go of from
-// here only after that thread is told to stop (see `Watch`'s `Drop`).
+// SAFETY: the raw pointers are the SDK's client and search state, which belong to no thread: the SDK talks to
+// Everything over a named pipe, from whichever thread calls it. Moving the session to another thread is therefore
+// sound. Its errors come through Windows' per-thread last error, read on the thread that made the call, within the
+// same method. It stays !Sync, so it is used by one thread at a time; the app keeps it behind a lock. The watch's
+// own client is used on its thread alone, and shut down and let go of from here only after that thread is told to
+// stop (see `Watch`'s `Drop`).
 unsafe impl Send for SearchSession {}
 
 impl Default for SearchSession {
@@ -340,6 +363,7 @@ impl SearchSession {
 
     pub fn disconnect(&mut self) {
         self.watch = None;
+        // SAFETY: `state` and `client` are each null or the session's own, live; each is let go of once and nulled.
         unsafe {
             if !self.state.is_null() {
                 Everything3_DestroySearchState(self.state);
@@ -362,6 +386,7 @@ impl SearchSession {
         self.watch_retry_at = None;
         self.key = None;
         if !self.state.is_null() {
+            // SAFETY: `state` is not null, so it is the session's own, live; it is let go of once and nulled.
             unsafe {
                 Everything3_DestroySearchState(self.state);
             }
@@ -376,6 +401,8 @@ impl SearchSession {
         if error != 0 {
             // A stopped Everything breaks both pipes. Discard them together so the next search
             // connects afresh; a watch-only failure keeps the usable paging connection.
+            // SAFETY: the client is the session's own, live or null, which the SDK turns away; the last error is
+            // read on this thread, just after.
             if unsafe { Everything3_IsDBLoaded(self.client) == 0 && Everything3_GetLastError() != 0 } {
                 self.disconnect();
                 return Err(SearchError::WatchDisconnected(error));
@@ -392,6 +419,8 @@ impl SearchSession {
         if query.contains('\0') {
             return Err(SearchError::NulInQuery);
         }
+        // SAFETY: the client and the state are the session's own, live or null as `connect` and `prepare` leave
+        // them; the result list is read while alive and let go of once.
         unsafe {
             let fresh = self.client.is_null();
             if fresh {
@@ -438,12 +467,14 @@ impl SearchSession {
     }
 
     /// Connects to the unnamed instance, turning away an Everything older than [`OLDEST`].
-    unsafe fn connect(&mut self) -> Result<(), SearchError> {
-        let client = unsafe { open(None) };
+    fn connect(&mut self) -> Result<(), SearchError> {
+        let client = open(None);
         if client.is_null() {
             return Err(SearchError::CannotConnect);
         }
         // Each part is 0 when it could not be asked, which only the last error tells from a part that is 0.
+        // SAFETY: `get` is one of the SDK's version getters, given the client just connected; the last error is
+        // read on this thread, just after.
         let part = |get: unsafe extern "system" fn(Handle) -> u32| unsafe {
             match get(client) {
                 0 if Everything3_GetLastError() != 0 => None,
@@ -459,6 +490,7 @@ impl SearchSession {
         let version = match accepted(version) {
             Ok(version) => version,
             Err(error) => {
+                // SAFETY: the client was connected just above and is not kept: let go of once.
                 unsafe {
                     Everything3_DestroyClient(client);
                 }
@@ -468,6 +500,8 @@ impl SearchSession {
         self.client = client;
         self.version = dotted(version);
         // Asked again on each connection, so a setting changed while Everything restarted is heard.
+        // SAFETY: `check` is one of the SDK's property checks, given the client just connected; the last error is
+        // read on this thread, just after.
         let ask = |check: unsafe extern "system" fn(Handle, u32) -> i32, property| unsafe {
             match check(client, property) {
                 0 if Everything3_GetLastError() != 0 => None,
@@ -486,7 +520,7 @@ impl SearchSession {
     /// but only shut down, and a shut-down client is spent. One that failed is tried again at most once
     /// per interval, on a new query or full refresh. It starts before the results are read, so none of
     /// their changes is missed.
-    unsafe fn start_watching(&mut self) {
+    fn start_watching(&mut self) {
         let failed = self.watch.is_none();
         self.watch = None;
         if failed && self.watch_retry_at.is_some_and(|at| Instant::now() < at) {
@@ -496,7 +530,8 @@ impl SearchSession {
         let instance = self.watch_instance.as_deref();
         #[cfg(not(test))]
         let instance = None;
-        let client = unsafe { open(instance) };
+        let client = open(instance);
+        // SAFETY: the client was just connected and is handed to the watch; the state is the one `prepare` made.
         self.watch = if client.is_null() { None } else { unsafe { Watch::start(client, self.state, self.tell.clone()) } };
         if self.watch.is_some() {
             self.watch_retry_at = None;
@@ -516,7 +551,10 @@ impl SearchSession {
         self.connection = Some(Connection { version: self.version.clone(), watched: self.watch.is_some() });
     }
 
-    unsafe fn prepare(&mut self, query: &str, order: Order) -> Result<(), SearchError> {
+    fn prepare(&mut self, query: &str, order: Order) -> Result<(), SearchError> {
+        // SAFETY: `state` is null or the session's own, live, and is let go of once before another is made; each
+        // setter is given that state, checked not null, and the query is a NUL-ended wide string that outlives the
+        // call it is given to.
         unsafe {
             if !self.state.is_null() {
                 Everything3_DestroySearchState(self.state);
@@ -596,7 +634,7 @@ fn slow_properties(size: Indexing, modified: Indexing) -> Option<SlowProperties>
 
 /// A result's text as UTF-16, which the SDK writes into a buffer it first says the length of, up to its
 /// NUL.
-unsafe fn wide(write: impl Fn(*mut u16, usize) -> usize) -> Vec<u16> {
+fn wide(write: impl Fn(*mut u16, usize) -> usize) -> Vec<u16> {
     let length = write(ptr::null_mut(), 0);
     let mut buffer = vec![0u16; length + 1];
     write(buffer.as_mut_ptr(), buffer.len());
@@ -606,11 +644,18 @@ unsafe fn wide(write: impl Fn(*mut u16, usize) -> usize) -> Vec<u16> {
 }
 
 /// A result's text, for what is shown.
-unsafe fn text(write: impl Fn(*mut u16, usize) -> usize) -> String {
-    String::from_utf16_lossy(&unsafe { wide(write) })
+fn text(write: impl Fn(*mut u16, usize) -> usize) -> String {
+    String::from_utf16_lossy(&wide(write))
 }
 
+/// The page of results in `result`, the first of them at `offset`.
+///
+/// # Safety
+///
+/// `result` is a live result list, which this only reads.
 unsafe fn read(result: Handle, offset: usize) -> Page {
+    // SAFETY: the caller holds `result` live, and `index` stays below its viewport's count; each text is written by
+    // the SDK into the buffer `wide` makes, no longer than the size it is told.
     unsafe {
         let total = Everything3_GetResultListCount(result);
         let count = Everything3_GetResultListViewportCount(result);
@@ -665,6 +710,8 @@ mod tests {
 
     #[test]
     fn a_search_it_could_not_set_up_is_not_searched() {
+        // SAFETY: `state` is made here and let go of once; the null handle the last calls are given is one the SDK
+        // turns away without touching it.
         unsafe {
             let state = Everything3_CreateSearchState();
             assert!(!state.is_null());
@@ -733,6 +780,7 @@ mod tests {
         assert!(version.starts_with("1.5.0."), "{version}");
         // Shut down only this session's handles, reproducing failed IPC on both connections without
         // stopping the user's Everything process.
+        // SAFETY: the handles are the live session's; shutting them down only breaks their pipes.
         unsafe {
             assert_ne!(Everything3_ShutdownClient(session.client), 0);
             assert_ne!(Everything3_ShutdownClient(session.watch.as_ref().unwrap().client), 0);
@@ -754,6 +802,7 @@ mod tests {
         session.search(query, Order::default(), 0, PAGE, true).unwrap();
         let client = session.client;
         // As after Everything restarted while nothing was searched: the pipe is gone, unnoticed.
+        // SAFETY: the client is the live session's; shutting it down only breaks its pipe.
         unsafe {
             assert_ne!(Everything3_ShutdownClient(session.client), 0);
         }
@@ -769,6 +818,7 @@ mod tests {
         let mut session = SearchSession::default();
         session.search(query, Order::default(), 0, PAGE, true).unwrap();
         let client = session.client;
+        // SAFETY: the watch's client is live while the session is; shutting it down only breaks its pipe.
         unsafe {
             assert_ne!(Everything3_ShutdownClient(session.watch.as_ref().unwrap().client), 0);
         }
@@ -793,9 +843,7 @@ mod tests {
         }
         let query = format!("parent:\"{}\"", fixture.path().display());
         let mut session = SearchSession::default();
-        unsafe {
-            session.connect().unwrap();
-        }
+        session.connect().unwrap();
         let client = session.client;
         // Keep the real paging connection, but make only the watch's connection attempt fail.
         session.watch_instance = Some("colet-nonexistent-watch-test-instance".into());
