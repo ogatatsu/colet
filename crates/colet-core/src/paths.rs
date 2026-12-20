@@ -12,8 +12,8 @@ fn bytes(path: &Path) -> &[u8] {
 
 /// A run of a path's bytes, cut only at its ends or next to an ASCII backslash.
 fn path_of(bytes: &[u8]) -> &Path {
-    // SAFETY: every caller cuts a path's encoded bytes at its ends or next to an ASCII backslash, which
-    // keeps each part a valid OS string.
+    // SAFETY: every caller cuts a path's encoded bytes at its ends or next to an ASCII backslash, which keeps each
+    // part a valid OS string.
     Path::new(unsafe { OsStr::from_encoded_bytes_unchecked(bytes) })
 }
 
@@ -87,6 +87,7 @@ fn upper(units: Vec<u16>) -> Vec<u16> {
     }
     let mut raised = vec![0u16; units.len()];
     // Without LCMAP_LINGUISTIC_CASING the file system's casing is used, which keeps the length.
+    // SAFETY: `units` and `raised` are buffers of the same length, each told its length by its slice.
     let written = unsafe { LCMapStringEx(LOCALE_NAME_INVARIANT, LCMAP_UPPERCASE, &units, Some(&mut raised), None, None, LPARAM(0)) };
     if written as usize == units.len() { raised } else { units }
 }

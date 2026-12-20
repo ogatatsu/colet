@@ -97,21 +97,31 @@ impl Sender {
 /// The pipe QuickLook listens on, its own per user: named after the user's SID.
 fn pipe_name() -> windows::core::Result<String> {
     let mut token = HANDLE::default();
+    // SAFETY: takes the current process's pseudo handle, which needs no closing, and a place for the token, closed
+    // below.
     unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token)? };
     let sid = (|| {
         let mut size = 0;
         // Asked once for the size it needs, which fails as it should.
+        // SAFETY: `token` is live and `size` lives through the call; given no buffer, it only says the size.
         let _ = unsafe { GetTokenInformation(token, TokenUser, None, 0, &mut size) };
         // As `u64`s, so that the `TOKEN_USER` at its start is aligned.
         let mut buffer = vec![0u64; (size as usize).div_ceil(8)];
+        // SAFETY: `buffer` holds at least `size` bytes, as it is told, and lives through the call.
         unsafe { GetTokenInformation(token, TokenUser, Some(buffer.as_mut_ptr().cast()), size, &mut size)? };
+        // SAFETY: GetTokenInformation filled `buffer` with a TOKEN_USER at its start, which `u64`s keep aligned; it
+        // lives while `buffer` does, longer than `user`.
         let user = unsafe { &*(buffer.as_ptr() as *const TOKEN_USER) };
         let mut text = PWSTR::null();
+        // SAFETY: the SID lies inside `buffer`, alive through the call; the string it makes is freed below.
         unsafe { ConvertSidToStringSidW(user.User.Sid, &mut text)? };
+        // SAFETY: `text` is the NUL-ended string ConvertSidToStringSidW just made, alive until freed below.
         let sid = unsafe { text.to_string() };
+        // SAFETY: `text` came from ConvertSidToStringSidW, owned here and freed once.
         unsafe { LocalFree(Some(HLOCAL(text.0.cast()))) };
         sid.map_err(|_| windows::core::Error::empty())
     })();
+    // SAFETY: `token` was opened above and is closed once.
     unsafe { CloseHandle(token).ok() };
     Ok(format!(r"\\.\pipe\QuickLook.App.Pipe.{}", sid?))
 }
@@ -121,10 +131,12 @@ fn send(pipe: &str, message: Message, path: &Path) -> Result<(), Error> {
     let line = line(message, path).ok_or(Error::Unnamable)?;
     let name = Wide::new(pipe);
     let connect =
+        // SAFETY: `name` is a NUL-ended wide string that outlives each call.
         || unsafe { CreateFileW(name.get(), GENERIC_WRITE.0, FILE_SHARE_NONE, None, OPEN_EXISTING, FILE_FLAGS_AND_ATTRIBUTES(0), None) };
     let handle = match connect() {
         Err(error) if error.code() == ERROR_PIPE_BUSY.to_hresult() => {
             // Still reading the line before: tried again once it takes the next.
+            // SAFETY: `name` is a NUL-ended wide string that outlives the call.
             if !unsafe { WaitNamedPipeW(name.get(), BUSY_WAIT_MS) }.as_bool() {
                 // It may have closed meanwhile, as much as kept busy.
                 return Err(windows::core::Error::from_thread().into());
@@ -134,7 +146,9 @@ fn send(pipe: &str, message: Message, path: &Path) -> Result<(), Error> {
         result => result?,
     };
     let mut written = 0;
+    // SAFETY: `handle` is the pipe just opened, `line` and `written` live through the call.
     let result = unsafe { WriteFile(handle, Some(line.as_bytes()), Some(&mut written), None) };
+    // SAFETY: `handle` was opened above and is closed once.
     unsafe { CloseHandle(handle).ok() };
     Ok(result?)
 }

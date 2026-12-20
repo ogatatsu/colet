@@ -143,6 +143,7 @@ fn on_screen(window: &Window, at: Point<Pixels>) -> Option<(isize, POINT)> {
     let hwnd = handle.hwnd.get();
     let scale = window.scale_factor();
     let mut point = POINT { x: (f32::from(at.x) * scale) as i32, y: (f32::from(at.y) * scale) as i32 };
+    // SAFETY: `hwnd` is the window's own handle, and `point` lives through the call.
     let _ = unsafe { ClientToScreen(HWND(hwnd as *mut _), &mut point) };
     Some((hwnd, point))
 }
@@ -151,6 +152,8 @@ fn on_screen(window: &Window, at: Point<Pixels>) -> Option<(isize, POINT)> {
 /// picked in it.
 fn system_menu(hwnd: isize, at: POINT) {
     let hwnd = HWND(hwnd as *mut _);
+    // SAFETY: `hwnd` is the window's own handle, and the menu its own system menu; TrackPopupMenu blocks here until
+    // it closes, and what was picked is posted to the window as its own command.
     unsafe {
         let menu = GetSystemMenu(hwnd, false);
         if menu.is_invalid() {

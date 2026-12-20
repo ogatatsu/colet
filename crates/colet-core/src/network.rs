@@ -43,6 +43,7 @@ struct NetBuffer(*mut u8);
 impl Drop for NetBuffer {
     fn drop(&mut self) {
         if !self.0.is_null() {
+            // SAFETY: the buffer came from NetShareEnum and is owned here alone, freed once.
             unsafe { NetApiBufferFree(Some(self.0 as *const _)) };
         }
     }
@@ -56,18 +57,23 @@ pub fn shares(server: &Path) -> io::Result<Vec<Entry>> {
     let name = Wide::new(server);
     let mut buffer = NetBuffer(std::ptr::null_mut());
     let (mut read, mut total) = (0u32, 0u32);
+    // SAFETY: `name` is a NUL-ended wide string that outlives the call; the buffer it gives is freed by
+    // `NetBuffer`.
     let status = unsafe { NetShareEnum(name.get(), 1, &mut buffer.0, MAX_PREFERRED_LENGTH, &mut read, &mut total, None) };
     // Asked for all at once, it never holds some back; should it, those it gave are shown.
     if status != 0 && status != ERROR_MORE_DATA {
         return Err(io::Error::from_raw_os_error(status as i32));
     }
     let infos: &[SHARE_INFO_1] =
+        // SAFETY: NetShareEnum gave `read` SHARE_INFO_1s at the start of the buffer, which lives while `buffer`
+        // does, longer than `infos`.
         if buffer.0.is_null() { &[] } else { unsafe { std::slice::from_raw_parts(buffer.0 as *const SHARE_INFO_1, read as usize) } };
     let parent: std::sync::Arc<str> = shown(server).into();
     Ok(infos
         .iter()
         .filter(|info| info.shi1_type.0 & STYPE_MASK.0 == STYPE_DISKTREE.0)
         .map(|info| {
+            // SAFETY: each share's name is a NUL-ended string inside the buffer, alive while `buffer` is.
             let name = from_wide(unsafe { info.shi1_netname.as_wide() });
             let path = child(server, &name);
             let shown_name = shown(&name);
@@ -141,6 +147,8 @@ pub fn signing_in<T>(path: &Path, owner: Owner, cancelled: &AtomicBool, attempt:
     let remote = Wide::new(remote);
     let resource = NETRESOURCEW { dwType: RESOURCETYPE_ANY, lpRemoteName: PWSTR(remote.get().0 as *mut _), ..Default::default() };
     let status =
+        // SAFETY: `owner` is a window of this process or 0, and the remote name `resource` points to outlives the
+        // call.
         unsafe { WNetAddConnection3W(Some(HWND(owner as *mut _)), &resource, PCWSTR::null(), PCWSTR::null(), CONNECT_INTERACTIVE) };
     ask_of(&server);
     if status.0 != 0 {

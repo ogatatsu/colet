@@ -195,6 +195,7 @@ struct ExplorerName(Wide);
 
 impl Ord for ExplorerName {
     fn cmp(&self, other: &Self) -> Ordering {
+        // SAFETY: both names are NUL-ended wide strings, alive while `self` and `other` are.
         unsafe { StrCmpLogicalW(self.0.get(), other.0.get()) }.cmp(&0)
     }
 }

@@ -6,6 +6,7 @@ const JAPANESE: u16 = 0x11;
 
 /// Whether Windows shows the user its menus and dialogs in Japanese, whatever its region.
 pub fn windows_is_japanese() -> bool {
+    // SAFETY: takes no arguments.
     is_japanese(unsafe { GetUserDefaultUILanguage() })
 }
 

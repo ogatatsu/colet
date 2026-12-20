@@ -8,6 +8,7 @@ pub fn local(unix_ms: u64) -> Option<SYSTEMTIME> {
     let file = FILETIME { dwLowDateTime: ticks as u32, dwHighDateTime: (ticks >> 32) as u32 };
     let mut utc = SYSTEMTIME::default();
     let mut local = SYSTEMTIME::default();
+    // SAFETY: `file`, `utc` and `local` live through both calls; `None` asks for the current time zone.
     unsafe {
         FileTimeToSystemTime(&file, &mut utc).ok()?;
         SystemTimeToTzSpecificLocalTime(None, &utc, &mut local).ok()?;

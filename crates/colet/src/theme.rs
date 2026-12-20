@@ -309,9 +309,11 @@ fn caret_blink() -> CursorBlink {
     use windows::Win32::UI::WindowsAndMessaging::{
         GetCaretBlinkTime, SPI_GETCARETTIMEOUT, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
     };
+    // SAFETY: takes no arguments.
     let interval = unsafe { GetCaretBlinkTime() };
     let mut timeout = 0u32;
     let read =
+        // SAFETY: `timeout` is a u32 that lives through the call, as SPI_GETCARETTIMEOUT writes.
         unsafe { SystemParametersInfoW(SPI_GETCARETTIMEOUT, 0, Some((&raw mut timeout).cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)) };
     caret_blink_of(interval, read.ok().map(|()| timeout))
 }

@@ -39,6 +39,8 @@ pub fn locate(path: &Path, owner: Owner, cancelled: &AtomicBool) -> Option<(Path
     for part in &chain[top + 1..] {
         let mut data = WIN32_FIND_DATAW::default();
         let name = Wide::new(part);
+        // SAFETY: `name` is a NUL-ended wide string and `data` a place for what is found, both outliving the call;
+        // the search handle is closed just below.
         let handle = unsafe {
             FindFirstFileExW(
                 name.get(),
@@ -50,6 +52,7 @@ pub fn locate(path: &Path, owner: Owner, cancelled: &AtomicBool) -> Option<(Path
             )
         }
         .ok()?;
+        // SAFETY: `handle` is the search just opened, closed once.
         unsafe { FindClose(handle) }.ok()?;
         found = child(&found, from_wide(&data.cFileName));
         directory = data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY.0 != 0;
@@ -153,10 +156,13 @@ fn volume_label(root: &str) -> Option<String> {
     const DRIVE_REMOVABLE: u32 = 2;
     const DRIVE_FIXED: u32 = 3;
     let root = Wide::new(root);
+    // SAFETY: `root` is a NUL-ended wide string that outlives the call.
     if !matches!(unsafe { GetDriveTypeW(root.get()) }, DRIVE_REMOVABLE | DRIVE_FIXED) {
         return None;
     }
     let mut label = [0u16; 261];
+    // SAFETY: `root` is a NUL-ended wide string and `label` a buffer the call is told the length of, both outliving
+    // it.
     unsafe { GetVolumeInformationW(root.get(), Some(&mut label), None, None, None, None) }.ok()?;
     let len = label.iter().position(|&c| c == 0).unwrap_or(label.len());
     let label = String::from_utf16_lossy(&label[..len]);
@@ -165,6 +171,7 @@ fn volume_label(root: &str) -> Option<String> {
 
 /// The drives, named as Explorer names them (`データ (D:)`); their columns keep the letter alone.
 pub fn roots() -> Vec<Entry> {
+    // SAFETY: takes no arguments.
     let mask = unsafe { GetLogicalDrives() };
     (0..26)
         .filter(|i| mask & (1 << i) != 0)

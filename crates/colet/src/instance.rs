@@ -26,20 +26,26 @@ pub struct Instance {
 /// Claims the one Colet, or, when one is already running, asks it to the front and returns `None`.
 /// One still starting, before its window is up, is left to come up on its own.
 pub fn claim() -> Option<Instance> {
+    // SAFETY: `MUTEX` is a static NUL-ended wide string; the mutex is held for the program's life.
     let mutex = unsafe { CreateMutexW(None, false, MUTEX) };
+    // SAFETY: takes no arguments; read just after CreateMutexW, on the same thread.
     let already = unsafe { GetLastError() } == ERROR_ALREADY_EXISTS;
     let Ok(mutex) = mutex else {
         // Nothing to check against: run rather than refuse to start.
         return Some(Instance { _mutex: HANDLE::default(), event: HANDLE::default() });
     };
     if already {
+        // SAFETY: `EVENT` is a static NUL-ended wide string.
         if let Ok(event) = unsafe { OpenEventW(EVENT_MODIFY_STATE, false, EVENT) } {
             // This process was just started by the user, so it may hand the foreground on.
+            // SAFETY: takes a plain flag.
             let _ = unsafe { AllowSetForegroundWindow(ASFW_ANY) };
+            // SAFETY: `event` was just opened and is only signalled.
             let _ = unsafe { SetEvent(event) };
         }
         return None;
     }
+    // SAFETY: `EVENT` is a static NUL-ended wide string; the event is held for the program's life.
     let event = unsafe { CreateEventW(None, false, false, EVENT) }.unwrap_or_default();
     Some(Instance { _mutex: mutex, event })
 }
@@ -55,7 +61,9 @@ impl Instance {
         std::thread::spawn(move || {
             let (event, hwnd) = (HANDLE(event as *mut _), HWND(hwnd as *mut _));
             // Only a signal brings it to the front: a failed wait would return at once, over and over.
+            // SAFETY: `event` is the one `claim` made, held open for the program's life.
             while unsafe { WaitForSingleObject(event, INFINITE) } == WAIT_OBJECT_0 {
+                // SAFETY: `hwnd` is the window's handle; these only ask Windows to show it and bring it forward.
                 unsafe {
                     if IsIconic(hwnd).as_bool() {
                         let _ = ShowWindow(hwnd, SW_RESTORE);

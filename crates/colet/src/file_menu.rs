@@ -112,6 +112,7 @@ impl Colet {
         self.active_focus(cx).focus(window, cx);
         let scale = window.scale_factor();
         let mut point = windows::Win32::Foundation::POINT { x: (f32::from(at.x) * scale) as i32, y: (f32::from(at.y) * scale) as i32 };
+        // SAFETY: `owner` is the window's own handle, and `point` lives through the call.
         let _ =
             unsafe { windows::Win32::Graphics::Gdi::ClientToScreen(windows::Win32::Foundation::HWND(self.owner as *mut _), &mut point) };
         self.overlays.set_popup(Popup::File(Menu { column, paths, at, screen: (point.x, point.y) }));
