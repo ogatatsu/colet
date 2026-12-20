@@ -174,7 +174,7 @@ impl Colet {
                 .flex_col()
                 .gap_1()
                 .child(label(p, words::name()))
-                .child(field(p, input, self.has_keys(input, window, cx), radii.md, Self::right_press_menu(input, cx)))
+                .child(field(p, input, self.has_keys(input, window, cx), radii.md, self.right_press_menu(input)))
                 .when_some(problem, |d, problem| d.child(field_problem(p, problem))),
         );
         let buttons = vec![

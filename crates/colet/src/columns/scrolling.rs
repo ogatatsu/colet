@@ -43,7 +43,7 @@ impl Colet {
     }
 
     /// The strip the `away` folders folded above a result stand in for, which brings them out.
-    pub(crate) fn unfold_strip(&mut self, away: usize, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn unfold_strip(&self, away: usize, window: &Window, cx: &App) -> AnyElement {
         let p = cx.palette();
         let focus = self.stop("unfold", cx);
         div()
@@ -101,7 +101,7 @@ impl Colet {
                     .absolute()
                     .inset_0()
                     .tip(words::column::show_levels_above_key(away))
-                    .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
+                    .on_click(self.listener(|this, event: &ClickEvent, window, cx| {
                         this.front.update(cx, |front, _| front.state.unfold());
                         if event.is_keyboard() {
                             this.come_back_to_active(window, cx);
@@ -116,13 +116,13 @@ impl Colet {
 
     /// The scrolling `columns` in their sideways scroll, with its scrollbar and a shade on each edge that
     /// cuts a column.
-    pub(crate) fn scrolling_columns(&self, columns: Vec<AnyElement>, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn scrolling_columns(&self, columns: Vec<AnyElement>, window: &Window, cx: &App) -> AnyElement {
         let p = cx.palette();
         let screen = self.front.read(cx).on_screen(self.widths.column);
         // As wide as the columns are drawn side by side, each rounded on its own.
         let content = screen.count as f32 * self.front.read(cx).column_drawn(self.widths.column);
         let hold = self.front.read(cx).scrolls.sideways.hold;
-        let fit = cx.entity().downgrade();
+        let fit = self.this();
         let shade = |angle: f32| linear_gradient(angle, linear_color_stop(p.shade, 0.), linear_color_stop(p.shade.opacity(0.), 1.));
         div()
             .flex_1()
@@ -156,7 +156,7 @@ impl Colet {
                     .restrict_scroll_to_axis()
                     .track_scroll(&self.front.read(cx).scrolls.sideways.scroll)
                     // The crumbs' bar and the edges' shades follow the columns as they scroll.
-                    .on_scroll(cx.listener(|_, _, _, cx| cx.notify()))
+                    .on_scroll(self.listener(|_, _, _, cx| cx.notify()))
                     .child(div().h_full().w(scaled(content)).flex().children(columns))
                     // The room past the last column is no column's: a press there leaves the keys where they
                     // are, rather than the columns' focus sending them beside home.

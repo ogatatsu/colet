@@ -80,9 +80,9 @@ impl Colet {
     /// For the element round `input`, ahead of the field: a right press opens its menu with the keys in it,
     /// leaving what is picked and where the caret is, as Windows' own fields do. The field never sees the
     /// press, which would move its caret there. The menu key opens it through [`Colet::open_focused_text_menu`].
-    pub fn right_press_menu(input: &Entity<InputState>, cx: &Context<Self>) -> impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static {
+    pub fn right_press_menu(&self, input: &Entity<InputState>) -> impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static {
         let field = input.downgrade();
-        cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+        self.listener(move |this, event: &MouseDownEvent, window, cx| {
             if event.button != MouseButton::Right {
                 return;
             }

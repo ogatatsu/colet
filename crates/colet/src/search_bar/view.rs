@@ -63,7 +63,7 @@ impl Colet {
                     .border_color(p.border_strong)
                     .rounded(scaled(radii.md))
                     .child(icon("search", metrics::FIELD_GLYPH, if focused { p.accent } else { p.text_muted }))
-                    .child(div().flex_1().min_w_0().capture_any_mouse_down(Self::right_press_menu(&search, cx)).child(Input::new(&search)))
+                    .child(div().flex_1().min_w_0().capture_any_mouse_down(self.right_press_menu(&search)).child(Input::new(&search)))
                     // ↓ goes back to the column worked in, as from the address field.
                     .capture_action(cx.listener(|this, _: &input::MoveDown, window, cx| {
                         cx.stop_propagation();
@@ -176,7 +176,7 @@ impl Colet {
                         .child(icon("funnel", metrics::GLYPH, if on { p.accent } else { p.text_muted }))
                         .child(div().min_w_0().truncate().child(chosen.unwrap_or_else(|| words::search::filter().into())))
                         .child(icon("chevron-down", metrics::GLYPH, p.text_faint))
-                        .map(|d| Self::opener(d, Self::filter_open, cx))
+                        .map(|d| self.opener(d, Self::filter_open))
                         .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
                             if this.filter_open() {
                                 this.close_menus(true, window, cx);
@@ -186,14 +186,14 @@ impl Colet {
                         })),
                 ),
             )
-            .when_some(self.menu_element("search-filter-menu", words::search_filter(), cx).filter(|_| open), |d, menu| {
+            .when_some(self.menu_element("search-filter-menu", words::search_filter()).filter(|_| open), |d, menu| {
                 d.child(drop_down(menu, MenuSide::Left, 200., Some(320.), self.scale(cx)))
             })
             .into_any_element()
     }
 
     /// The examples to search for, while nothing is searched or opened.
-    pub(crate) fn home_hint(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn home_hint(&self, window: &Window, cx: &App) -> AnyElement {
         let p = cx.palette();
         div()
             .absolute()
@@ -219,7 +219,7 @@ impl Colet {
                     .gap_1p5()
                     .child(div().text_color(p.accent).font_family(metrics::FONT_CODE).child(query))
                     .child(label)
-                    .on_click(cx.listener(move |this, _, window, cx| {
+                    .on_click(self.listener(move |this, _, window, cx| {
                         let filter = this.chosen_filter(cx);
                         this.search_for(query, filter, window, cx)
                     }));

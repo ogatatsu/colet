@@ -78,12 +78,8 @@ impl Colet {
 
     /// `act` on `A`, a key that moves through the rows or between columns, while the keys are on the rows.
     /// On a field or a button among them, it is theirs to take or leave: it moves nothing.
-    fn on_rows<A: Action>(
-        el: Stateful<Div>,
-        cx: &mut Context<Self>,
-        act: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
-    ) -> Stateful<Div> {
-        el.on_action(cx.listener(move |this, _: &A, window, cx| {
+    fn on_rows<A: Action>(&self, el: Stateful<Div>, act: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static) -> Stateful<Div> {
+        el.on_action(self.listener(move |this, _: &A, window, cx| {
             if this.keys_on_rows(window) {
                 act(this, window, cx);
             } else {
@@ -93,50 +89,50 @@ impl Colet {
     }
 
     /// The keys that move through a column and between them, for home's pane and the columns alike.
-    pub(crate) fn column_keys(&self, el: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
+    pub(crate) fn column_keys(&self, el: Stateful<Div>) -> Stateful<Div> {
         let el = el.key_context(COLUMNS);
-        let el = Self::on_rows::<SelectPrevious>(el, cx, |this, window, cx| this.step(-1, window, cx));
-        let el = Self::on_rows::<SelectNext>(el, cx, |this, window, cx| this.step(1, window, cx));
-        let el = Self::on_rows::<SelectPageUp>(el, cx, |this, window, cx| this.step(-10, window, cx));
-        let el = Self::on_rows::<SelectPageDown>(el, cx, |this, window, cx| this.step(10, window, cx));
-        let el = Self::on_rows::<SelectFirst>(el, cx, |this, window, cx| this.step(-isize::MAX / 2, window, cx));
-        let el = Self::on_rows::<SelectLast>(el, cx, |this, window, cx| this.step(isize::MAX / 2, window, cx));
-        let el = Self::on_rows::<ColumnLeft>(el, cx, |this, window, cx| this.move_column(false, window, cx));
-        let el = Self::on_rows::<ColumnRight>(el, cx, |this, window, cx| this.move_column(true, window, cx));
+        let el = self.on_rows::<SelectPrevious>(el, |this, window, cx| this.step(-1, window, cx));
+        let el = self.on_rows::<SelectNext>(el, |this, window, cx| this.step(1, window, cx));
+        let el = self.on_rows::<SelectPageUp>(el, |this, window, cx| this.step(-10, window, cx));
+        let el = self.on_rows::<SelectPageDown>(el, |this, window, cx| this.step(10, window, cx));
+        let el = self.on_rows::<SelectFirst>(el, |this, window, cx| this.step(-isize::MAX / 2, window, cx));
+        let el = self.on_rows::<SelectLast>(el, |this, window, cx| this.step(isize::MAX / 2, window, cx));
+        let el = self.on_rows::<ColumnLeft>(el, |this, window, cx| this.move_column(false, window, cx));
+        let el = self.on_rows::<ColumnRight>(el, |this, window, cx| this.move_column(true, window, cx));
         // Shift+↑↓ pick on the way, Ctrl moves the keys alone, both together add.
-        let el = Self::on_rows::<ExtendUp>(el, cx, |this, window, cx| this.extend_step(-1, false, window, cx));
-        let el = Self::on_rows::<ExtendDown>(el, cx, |this, window, cx| this.extend_step(1, false, window, cx));
-        let el = Self::on_rows::<AddUp>(el, cx, |this, window, cx| this.extend_step(-1, true, window, cx));
-        let el = Self::on_rows::<AddDown>(el, cx, |this, window, cx| this.extend_step(1, true, window, cx));
-        let el = Self::on_rows::<FocusPrevious>(el, cx, |this, _, cx| this.focus_step(-1, cx));
-        let el = Self::on_rows::<FocusNext>(el, cx, |this, _, cx| this.focus_step(1, cx));
-        let el = Self::on_rows::<FocusPageUp>(el, cx, |this, _, cx| this.focus_step(-10, cx));
-        let el = Self::on_rows::<FocusPageDown>(el, cx, |this, _, cx| this.focus_step(10, cx));
-        let el = Self::on_rows::<FocusFirst>(el, cx, |this, _, cx| this.focus_step(-isize::MAX / 2, cx));
-        let el = Self::on_rows::<FocusLast>(el, cx, |this, _, cx| this.focus_step(isize::MAX / 2, cx));
-        let el = Self::on_rows::<TogglePicked>(el, cx, |this, window, cx| {
+        let el = self.on_rows::<ExtendUp>(el, |this, window, cx| this.extend_step(-1, false, window, cx));
+        let el = self.on_rows::<ExtendDown>(el, |this, window, cx| this.extend_step(1, false, window, cx));
+        let el = self.on_rows::<AddUp>(el, |this, window, cx| this.extend_step(-1, true, window, cx));
+        let el = self.on_rows::<AddDown>(el, |this, window, cx| this.extend_step(1, true, window, cx));
+        let el = self.on_rows::<FocusPrevious>(el, |this, _, cx| this.focus_step(-1, cx));
+        let el = self.on_rows::<FocusNext>(el, |this, _, cx| this.focus_step(1, cx));
+        let el = self.on_rows::<FocusPageUp>(el, |this, _, cx| this.focus_step(-10, cx));
+        let el = self.on_rows::<FocusPageDown>(el, |this, _, cx| this.focus_step(10, cx));
+        let el = self.on_rows::<FocusFirst>(el, |this, _, cx| this.focus_step(-isize::MAX / 2, cx));
+        let el = self.on_rows::<FocusLast>(el, |this, _, cx| this.focus_step(isize::MAX / 2, cx));
+        let el = self.on_rows::<TogglePicked>(el, |this, window, cx| {
             this.front.update(cx, |front, _| front.state.toggle_focused());
             // A saved search picked alone in home runs, which the field shows.
             this.sync_search_field(window, cx);
             this.changed(cx);
         });
-        el.on_action(cx.listener(|this, _: &RenameItem, window, cx| this.ask_rename(window, cx)))
-            .on_action(cx.listener(|this, _: &CopyItems, _, cx| this.copy(false, cx)))
-            .on_action(cx.listener(|this, _: &CutItems, _, cx| this.copy(true, cx)))
-            .on_action(cx.listener(|this, _: &PasteItems, _, cx| this.paste(cx)))
-            .on_action(cx.listener(|this, _: &CopyPaths, _, cx| this.copy_paths(cx)))
-            .on_action(cx.listener(|this, _: &ShowProperties, _, cx| this.show_properties(cx)))
-            .on_action(cx.listener(|this, _: &NewFolder, window, cx| this.ask_new_folder(window, cx)))
-            .on_action(cx.listener(|this, _: &RecycleItems, _, cx| this.delete_picked(false, cx)))
-            .on_action(cx.listener(|this, _: &RecycleItemsForGood, _, cx| this.delete_picked(true, cx)))
+        el.on_action(self.listener(|this, _: &RenameItem, window, cx| this.ask_rename(window, cx)))
+            .on_action(self.listener(|this, _: &CopyItems, _, cx| this.copy(false, cx)))
+            .on_action(self.listener(|this, _: &CutItems, _, cx| this.copy(true, cx)))
+            .on_action(self.listener(|this, _: &PasteItems, _, cx| this.paste(cx)))
+            .on_action(self.listener(|this, _: &CopyPaths, _, cx| this.copy_paths(cx)))
+            .on_action(self.listener(|this, _: &ShowProperties, _, cx| this.show_properties(cx)))
+            .on_action(self.listener(|this, _: &NewFolder, window, cx| this.ask_new_folder(window, cx)))
+            .on_action(self.listener(|this, _: &RecycleItems, _, cx| this.delete_picked(false, cx)))
+            .on_action(self.listener(|this, _: &RecycleItemsForGood, _, cx| this.delete_picked(true, cx)))
             // Home picks one row at a time: Ctrl+A picks nothing there, and Shift moves as the arrows do.
-            .on_action(cx.listener(|this, _: &SelectAll, _, cx| {
+            .on_action(self.listener(|this, _: &SelectAll, _, cx| {
                 if !this.front.read(cx).state.in_home() {
                     this.front.update(cx, |front, _| front.state.select_all(front.state.active));
                     this.changed(cx);
                 }
             }))
-            .on_action(cx.listener(|this, _: &QuickLook, window, cx| {
+            .on_action(self.listener(|this, _: &QuickLook, window, cx| {
                 if this.keys_on_rows(window) {
                     this.quick_look(cx);
                 } else {
@@ -144,13 +140,13 @@ impl Colet {
                     cx.propagate();
                 }
             }))
-            .on_action(cx.listener(|this, _: &OpenMenu, window, cx| {
+            .on_action(self.listener(|this, _: &OpenMenu, window, cx| {
                 // Under the focused row, as from the keyboard; or the column's top.
                 // Neither drawn only before the first frame: the window's corner, which the menu is kept in from.
                 let at = this.key_menu.at(this.scale(cx)).unwrap_or_default();
                 this.open_menu(this.front.read(cx).state.active_id(), None, at, window, cx);
             }))
-            .on_action(cx.listener(|this, _: &OpenItem, window, cx| {
+            .on_action(self.listener(|this, _: &OpenItem, window, cx| {
                 // A button among the rows is pressed by it, as by space.
                 if this.stop_focused(window) {
                     cx.propagate();
@@ -166,19 +162,19 @@ impl Colet {
             }))
             // The row the keys are on opens in a tab of its own, behind this one; with none, the folder
             // column's own folder.
-            .on_action(cx.listener(|this, _: &OpenInNewTab, _, cx| {
+            .on_action(self.listener(|this, _: &OpenInNewTab, _, cx| {
                 let c = &this.front.read(cx).state.columns[this.front.read(cx).state.active];
                 let own = (c.kind == Kind::Folder).then(|| c.path.clone());
                 if let Some(path) = c.focused.clone().or_else(|| c.highlight.clone()).or(own) {
                     this.open_in_tab(c.id, &path, cx);
                 }
             }))
-            .on_action(cx.listener(|this, _: &TrimNarrowing, window, cx| {
+            .on_action(self.listener(|this, _: &TrimNarrowing, window, cx| {
                 if !this.trim_narrowing(window, cx) {
                     cx.propagate();
                 }
             }))
-            .on_action(cx.listener(|this, _: &ClearNarrowing, window, cx| {
+            .on_action(self.listener(|this, _: &ClearNarrowing, window, cx| {
                 let c = &this.front.read(cx).state.columns[this.front.read(cx).state.active];
                 if c.is_narrowed() {
                     this.clear_narrowing(c.id, window, cx);
@@ -189,11 +185,18 @@ impl Colet {
     }
 
     /// While `focus`, the rows', has the keys, what is typed there goes to their column's field.
-    pub(crate) fn takes_text(&self, focus: &FocusHandle, cx: &mut Context<Self>) -> impl IntoElement {
-        let (focus, view) = (focus.clone(), cx.entity());
-        canvas(|_, _, _| {}, move |bounds, _, window, cx| window.handle_input(&focus, ElementInputHandler::new(bounds, view), cx))
-            .absolute()
-            .size_full()
+    pub(crate) fn takes_text(&self, focus: &FocusHandle) -> impl IntoElement {
+        let (focus, view) = (focus.clone(), self.this().upgrade());
+        canvas(
+            |_, _, _| {},
+            move |bounds, _, window, cx| {
+                if let Some(view) = view {
+                    window.handle_input(&focus, ElementInputHandler::new(bounds, view), cx);
+                }
+            },
+        )
+        .absolute()
+        .size_full()
     }
 
     pub(crate) fn message(&self, icon_name: &'static str, text: String, cx: &App) -> Div {
@@ -227,7 +230,7 @@ impl Colet {
 
     /// What a column lists, or why it lists nothing.
     /// The column at `index` under its headings: its rows, or why it has none.
-    pub(crate) fn column_body(&mut self, index: usize, marked: bool, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn column_body(&self, index: usize, marked: bool, window: &Window, cx: &App) -> AnyElement {
         let c = &self.front.read(cx).state.columns[index];
         let (id, kind) = (c.id, c.kind);
         if let Some(error) = c.error.clone() {
@@ -257,8 +260,8 @@ impl Colet {
     }
 
     /// Why the column `id` could not be listed, with a button to try again.
-    fn column_error(&mut self, id: ColumnId, error: String, window: &Window, cx: &mut Context<Self>) -> AnyElement {
-        let retry = Button::new(("retry", id)).outline().icon(glyph("refresh-cw")).label(words::column::retry()).on_click(cx.listener(
+    fn column_error(&self, id: ColumnId, error: String, window: &Window, cx: &App) -> AnyElement {
+        let retry = Button::new(("retry", id)).outline().icon(glyph("refresh-cw")).label(words::column::retry()).on_click(self.listener(
             move |this, event: &ClickEvent, window, cx| {
                 // The button goes as the column loads: the keys go back to the columns.
                 if event.is_keyboard() {
@@ -272,7 +275,7 @@ impl Colet {
     }
 
     /// The edge a drag widens a column from: astride its border, so its scrollbar stays clear of it.
-    pub(crate) fn resizer(&self, id: &'static str, of: WidthOf, width: f32, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn resizer(&self, id: &'static str, of: WidthOf, width: f32, cx: &App) -> AnyElement {
         let p = cx.palette();
         // Over what lies past the border, drawn after it; none over a dialog, which covers it.
         if self.overlays.has_dialog() {
@@ -294,7 +297,7 @@ impl Colet {
             .child(div().w_0p5().h_full().group_hover(id, |d| d.bg(p.accent)))
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                self.listener(move |this, event: &MouseDownEvent, _, cx| {
                     this.widths.start_resize(of, event.position.x, width);
                     cx.stop_propagation();
                 }),
@@ -303,7 +306,7 @@ impl Colet {
         on_top(handle).into_any_element()
     }
 
-    pub(crate) fn render_column(&mut self, index: usize, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn render_column(&self, index: usize, window: &Window, cx: &App) -> AnyElement {
         let p = cx.palette();
         let marked = index == self.front.read(cx).state.active && self.columns_marked(window);
         let c: &Column = &self.front.read(cx).state.columns[index];
@@ -331,7 +334,7 @@ impl Colet {
             // the first one beside home.
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(move |this, _, _, cx| {
+                self.listener(move |this, _, _, cx| {
                     if let Some(index) = this.front.read(cx).state.index_of(id) {
                         this.front.update(cx, |front, _| front.state.set_active(index));
                         cx.notify();
@@ -340,10 +343,10 @@ impl Colet {
             )
             // Let go, it slides on screen as a crumb brings it, even when it was already active: sliding
             // under the press would carry a button in it away from the pointer.
-            .on_click(cx.listener(|this, _, _, cx| this.changed(cx)))
+            .on_click(self.listener(|this, _, _, cx| this.changed(cx)))
             .on_mouse_down(
                 MouseButton::Right,
-                cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                self.listener(move |this, event: &MouseDownEvent, window, cx| {
                     cx.stop_propagation();
                     this.open_menu(id, Some(Vec::new()), event.position, window, cx);
                 }),
@@ -421,7 +424,7 @@ impl Colet {
 
     /// The star in the column's heading: keeps the folder as a favorite, or the search as a saved one, as
     /// it is narrowed now, or lets go of it.
-    fn star_button(&mut self, index: usize, window: &Window, cx: &mut Context<Self>) -> Div {
+    fn star_button(&self, index: usize, window: &Window, cx: &App) -> Div {
         let p = cx.palette();
         let c = &self.front.read(cx).state.columns[index];
         let (id, kind) = (c.id, c.kind);
@@ -452,7 +455,7 @@ impl Colet {
             .icon(if kept { glyph("star-fill").text_color(p.accent) } else { glyph("star") })
             .accessibility_label(label)
             .tooltip(label)
-            .on_click(cx.listener(move |this, _, _, cx| {
+            .on_click(self.listener(move |this, _, _, cx| {
                 if kind == Kind::Search {
                     this.toggle_saved_current(cx);
                 } else if let Some(key) = this.front.read(cx).state.favorite_key_of(id) {
@@ -464,7 +467,7 @@ impl Colet {
 
     /// The button of the column's own order, beside its star: accented while it is given one apart from
     /// the default, and its menu under it.
-    fn sort_button(&mut self, index: usize, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    fn sort_button(&self, index: usize, window: &Window, cx: &App) -> AnyElement {
         let p = cx.palette();
         let c = &self.front.read(cx).state.columns[index];
         let id = c.id;
@@ -486,8 +489,8 @@ impl Colet {
             .when(!open, |b| b.tooltip(label))
             // ↓ opens the menu as well as Enter and Space, as with the search filter's button.
             .key_context(SORT)
-            .on_action(cx.listener(move |this, _: &OpenSort, window, cx| this.open_column_sort(id, window, cx)))
-            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+            .on_action(self.listener(move |this, _: &OpenSort, window, cx| this.open_column_sort(id, window, cx)))
+            .on_click(self.listener(move |this, event: &ClickEvent, window, cx| {
                 if this.column_sort_open() == Some(id) {
                     this.close_menus(true, window, cx);
                 } else if !this.pressed_shut(event) {
@@ -499,8 +502,8 @@ impl Colet {
         div()
             .relative()
             .flex_none()
-            .child(Self::opener(div().flex(), move |this| this.column_sort_open() == Some(id), cx).child(button))
-            .when_some(self.menu_element("column-sort-menu", words::sort_order(), cx).filter(|_| open), |d, menu| {
+            .child(self.opener(div().flex(), move |this| this.column_sort_open() == Some(id)).child(button))
+            .when_some(self.menu_element("column-sort-menu", words::sort_order()).filter(|_| open), |d, menu| {
                 d.child(drop_down(menu, MenuSide::Right, 160., Some(160.), self.scale(cx)))
             })
             .into_any_element()
@@ -508,7 +511,7 @@ impl Colet {
 
     /// The headings over the column's rows, each sorting it by what it heads; the one it goes by shows
     /// the way it runs. Laid out as a row is, so each stands over its cells.
-    pub(crate) fn headings(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn headings(&self, index: usize, cx: &App) -> AnyElement {
         let p = cx.palette();
         let kind = self.front.read(cx).state.columns[index].kind;
         let check_all = (kind != Kind::Home).then(|| self.check_all(index, cx));
@@ -550,7 +553,7 @@ impl Colet {
                         .test_support();
                     if flush_right { d.children(arrow).child(name) } else { d.child(name).children(arrow) }
                 })
-                .on_click(cx.listener(move |this, _, _, cx| this.sort_by_heading(id, by, cx)))
+                .on_click(self.listener(move |this, _, _, cx| this.sort_by_heading(id, by, cx)))
                 .test_support()
         };
         // The row's room: the list's 4px, then the row's 8px and its 2px ring; inside, the gap between cells.
@@ -592,7 +595,7 @@ impl Colet {
     /// The checkbox heading the rows' own, over them: checked while every row shown is picked, a click
     /// then picks none, and otherwise all. Disabled while there are no rows. A Tab stop, as the library's
     /// checkbox is: Space presses it.
-    fn check_all(&self, index: usize, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn check_all(&self, index: usize, cx: &App) -> impl IntoElement + use<> {
         let c = &self.front.read(cx).state.columns[index];
         let (id, empty, all) = (c.id, c.entries.is_empty(), c.all_selected());
         div()
@@ -606,7 +609,7 @@ impl Colet {
             .items_center()
             .justify_center()
             .child(Checkbox::new(("check-all", id)).small().accessibility_label(words::select_all()).checked(all).disabled(empty).on_click(
-                cx.listener(move |this, _, _, cx| {
+                self.listener(move |this, _, _, cx| {
                     let Some(index) = this.front.read(cx).state.index_of(id) else { return };
                     this.front.update(cx, |front, _| front.state.toggle_all(index));
                     this.front.update(cx, |front, _| front.state.set_active(index));
@@ -616,14 +619,7 @@ impl Colet {
     }
 
     /// The field narrowing the column `id` to the names holding what is typed there.
-    pub(crate) fn column_narrow_field(
-        &mut self,
-        id: ColumnId,
-        narrowed: bool,
-        input: &Entity<InputState>,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> Div {
+    pub(crate) fn column_narrow_field(&self, id: ColumnId, narrowed: bool, input: &Entity<InputState>, window: &Window, cx: &App) -> Div {
         let p = cx.palette();
         let radii = metrics::Radii::of(window, cx);
         let focused = self.has_keys(input, window, cx);
@@ -635,7 +631,7 @@ impl Colet {
                 .icon(glyph("x"))
                 .accessibility_label(words::column::clear_filter())
                 .tooltip(words::column::clear_filter_key())
-                .on_click(cx.listener(move |this, _, window, cx| {
+                .on_click(self.listener(move |this, _, window, cx| {
                     if let Some(field) = this.front.read(cx).narrow_fields.get(&id) {
                         let input = field.input.clone();
                         input.update(cx, |input, cx| {
@@ -664,13 +660,13 @@ impl Colet {
                 .rounded(scaled(radii.md))
                 // Accented while it has the keys, or narrows the rows from out of them.
                 .child(icon("funnel", metrics::INLINE_GLYPH, if focused || narrowed { p.accent } else { p.text_muted }))
-                .child(div().flex_1().min_w_0().capture_any_mouse_down(Self::right_press_menu(input, cx)).child(Input::new(input)))
+                .child(div().flex_1().min_w_0().capture_any_mouse_down(self.right_press_menu(input)).child(Input::new(input)))
                 // ↓ picks a row it lets through, as a click does, going there; Esc clears it, then goes there too.
-                .capture_action(cx.listener(move |this, _: &input::MoveDown, window, cx| {
+                .capture_action(self.listener(move |this, _: &input::MoveDown, window, cx| {
                     cx.stop_propagation();
                     this.open_from_narrow_field(id, window, cx);
                 }))
-                .on_action(cx.listener(move |this, _: &input::Escape, window, cx| {
+                .on_action(self.listener(move |this, _: &input::Escape, window, cx| {
                     cx.stop_propagation();
                     this.escape_narrow_field(id, window, cx);
                 }))

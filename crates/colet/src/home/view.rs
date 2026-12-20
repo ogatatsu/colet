@@ -35,9 +35,9 @@ impl Colet {
             .relative()
             .flex()
             .flex_col()
-            .child(self.takes_text(&self.home_focus, cx))
+            .child(self.takes_text(&self.home_focus))
             .child(body);
-        let keys = self.column_keys(keys, cx);
+        let keys = self.column_keys(keys);
         div()
             .id("sidebar")
             .w(scaled(width))
@@ -162,7 +162,7 @@ impl Render for HomeGhost {
 impl Colet {
     /// Home's rows: a handful of places, so no need to virtualize. The kinds stand under headings, so they
     /// don't read as one list; a drag among them shows where it would land.
-    pub(crate) fn home_rows(&mut self, marked: bool, keys: bool, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn home_rows(&self, marked: bool, keys: bool, cx: &App) -> AnyElement {
         let p = cx.palette();
         let entries = self.front.read(cx).state.columns[0].entries.clone();
         let groups = crate::home::home_groups(self.stored.settings(), &entries);
@@ -181,9 +181,9 @@ impl Colet {
             .overflow_y_scroll()
             .track_scroll(&self.front.read(cx).scrolls.home)
             .on_drag_move(
-                cx.listener(|this, event: &DragMoveEvent<HomeDrag>, _, cx| this.drag_home(event.event.position, event.bounds, cx)),
+                self.listener(|this, event: &DragMoveEvent<HomeDrag>, _, cx| this.drag_home(event.event.position, event.bounds, cx)),
             )
-            .on_drop(cx.listener(|this, drag: &HomeDrag, _, cx| this.drop_home(drag, cx)))
+            .on_drop(self.listener(|this, drag: &HomeDrag, _, cx| this.drop_home(drag, cx)))
             .test_support();
         for (k, (title, items)) in groups.into_iter().enumerate() {
             let headings = headings.clone();

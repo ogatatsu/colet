@@ -19,7 +19,7 @@ pub(crate) use rows::{row_id, row_part_id};
 
 impl Colet {
     /// The columns' side of the window, which takes the keys for every column but home.
-    pub(crate) fn render_columns(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn render_columns(&self, window: &mut Window, cx: &App) -> AnyElement {
         let p = cx.palette();
         let beside = self.front.read(cx).state.results_beside_home();
         let away = self.front.read(cx).state.folded_away();
@@ -38,12 +38,12 @@ impl Colet {
             .flex()
             .relative()
             .bg(p.bg)
-            .child(self.takes_text(&self.columns_focus, cx))
+            .child(self.takes_text(&self.columns_focus))
             .children(results_column)
             .children(strip)
             .child(scrolling)
             // Nothing searched or opened leaves this side dark; show where to start.
             .when(only_home, |d| d.child(self.home_hint(window, cx)));
-        self.column_keys(main, cx).into_any_element()
+        self.column_keys(main).into_any_element()
     }
 }

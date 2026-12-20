@@ -312,7 +312,7 @@ impl Colet {
             }
             // Asked for now, and drawn once it has come.
             if let Some(source) = &picture {
-                self.icons.of(source.clone(), cx);
+                self.icons.of(source.clone(), &self.this(), cx);
             }
             let (colet, drawn) = (colet.clone(), colet.clone());
             let item = PopupMenuItem::element(move |_, cx| {
@@ -375,14 +375,14 @@ impl Colet {
     }
 
     /// The open menu, to lay out where it opened; Shift+F10 and the menu key close it, as they open it.
-    pub fn menu_element(&self, id: &'static str, label: &'static str, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub fn menu_element(&self, id: &'static str, label: &'static str) -> Option<AnyElement> {
         let menu = self.overlays.menu()?;
         Some(
             div()
                 .id(id)
                 .aria_label(label)
                 .key_context(crate::app::MENU)
-                .on_action(cx.listener(|this, _: &crate::app::CloseMenu, window, cx| this.close_menus(true, window, cx)))
+                .on_action(self.listener(|this, _: &crate::app::CloseMenu, window, cx| this.close_menus(true, window, cx)))
                 .child(menu.clone())
                 .into_any_element(),
         )
@@ -407,7 +407,7 @@ impl Colet {
             Popup::Tab { at, .. } => (*at, "tab-menu", words::tab(), TAB_MENU_WIDTH),
             _ => return None,
         };
-        let menu = self.menu_element(id, label, cx)?;
+        let menu = self.menu_element(id, label)?;
         Some(
             deferred(
                 anchored()

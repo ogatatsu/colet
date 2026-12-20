@@ -171,7 +171,7 @@ impl Colet {
             .min_w_0()
             .px_1p5()
             .key_context(ADDRESS)
-            .capture_any_mouse_down(Self::right_press_menu(&address_field, cx))
+            .capture_any_mouse_down(self.right_press_menu(&address_field))
             .on_action(cx.listener(|this, _: &input::Escape, window, cx| this.leave_address(window, cx)))
             // ↓ lets go of what was typed as Esc does, back to the column worked in.
             .capture_action(cx.listener(|this, _: &input::MoveDown, window, cx| {
@@ -213,7 +213,7 @@ impl Colet {
         let p = cx.palette();
         let radii = metrics::Radii::of(window, cx);
         let open = self.crumbs_open();
-        let menu = if open { self.menu_element("crumb-menu", words::levels_above(), cx) } else { None };
+        let menu = if open { self.menu_element("crumb-menu", words::levels_above()) } else { None };
         let focus = self.stop("crumb-fold", cx);
         div()
             .relative()
@@ -233,7 +233,7 @@ impl Colet {
                     .hover(move |d| if open { d } else { d.bg(p.hover) })
                     .tip_while_shut(open, words::levels_above())
                     .child(icon("ellipsis", metrics::FIELD_GLYPH, if current { p.text } else { p.text_muted }))
-                    .map(|d| Self::opener(d, Self::crumbs_open, cx))
+                    .map(|d| self.opener(d, Self::crumbs_open))
                     .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
                         if this.crumbs_open() {
                             this.close_crumb_menu(event.is_keyboard(), window, cx);

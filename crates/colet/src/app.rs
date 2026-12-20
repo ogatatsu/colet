@@ -340,7 +340,33 @@ pub struct Colet {
     quick_looked: Option<PathBuf>,
     /// Brings the window round to take in what changed off its thread.
     pub wake: Wake,
+    /// Colet itself, for the handlers of what is drawn outside its own render: the tab's columns.
+    this: WeakEntity<Colet>,
     _subscriptions: Vec<Subscription>,
+}
+
+impl Colet {
+    /// A handler that does what `f` says to Colet, as `cx.listener` would, for an element drawn without
+    /// Colet's context: the tab's columns, drawn by the tab.
+    pub(crate) fn listener<E: ?Sized>(
+        &self,
+        f: impl Fn(&mut Colet, &E, &mut Window, &mut Context<Colet>) + 'static,
+    ) -> impl Fn(&E, &mut Window, &mut App) + 'static {
+        let this = self.this.clone();
+        move |event, window, cx| {
+            this.update(cx, |this, cx| f(this, event, window, cx)).ok();
+        }
+    }
+
+    /// Colet itself, for what is drawn to hand on.
+    pub(crate) fn this(&self) -> WeakEntity<Colet> {
+        self.this.clone()
+    }
+
+    /// The shell's icon for `entry`, once it has come; see [`Icons::get`].
+    pub(crate) fn icon(&self, entry: &colet_core::entry::Entry, cx: &App) -> Option<std::sync::Arc<RenderImage>> {
+        self.icons.get(entry, &self.this, cx)
+    }
 }
 
 impl Colet {
@@ -404,6 +430,7 @@ impl Colet {
         subscriptions.push(cx.observe(&home_drag, |_, _, cx| cx.notify()));
         let mut this = Self {
             front: cx.new(|_| Front::default()),
+            this: cx.weak_entity(),
             tabs: Tabs::default(),
             tab_strip,
             widths: Widths::new(settings.sidebar_width, settings.search_width, settings.column_width, settings.search_field_width),

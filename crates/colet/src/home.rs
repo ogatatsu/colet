@@ -547,7 +547,7 @@ impl Colet {
             .flex_col()
             .gap_1()
             .child(label(p, words::narrowing()))
-            .child(field(p, input, self.has_keys(input, window, cx), radii.md, Self::right_press_menu(input, cx)))
+            .child(field(p, input, self.has_keys(input, window, cx), radii.md, self.right_press_menu(input)))
             .child(match problem {
                 Some(problem) => field_problem(p, problem),
                 None => div().text_xs().text_color(p.text_faint).child(words::home::narrow_hint()),
@@ -604,7 +604,7 @@ impl Colet {
                     .flex_col()
                     .gap_1()
                     .child(label(p, words::name()))
-                    .child(field(p, name, self.has_keys(name, window, cx), radii.md, Self::right_press_menu(name, cx)))
+                    .child(field(p, name, self.has_keys(name, window, cx), radii.md, self.right_press_menu(name)))
                     .child(div().text_xs().text_color(p.text_faint).child(words::home::favorite_name_hint())),
             )
             .child(self.narrow_field(narrow, problem, window, cx));
@@ -658,7 +658,7 @@ impl Colet {
                     .flex_col()
                     .gap_1()
                     .child(label(p, words::name()))
-                    .child(field(p, name, self.has_keys(name, window, cx), radii.md, Self::right_press_menu(name, cx)))
+                    .child(field(p, name, self.has_keys(name, window, cx), radii.md, self.right_press_menu(name)))
                     .child(div().text_xs().text_color(p.text_faint).child(words::home::search_name_hint())),
             )
             .child(
@@ -667,7 +667,7 @@ impl Colet {
                     .flex_col()
                     .gap_1()
                     .child(label(p, words::query()))
-                    .child(field(p, query, self.has_keys(query, window, cx), radii.md, Self::right_press_menu(query, cx)))
+                    .child(field(p, query, self.has_keys(query, window, cx), radii.md, self.right_press_menu(query)))
                     .when_some(problem.filter(|p| !p.is_empty()), |d, problem| d.child(field_problem(p, problem))),
             )
             .child(div().flex().flex_col().gap_1().child(label(p, words::search_filter())).child(filters))

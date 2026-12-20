@@ -1,18 +1,19 @@
 //! The shell's icons for rows, asked off the UI thread and kept: files are asked by extension, so a
 //! folder of thousands costs a handful of shell calls.
-use std::{collections::HashMap, sync::Arc};
+use std::{cell::RefCell, collections::HashMap, sync::Arc};
 
 use colet_core::{
     entry::Entry,
     shell::{self, IconSource},
 };
-use gpui_kit::{Context, RenderImage};
+use gpui_kit::{App, RenderImage, WeakEntity};
 
 use crate::app::Colet;
 
-/// Each icon asked for: `None` while it is on its way, or when the shell has none.
+/// Each icon asked for: `None` while it is on its way, or when the shell has none. Asked as rows are
+/// drawn, which only read what draws them: what is asked is noted through a shared borrow.
 #[derive(Default)]
-pub struct Icons(HashMap<IconSource, Option<Arc<RenderImage>>>);
+pub struct Icons(RefCell<HashMap<IconSource, Option<Arc<RenderImage>>>>);
 
 /// How many it keeps before starting over.
 const LIMIT: usize = 4096;
@@ -34,31 +35,33 @@ pub fn source(entry: &Entry) -> IconSource {
 }
 
 impl Icons {
-    /// The icon for `entry`, or `None` while it is being asked for or when the shell has none; the view
+    /// The icon for `entry`, or `None` while it is being asked for or when the shell has none; `view`
     /// redraws once it arrives.
-    pub fn get(&mut self, entry: &Entry, cx: &mut Context<Colet>) -> Option<Arc<RenderImage>> {
-        self.of(source(entry), cx)
+    pub fn get(&self, entry: &Entry, view: &WeakEntity<Colet>, cx: &App) -> Option<Arc<RenderImage>> {
+        self.of(source(entry), view, cx)
     }
 
     /// The icon for `source`, as [`Icons::get`] gives an entry's.
-    pub fn of(&mut self, source: IconSource, cx: &mut Context<Colet>) -> Option<Arc<RenderImage>> {
-        if let Some(image) = self.0.get(&source) {
+    pub fn of(&self, source: IconSource, view: &WeakEntity<Colet>, cx: &App) -> Option<Arc<RenderImage>> {
+        let mut icons = self.0.borrow_mut();
+        if let Some(image) = icons.get(&source) {
             return image.clone();
         }
-        if self.0.len() >= LIMIT {
-            self.0.clear();
+        if icons.len() >= LIMIT {
+            icons.clear();
         }
-        self.0.insert(source.clone(), None);
+        icons.insert(source.clone(), None);
         let key = source.clone();
         let task = cx.background_executor().spawn(async move {
             let icon = shell::icon(&source)?;
             let buffer = image::RgbaImage::from_raw(icon.width, icon.height, icon.bgra)?;
             Some(Arc::new(RenderImage::new(smallvec::smallvec![image::Frame::new(buffer)])))
         });
-        cx.spawn(async move |view, cx| {
+        let view = view.clone();
+        cx.spawn(async move |cx| {
             let image = task.await;
             view.update(cx, |view, cx| {
-                view.icons.0.insert(key, image);
+                view.icons.0.borrow_mut().insert(key, image);
                 cx.notify();
             })
         })
@@ -68,7 +71,7 @@ impl Icons {
 
     /// The icon for `source` if it has come, asking for nothing.
     pub fn peek(&self, source: &IconSource) -> Option<Arc<RenderImage>> {
-        self.0.get(source).cloned().flatten()
+        self.0.borrow().get(source).cloned().flatten()
     }
 }
 

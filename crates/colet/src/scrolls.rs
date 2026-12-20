@@ -60,6 +60,20 @@ impl RowScrolls {
         self.in_sight.entry(id).or_default()
     }
 
+    /// Each column of `ids` has its handle and its note of the rows in sight, for the frame to draw them
+    /// with, which only reads them.
+    pub fn ready(&mut self, ids: impl IntoIterator<Item = ColumnId>) {
+        for id in ids {
+            self.handle(id);
+            self.in_sight(id);
+        }
+    }
+
+    /// The handle of `id` and its note of the rows in sight, as [`ready`](Self::ready) made them.
+    pub fn drawn(&self, id: ColumnId) -> (UniformListScrollHandle, InSight) {
+        (self.handles.get(&id).cloned().unwrap_or_default(), self.in_sight.get(&id).cloned().unwrap_or_default())
+    }
+
     /// How many rows of `id` the last frame drew in sight or above them; `None` before one drew them.
     pub fn rows_in_sight(&self, id: ColumnId) -> Option<usize> {
         self.in_sight.get(&id).and_then(InSight::get)

@@ -255,8 +255,8 @@ impl Colet {
     /// A button that opens a menu or the history, `open` telling whether it is, and closes it pressed
     /// again. A press outside what it opened closes that before the button's click comes, so the press
     /// notes whether it was open and [`Colet::pressed_shut`] tells the click.
-    pub(crate) fn opener<E: InteractiveElement>(el: E, open: impl Fn(&Colet) -> bool + 'static, cx: &mut Context<Self>) -> E {
-        el.capture_any_mouse_down(cx.listener(move |this, _: &MouseDownEvent, _, _| this.overlays.note_press(open(this))))
+    pub(crate) fn opener<E: InteractiveElement>(&self, el: E, open: impl Fn(&Colet) -> bool + 'static) -> E {
+        el.capture_any_mouse_down(self.listener(move |this, _: &MouseDownEvent, _, _| this.overlays.note_press(open(this))))
     }
 
     /// The press `event` ends found open what its button opens, and closed it already: the click is not
@@ -286,6 +286,8 @@ impl Colet {
         self.front.update(cx, |front, cx| {
             front.scrolls.sideways.rescale(Scale::of(window), window.scale_factor());
             front.reveal(column, window, cx);
+            let ids = front.state.column_ids();
+            front.scrolls.rows.ready(ids);
         });
     }
 

@@ -190,7 +190,7 @@ impl Colet {
         }
     }
 
-    pub(crate) fn row(&mut self, index: usize, entry: &Entry, marked: bool, keys: bool, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn row(&self, index: usize, entry: &Entry, marked: bool, keys: bool, cx: &App) -> AnyElement {
         let p = cx.palette();
         let radii = self.radii(cx);
         let RowLook { selected, highlighted, pointed, lit, focused, target, aside, held, cut, faded, dragged, within, narrow } =
@@ -209,15 +209,15 @@ impl Colet {
         let saved = key.is_search();
         // A narrowed favorite's is its folder's: a drive's own, say.
         let image = match key {
-            HomeKey::Folder { path, narrow: Some(_) } => self.icons.get(&Entry { path: path.into_owned(), ..entry.clone() }, cx),
-            _ => self.icons.get(entry, cx),
+            HomeKey::Folder { path, narrow: Some(_) } => self.icon(&Entry { path: path.into_owned(), ..entry.clone() }, cx),
+            _ => self.icon(entry, cx),
         };
         let muted = if lit { p.on_accent_muted } else { p.text_muted };
         let path = entry.path.clone();
         // A favorite or saved search moves among its kind by dragging; it fades where it was meanwhile.
         // Narrowed, home hides some of its kind, and where among them it would land is not to be seen.
         let drag = (kind == Kind::Home && !narrowed).then(|| movable(self.stored.settings(), &entry.path)).flatten().map(|shelf| {
-            (HomeDrag { path: entry.path.clone(), shelf }, image.clone(), self.home_drag.read(cx).rows().clone(), cx.entity().downgrade())
+            (HomeDrag { path: entry.path.clone(), shelf }, image.clone(), self.home_drag.read(cx).rows().clone(), self.this())
         });
         let name = entry.name.clone();
         let picture = match (saved, image) {
@@ -243,7 +243,7 @@ impl Colet {
             // that is part of it.
             .on_mouse_down(
                 MouseButton::Right,
-                cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                self.listener(move |this, event: &MouseDownEvent, window, cx| {
                     cx.stop_propagation();
                     let Some(index) = this.front.read(cx).state.index_of(column) else { return };
                     let selected = this.front.read(cx).state.columns[index].selected.holds(&menu_path);
@@ -254,7 +254,7 @@ impl Colet {
             // As in a browser, the middle button opens it in a tab of its own, behind this one.
             .on_mouse_down(
                 MouseButton::Middle,
-                cx.listener(move |this, _, _, cx| {
+                self.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
                     this.open_in_tab(column, &tab_path, cx);
                 }),
@@ -263,7 +263,9 @@ impl Colet {
             .when(kind != Kind::Home, |r| {
                 r.on_mouse_down(
                     MouseButton::Left,
-                    cx.listener(move |this, event: &MouseDownEvent, _, cx| this.press_row(column, press_path.clone(), event.position, cx)),
+                    self.listener(move |this, event: &MouseDownEvent, _, cx| {
+                        this.press_row(column, press_path.clone(), event.position, cx)
+                    }),
                 )
             })
             .relative()
@@ -345,7 +347,7 @@ impl Colet {
             })
             .when(kind != Kind::Home, |r| r.children(Self::row_cells(&id, entry, lit, muted, p)))
             .when_some(tip, |r, tip| r.tooltip(tip))
-            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+            .on_click(self.listener(move |this, event: &ClickEvent, window, cx| {
                 this.click_row(column, kind, &path, event, window, cx);
             }))
             .test_support()
@@ -355,15 +357,7 @@ impl Colet {
     /// The icon, which turns to a checkbox while its row is one of several selected or the pointer is on it,
     /// as Explorer's item check boxes do: one alone is the row gone into, not a set being gathered. It takes
     /// the row's edge and the gap after it, to be easy to hit.
-    pub(crate) fn check(
-        &self,
-        index: usize,
-        row: DrawnRow,
-        selected: bool,
-        lit: bool,
-        picture: Div,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
+    pub(crate) fn check(&self, index: usize, row: DrawnRow, selected: bool, lit: bool, picture: Div, cx: &App) -> impl IntoElement + use<> {
         let p = cx.palette();
         let path = row.entry.path.clone();
         let column = self.front.read(cx).state.columns[index].id;
@@ -403,7 +397,7 @@ impl Colet {
                     .when(!boxed, |d| d.invisible().group_hover(CHECK_GROUP, |s| s.visible()))
                     .child(check),
             )
-            .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
+            .on_click(self.listener(move |this, event: &ClickEvent, _, cx| {
                 cx.stop_propagation();
                 this.click_check(column, &path, event, cx);
             }))
@@ -568,27 +562,23 @@ impl Colet {
 
     /// The rows of a folder or the results: only those in sight are drawn, and the results load their
     /// next page as the list nears the end of what it has (see [`RowsInSight`]).
-    pub(crate) fn column_rows(&mut self, index: usize, marked: bool, keys: bool, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn column_rows(&self, index: usize, marked: bool, keys: bool, cx: &App) -> AnyElement {
         let p = cx.palette();
         let c = &self.front.read(cx).state.columns[index];
         let (id, count) = (c.id, c.entries.len());
         let more_to_come = c.kind == Kind::Search && count < c.total;
         // How many rows the results have in sight, which a reload reads as many of again, and their next page.
-        let in_sight = (c.kind == Kind::Search).then(|| RowsInSight {
-            noted: self.front.update(cx, |front, _| front.scrolls.rows.in_sight(id).clone()),
-            next_page: more_to_come.then(|| (id, cx.entity().downgrade())),
-        });
-        let view = cx.entity();
-        let handle = self.front.update(cx, |front, _| front.scrolls.rows.handle(id).clone());
+        let (handle, noted) = self.front.read(cx).scrolls.rows.drawn(id);
+        let in_sight = (c.kind == Kind::Search).then(|| RowsInSight { noted, next_page: more_to_come.then(|| (id, self.this())) });
+        let view = self.this();
         // Draws the rows asked for and nothing else: it can be called for any range, to measure as well.
         let mut list = uniform_list(("list", id), count, move |range, _, cx| {
-            view.update(cx, |this, cx| {
-                let Some(index) = this.front.read(cx).state.index_of(id) else { return Vec::new() };
-                let c = &this.front.read(cx).state.columns[index];
-                let entries: Vec<std::sync::Arc<Entry>> =
-                    c.entries[range.start.min(c.entries.len())..range.end.min(c.entries.len())].to_vec();
-                entries.iter().map(|entry| this.row(index, entry, marked, keys, cx)).collect()
-            })
+            let Some(view) = view.upgrade() else { return Vec::new() };
+            let this = view.read(cx);
+            let Some(index) = this.front.read(cx).state.index_of(id) else { return Vec::new() };
+            let c = &this.front.read(cx).state.columns[index];
+            let entries = &c.entries[range.start.min(c.entries.len())..range.end.min(c.entries.len())];
+            entries.iter().map(|entry| this.row(index, entry, marked, keys, cx)).collect()
         })
         .track_scroll(&handle)
         .when_some(in_sight, |list, in_sight| list.with_decoration(in_sight))

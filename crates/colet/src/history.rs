@@ -348,7 +348,7 @@ impl Colet {
             }));
         // The button takes no listener for the press, so the box round it notes it.
         let button = self.ringed(button, "history-button", RingAt::Edge, window, cx);
-        Self::opener(div().flex(), |this| this.overlays.is_history_open(), cx).child(button).into_any_element()
+        self.opener(div().flex(), |this| this.overlays.is_history_open()).child(button).into_any_element()
     }
 }
 

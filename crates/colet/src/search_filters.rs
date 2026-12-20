@@ -214,7 +214,7 @@ impl Colet {
                     .flex_col()
                     .gap_1()
                     .child(label(p, words::name()))
-                    .child(field(p, name, self.has_keys(name, window, cx), radii.md, Self::right_press_menu(name, cx)))
+                    .child(field(p, name, self.has_keys(name, window, cx), radii.md, self.right_press_menu(name)))
                     .when_some(problem.filter(|p| !p.is_empty()), |d, problem| d.child(field_problem(p, problem))),
             )
             .child(
@@ -223,7 +223,7 @@ impl Colet {
                     .flex_col()
                     .gap_1()
                     .child(label(p, words::query()))
-                    .child(field(p, query, self.has_keys(query, window, cx), radii.md, Self::right_press_menu(query, cx)))
+                    .child(field(p, query, self.has_keys(query, window, cx), radii.md, self.right_press_menu(query)))
                     .child(div().text_xs().text_color(p.text_faint).child(words::search::filter_query_hint())),
             );
         let buttons = vec![
