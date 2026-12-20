@@ -3,6 +3,7 @@
 //! lines and does what they say: the file menu and home's, a column's order's, the search filters', a
 //! tab's and a text field's; the folders folded off the trail are a menu of the trail's own.
 use colet_core::shell::IconSource;
+use colet_state::ColumnId;
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::prelude::FluentBuilder;
@@ -17,7 +18,6 @@ use crate::{
     home::HomeCommand,
     metrics::scaled,
     search_filters::FilterCommand,
-    state::ColumnId,
     tabs::{TabCommand, TabId},
     text_menu::{Edit, TextMenu},
     theme::ActivePalette,

@@ -4,6 +4,7 @@ use std::rc::Rc;
 
 use colet_core::{entry::Sort, paths::shown, time};
 
+use colet_state::{Column, ColumnId, Kind};
 use gpui_kit::component::{
     Disableable, Selectable, Sizable,
     button::{Button, ButtonVariants},
@@ -16,10 +17,10 @@ use gpui_kit::*;
 use crate::words;
 use crate::{
     app::*,
+    column_order::Orders,
     columns::{ColumnsEvent, ColumnsLook},
     menus,
     metrics::{self, scaled},
-    state::{Column, ColumnId, Kind},
     stops::Stop,
     tabs::Front,
     theme::ActivePalette,
@@ -194,7 +195,7 @@ impl Front {
             Kind::Search => (look.search_width, WidthOf::Search),
             _ => (look.column_width, WidthOf::Column),
         };
-        let title = c.title().into_owned();
+        let title = words::column_title(c).into_owned();
         let header_title = title.clone();
         let count = count_text(c);
         let count_tip = count_said(c);

@@ -4,15 +4,11 @@
 use std::path::PathBuf;
 use std::sync::mpsc;
 
+use colet_state::{ColumnId, HomeKey};
 use gpui_kit::*;
 
 use crate::words;
-use crate::{
-    app::Colet,
-    notices::Tone,
-    ops::Carried,
-    state::{ColumnId, HomeKey},
-};
+use crate::{app::Colet, notices::Tone, ops::Carried};
 
 /// How often it asks whether the app the rows were dropped in is done writing them out.
 const WRITING_POLL: std::time::Duration = std::time::Duration::from_millis(250);

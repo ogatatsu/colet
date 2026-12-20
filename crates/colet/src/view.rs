@@ -6,6 +6,7 @@
 use std::{ops::Range, rc::Rc};
 
 use colet_core::{paths::shown, time};
+use colet_state::Kind;
 use gpui_kit::component::{
     ActiveTheme, Disableable, FocusableExt,
     button::{Button, ButtonVariants},
@@ -18,7 +19,6 @@ use crate::{
     app::*,
     columns::Columns,
     metrics::{self, Scale, scaled},
-    state::Kind,
     stops::{Stop, Stops},
     tabs::Front,
     theme::ActivePalette,

@@ -6,7 +6,7 @@ Colet は、Everything で検索し、フォルダーをカラムでたどる Wi
 
 | 項目 | 内容 |
 |---|---|
-| 構成 | `colet-core`（Everything・フォルダー・ファイル操作・Shell・QuickLook。UI を知らない）と `colet`（GPUI の画面）の workspace |
+| 構成 | `colet-core`（Everything・フォルダー・ファイル操作・Shell・QuickLook。UI を知らない）、`colet-state`（タブの状態：カラム・選択・絞り込み・戻る／進む。画面も文言も知らない）、`colet`（GPUI の画面）の workspace |
 | UI | `gpui-kit = "=0.13.0"` に固定する。版を上げるときは、それだけを別のコミットにする。入力欄は `gpui_kit::base::input`、ボタン・メニュー・ダイアログの枠・通知・ツールチップは `gpui_kit::component` を使う。行・カラム・パンくず・タブなど、それ以外は自前で描く。gpui-kit の部品が出す文言は Colet の言語に合わせる（ロケール `ja` か `en`） |
 | 見た目 | 色は `theme::Palette`、繰り返し使う寸法とフォントは `metrics` に名前を付けて持つ。文字の大きさは GPUI の `text_xs`（12）・`text_sm`（14）・`text_base`（16）に限る。アイコンの大きさは役割ごとに名前を付けた `metrics` の段階（`ICON` 16・`FIELD_GLYPH` 15・`GLYPH` 14・`INLINE_GLYPH` 13・`SMALL_GLYPH` 12・`TINY_GLYPH` 11・`MESSAGE_GLYPH` 28）から選び、数値で書かない（テストで確かめる）。角の丸みはテーマの段階（`metrics::Radii` の sm・md・lg）から読み、gpui-kit の部品と同じにする。`Palette` の色は `ThemeConfig` にも渡し、gpui-kit の部品も同じ配色にする。帯に1字ずつ縦に並べる名前（「階層」）は、フォントの縦書き用の字形（OpenType の `vert`）で描く |
 | テーマ | Windows のライト／ダークに従う。設定でどちらかに固定もできる。ライトとダークのどちらでも、文字のコントラストを 4.5:1 以上に保つ（テストで確かめる） |

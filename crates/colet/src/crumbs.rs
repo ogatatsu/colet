@@ -8,9 +8,8 @@ use std::{
 };
 
 use colet_core::paths::{folder_name, shown};
+use colet_state::{ColumnId, Kind, State};
 use gpui_kit::{Bounds, Pixels};
-
-use crate::state::{ColumnId, Kind, State};
 
 /// A crumb on the trail: the column it goes to, its name, and the path its tip shows. It is known by the
 /// column's id, not its place: folding and unfolding move the columns, and its stop and its id go with it.

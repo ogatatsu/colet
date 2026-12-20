@@ -4,6 +4,7 @@
 use std::path::Path;
 
 use colet_core::paths::{folder_name, shown};
+use colet_state::{ColumnId, Kind, State};
 use gpui_kit::*;
 
 use crate::words;
@@ -12,7 +13,6 @@ use crate::{
     app::{CloseTab, ReopenTab},
     menus::{Line, Popup, line, plain, shortcut},
     settings::{KeptTab, Settings},
-    state::{ColumnId, Kind, State},
 };
 
 /// What a line of a tab's menu does.

@@ -6,6 +6,7 @@ publish.workspace = true
 
 [dependencies]
 colet-core = { path = "../colet-core" }
+colet-state = { path = "../colet-state" }
 # Already in the tree through gpui: wakes the window to take in what changed off it.
 async-channel = "2"
 gpui-kit.workspace = true

@@ -2,6 +2,7 @@
 //! the search results' kept with the tab; set from the column's heading, its order's menu, or the
 //! headings of its rows.
 use colet_core::entry::{Order, Sort};
+use colet_state::{Column, ColumnId, Kind, State};
 use gpui_kit::*;
 
 use crate::words;
@@ -9,7 +10,6 @@ use crate::{
     app::Colet,
     menus::{Line, Popup, choice},
     sorts::Sorts,
-    state::{Column, ColumnId, Kind, State},
 };
 
 /// What a line of a column's order's menu does.
@@ -24,16 +24,26 @@ pub enum OrderCommand {
     Unsort(ColumnId),
 }
 
-/// The order a tab's columns are listed in, given `sorts`, the folders' orders kept for every tab.
-impl State {
+/// The order a tab's columns are listed in, given `sorts`, the folders' orders kept for every tab. A trait
+/// of Colet's on the tab's state, which knows nothing of the orders kept.
+pub trait Orders {
     /// The order the column `c` is listed in: its own, or the default.
-    pub fn order_of(&self, c: &Column, sorts: &Sorts) -> Order {
-        self.own_order(c, sorts).unwrap_or_default()
-    }
+    fn order_of(&self, c: &Column, sorts: &Sorts) -> Order;
 
     /// The order the column `c` is given apart from the default: its folder's, kept for every tab, or the
     /// search results', this tab's own.
-    pub fn own_order(&self, c: &Column, sorts: &Sorts) -> Option<Order> {
+    fn own_order(&self, c: &Column, sorts: &Sorts) -> Option<Order>;
+
+    /// The order of the column `id`, or the default when it is gone.
+    fn order_for(&self, id: ColumnId, sorts: &Sorts) -> Order;
+}
+
+impl Orders for State {
+    fn order_of(&self, c: &Column, sorts: &Sorts) -> Order {
+        self.own_order(c, sorts).unwrap_or_default()
+    }
+
+    fn own_order(&self, c: &Column, sorts: &Sorts) -> Option<Order> {
         match c.kind {
             Kind::Home => None,
             Kind::Search => (self.search_order != Order::default()).then_some(self.search_order),
@@ -41,7 +51,6 @@ impl State {
         }
     }
 
-    /// The order of the column `id`, or the default when it is gone.
     fn order_for(&self, id: ColumnId, sorts: &Sorts) -> Order {
         self.index_of(id).map(|index| self.order_of(&self.columns[index], sorts)).unwrap_or_default()
     }
@@ -167,7 +176,7 @@ impl Colet {
 mod tests {
     use std::path::Path;
 
-    use super::{ColumnId, Kind, Order, Sort, Sorts, State};
+    use super::{ColumnId, Kind, Order, Orders, Sort, Sorts, State};
 
     #[test]
     fn lists_a_folder_in_its_kept_order_and_the_results_in_the_tab_s_own() {

@@ -1,5 +1,5 @@
 //! What Everything is asked for a search: the query typed, within the filter chosen, narrowed to some names.
-use crate::state::narrow_words;
+use colet_state::narrow_words;
 
 /// What Everything is asked: the query narrowed by the filter's, each in `< >` so an `|` in one does not
 /// reach into the other. With only spaces typed, the filter asks for all it lets through.

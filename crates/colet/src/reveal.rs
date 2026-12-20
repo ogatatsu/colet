@@ -5,9 +5,10 @@
 //! beside it, leaves them where they are.
 use std::time::Instant;
 
+use colet_state::ColumnId;
 use gpui_kit::ScrollHandle;
 
-use crate::{metrics::Scale, state::ColumnId};
+use crate::metrics::Scale;
 
 /// Where the scrolling columns sit sideways, and how they get where they should rest. Every length here is
 /// in pixels at 100% (see [`crate::metrics`]); the scroll handle's, read and set through

@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use colet_core::shell::IconSource;
+use colet_state::{ColumnId, Kind};
 use gpui_kit::*;
 
 use crate::words;
@@ -15,8 +16,6 @@ use crate::{
     },
     menus::{Line, Popup, choice, line, shortcut},
     ops::{needs_file, needs_folder, one_item},
-    state::ColumnId,
-    state::Kind,
 };
 
 /// What a line of the file menu does.

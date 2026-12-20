@@ -1,13 +1,10 @@
 //! The tabs on the strip, in order: which is in front, the others parked as they were, and the ones
 //! closed to bring back. Colet swaps a tab's [`Front`] in and out of its own; this keeps the list, the
 //! front and the closed ones in step as it does.
+use colet_state::{ColumnId, State};
 use gpui_kit::WeakEntity;
 
-use crate::{
-    narrow_fields::NarrowFields,
-    scrolls::Scrolls,
-    state::{ColumnId, State},
-};
+use crate::{narrow_fields::NarrowFields, scrolls::Scrolls};
 
 pub type TabId = u64;
 

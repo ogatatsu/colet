@@ -9,6 +9,7 @@ use std::{
 };
 
 use colet_core::{quick_look, shell};
+use colet_state::{ColumnId, Kind, Showing};
 use gpui_kit::*;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
@@ -29,7 +30,6 @@ use crate::{
     search_bar::SearchBar,
     settings::{self, Settings},
     sorts::Sorts,
-    state::{ColumnId, Kind, Showing},
     stops::{Stop, Stops},
     stored::Stored,
     tabs::{Front, TabStrip, Tabs},
@@ -644,7 +644,7 @@ impl Colet {
         }
         self.watch_then_list(lists, cx);
         if let Some(notice) = self.front.update(cx, |front, _| front.state.take_notice()) {
-            self.notify(notice, Tone::Info, cx);
+            self.notify(words::column::notice(notice), Tone::Info, cx);
         }
     }
 
@@ -795,7 +795,7 @@ impl Colet {
     pub fn open(&mut self, id: ColumnId, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
         let Some(index) = self.front.read(cx).state.index_of(id) else { return };
         let Some(entry) = self.front.read(cx).state.columns[index].entry(path).cloned() else { return };
-        if crate::state::HomeKey::of(&entry.path).is_search() {
+        if colet_state::HomeKey::of(&entry.path).is_search() {
             self.pick(id, entry.path, window, cx);
             return;
         }

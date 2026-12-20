@@ -21,6 +21,7 @@ use colet_core::{
     paths::{ancestors, child, folder_name, is_server, parent_folder, path_key, shown},
     shell::{self, Dropped, SendTarget},
 };
+use colet_state::{Column, HomeKey, Kind as ColumnKind};
 use gpui_kit::base::input::{InputEvent, InputState};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -34,7 +35,6 @@ use crate::{
     metrics,
     notices::Tone,
     settings::Favorite,
-    state::{Column, HomeKey, Kind as ColumnKind},
     theme::ActivePalette,
     wake::Wake,
 };

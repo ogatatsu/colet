@@ -459,7 +459,7 @@ fn shows_a_folder_columns_own_folder_in_explorer_from_its_empty_space(cx: &mut T
     // The results stand in no folder: it is off, and says why.
     ui.press(cx, "ctrl-f");
     ui.input(cx, "a");
-    assert_eq!(ui.read(cx, |v| v.front.state.columns[1].kind), crate::state::Kind::Search);
+    assert_eq!(ui.read(cx, |v| v.front.state.columns[1].kind), colet_state::Kind::Search);
     let results = ui.read(cx, |v| v.front.state.columns[1].id);
     ui.act(cx, |window, cx| window.right_click(("column", results), cx));
     settle(cx);

@@ -7,6 +7,7 @@
 //! the bar, it would be handed nearly all of that each frame and tell back nearly as much, so it stays
 //! with what it shows.
 
+use colet_state::ColumnId;
 use gpui_kit::base::input::{self, Input};
 use gpui_kit::component::menu::PopupMenuItem;
 use gpui_kit::prelude::FluentBuilder;
@@ -18,7 +19,6 @@ use crate::{
     crumbs::Crumb,
     menus::Popup,
     metrics::{self, Scale, scaled},
-    state::ColumnId,
     stops::Stop,
     theme::ActivePalette,
     view::*,

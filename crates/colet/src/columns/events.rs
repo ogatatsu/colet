@@ -6,16 +6,11 @@
 use std::{ops::Range, path::PathBuf};
 
 use colet_core::entry::Sort;
+use colet_state::{ColumnId, Kind};
 use gpui_kit::base::input::InputState;
 use gpui_kit::*;
 
-use crate::{
-    app::*,
-    columns::keys::ColumnKey,
-    home::HomeDrag,
-    state::{ColumnId, Kind},
-    tabs::Front,
-};
+use crate::{app::*, columns::keys::ColumnKey, home::HomeDrag, tabs::Front};
 
 /// What the columns ask of Colet.
 #[derive(Clone)]

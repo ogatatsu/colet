@@ -6,6 +6,7 @@
 
 use std::ops::Range;
 
+use colet_state::{ColumnId, Kind};
 use gpui_kit::base::input::{self, Input, InputState};
 use gpui_kit::component::{
     Sizable,
@@ -18,7 +19,6 @@ use crate::{
     app::*,
     columns::{ColumnsEvent, ColumnsLook},
     metrics::{self, scaled},
-    state::{ColumnId, Kind},
     stops::Stop,
     tabs::Front,
     theme::ActivePalette,
@@ -293,7 +293,7 @@ pub(crate) fn put_in_field(
     cx: &mut App,
 ) {
     input.update(cx, |input, cx| {
-        let held = crate::state::room_for_a_word(&input.value());
+        let held = colet_state::room_for_a_word(&input.value());
         input.set_value(held, window, cx);
         input.focus(window, cx);
         match marked {

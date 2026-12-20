@@ -160,6 +160,15 @@ pub fn search_results() -> &'static str {
     said("検索結果", "Search results")
 }
 
+/// What a column is called: home, the results, or its folder's name.
+pub fn column_title(column: &colet_state::Column) -> std::borrow::Cow<'_, str> {
+    match column.kind {
+        colet_state::Kind::Home => home().into(),
+        colet_state::Kind::Search => search_results().into(),
+        colet_state::Kind::Folder => colet_core::paths::folder_name(&column.path).to_string_lossy(),
+    }
+}
+
 pub fn folder() -> &'static str {
     said("フォルダー", "Folder")
 }
@@ -784,6 +793,13 @@ pub mod column {
     /// The strip of the folders folded away above a search result, after how many: a letter to a line.
     pub fn folded() -> &'static [&'static str] {
         said(&["階", "層"], &["U", "P"])
+    }
+
+    /// What `notice` tells, in the language spoken.
+    pub fn notice(notice: colet_state::Notice) -> &'static str {
+        match notice {
+            colet_state::Notice::ClosedRight => closed_right(),
+        }
     }
 
     pub fn closed_right() -> &'static str {

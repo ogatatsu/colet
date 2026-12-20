@@ -13,6 +13,7 @@ use std::{
 };
 
 use colet_core::entry::{Entry, Order};
+use colet_state::{HomeKey, Kind};
 use gpui_kit::*;
 
 use crate::words;
@@ -26,7 +27,6 @@ use crate::{
     notices::Tone,
     ops::Reasons,
     settings::{Favorite, SavedSearch, Settings},
-    state::{HomeKey, Kind},
 };
 
 mod edit;

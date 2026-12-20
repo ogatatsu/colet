@@ -28,7 +28,7 @@ fn makes_a_folder_a_favorite_with_its_star_and_ctrl_d_and_lists_it_at_home(cx: &
 #[gpui_kit::test]
 fn keeps_a_folder_narrowed_as_a_favorite_of_its_own_and_opens_it_narrowed(cx: &mut TestAppContext) {
     use crate::settings::Favorite;
-    use crate::state::HomeKey;
+    use colet_state::HomeKey;
     let fake = Arc::new(Fake {
         roots: vec![Entry::folder(r"D:\", "データ (D:)")],
         ..Fake::default()

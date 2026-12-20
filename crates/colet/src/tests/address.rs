@@ -218,7 +218,7 @@ fn a_shared_folder_opens_below_its_server_which_lists_its_shares(cx: &mut TestAp
     ui.press(cx, "enter");
     assert_eq!(ui.folders(cx), [r"\\nas", r"\\nas\share", r"\\nas\share\a"]);
     assert_eq!(ui.selected(cx, 1), [r"\\nas\share"]);
-    assert_eq!(ui.read(cx, |v| v.front.state.columns[1].title().into_owned()), "nas");
+    assert_eq!(ui.read(cx, |v| crate::words::column_title(&v.front.state.columns[1]).into_owned()), "nas");
     // The hidden share stays out while the hidden items do.
     assert_eq!(ui.names(cx, 1), ["share"]);
     ui.press(cx, "ctrl-h");

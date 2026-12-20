@@ -21,6 +21,7 @@ use colet_core::{
     shell::{Dropped, Owner, SendTarget, clipboard::ClipboardFiles},
     watch::Changes,
 };
+use colet_state::{ColumnId, HomeKey, Kind};
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, Bounds, ElementId, Entity, EntityInputHandler as _, Focusable, Modifiers, ScrollDelta,
@@ -37,7 +38,6 @@ use crate::{
     search_filters::filter_tool_id,
     settings::{Language, SavedSearch, SearchFilter, Settings, Theme},
     sorts::Sorts,
-    state::{ColumnId, HomeKey, Kind},
     stops::Stop,
     tabs::Front,
     theme::{ActivePalette, Palette},

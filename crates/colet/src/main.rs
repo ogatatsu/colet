@@ -35,7 +35,6 @@ mod search_query;
 mod settings;
 mod shortcuts;
 mod sorts;
-mod state;
 mod stops;
 mod stored;
 mod tabs;

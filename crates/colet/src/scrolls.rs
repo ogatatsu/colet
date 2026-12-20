@@ -7,15 +7,10 @@ use std::{
     rc::Rc,
 };
 
+use colet_state::{ColumnId, Kind, Showing};
 use gpui_kit::{ScrollHandle, ScrollStrategy, UniformListScrollHandle};
 
-use crate::{
-    home::home_groups,
-    reveal::Sideways,
-    settings::Settings,
-    state::{ColumnId, Kind, Showing},
-    tabs::Front,
-};
+use crate::{home::home_groups, reveal::Sideways, settings::Settings, tabs::Front};
 
 #[derive(Default)]
 pub struct Scrolls {

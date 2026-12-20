@@ -3,6 +3,7 @@
 
 use std::rc::Rc;
 
+use colet_state::Kind;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -14,7 +15,6 @@ use crate::{
     columns::{ColumnsEvent, ColumnsLook, resizer},
     home::{HomeDrag, movable},
     metrics::{self, scaled},
-    state::Kind,
     tabs::Front,
     theme::ActivePalette,
     view::*,

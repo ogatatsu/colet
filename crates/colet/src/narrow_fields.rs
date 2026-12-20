@@ -6,16 +6,12 @@ use std::{
     time::Duration,
 };
 
+use colet_state::{ColumnId, Kind, narrow_words};
 use gpui_kit::base::input::{InputEvent, InputState};
 use gpui_kit::*;
 
 use crate::words;
-use crate::{
-    app::Colet,
-    state::{ColumnId, Kind, narrow_words},
-    tabs::Front,
-    theme::ActivePalette,
-};
+use crate::{app::Colet, tabs::Front, theme::ActivePalette};
 
 /// The field narrowing a column, and what it last narrowed it to: the column lifting the filter on
 /// its own, for what was made or pasted there, tells from that, not from text typed and yet to be told.

@@ -2,6 +2,7 @@
 use std::{ops::Range, rc::Rc};
 
 use colet_core::{entry::Entry, paths::id_text, time};
+use colet_state::{ColumnId, HomeKey, Kind};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -14,7 +15,6 @@ use crate::{
     home::{HomeDrag, HomeGhost, movable},
     metrics::{self, Scale, scaled},
     scrolls::InSight,
-    state::{ColumnId, HomeKey, Kind},
     tabs::Front,
     theme::ActivePalette,
     view::*,
@@ -640,7 +640,7 @@ impl Front {
         // Shift and the wheel send the columns sideways; the rows under it stay put. A list has no
         // builder for this, as a div has.
         list.style().restrict_scroll_to_axis = Some(true);
-        let title = self.state.columns[index].title().into_owned();
+        let title = words::column_title(&self.state.columns[index]).into_owned();
         div()
             .id(("rows", id))
             .role(Role::ListBox)

@@ -1,5 +1,5 @@
 //! Where the user is: the columns on screen, what each lists and has picked, and the way back and forward.
-//! Knows nothing of drawing or of where listings come from.
+//! Knows nothing of drawing, of where listings come from, or of the words the user is told anything in.
 //!
 //! [`State`] is a tab's; each of its parts is a module: a column ([`column`]), narrowing one
 //! ([`narrowing`]), which hidden items show ([`hidden`]), home's keys ([`home_key`]), the way back and
@@ -42,6 +42,13 @@ pub use navigation::{Fold, Folded, Kept};
 use opening::{Spec, reveal_chain};
 pub use path_list::PathList;
 
+/// What a tab has to tell the user, once: Colet says it in the words of the language spoken.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Notice {
+    /// The folder picked in a column is gone, so the columns right of it were closed.
+    ClosedRight,
+}
+
 #[derive(Clone)]
 pub struct State {
     pub query: String,
@@ -55,7 +62,7 @@ pub struct State {
     past: Vec<Location>,
     future: Vec<Location>,
     /// Something to tell the user, once.
-    pub notice: Option<String>,
+    pub notice: Option<Notice>,
     /// Paths held in another case than the disk's, found so by a listing, each with the disk's: what keeps
     /// them, a favorite, takes it too.
     pub respelled: Vec<(PathBuf, PathBuf)>,
@@ -123,7 +130,7 @@ impl State {
     }
 
     /// What there is to tell the user, told once: taken, it is gone.
-    pub fn take_notice(&mut self) -> Option<String> {
+    pub fn take_notice(&mut self) -> Option<Notice> {
         self.notice.take()
     }
 

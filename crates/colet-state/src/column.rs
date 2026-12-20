@@ -1,7 +1,6 @@
 //! A column: what kind it is, what it lists and has picked, where the keys are in it, and what its
 //! narrowing shows of it.
 use super::*;
-use crate::words;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -149,14 +148,6 @@ impl Column {
     /// Loading with nothing listed yet: its total is not known, not 0.
     pub fn unread(&self) -> bool {
         self.loading && self.entries.is_empty()
-    }
-
-    pub fn title(&self) -> Cow<'_, str> {
-        match self.kind {
-            Kind::Home => words::home().into(),
-            Kind::Search => words::search_results().into(),
-            Kind::Folder => folder_name(&self.path).to_string_lossy(),
-        }
     }
 
     pub fn entry(&self, path: &Path) -> Option<&Entry> {

@@ -1,6 +1,7 @@
 //! The columns scrolled sideways: what of them is on screen, and bringing one in sight.
 use std::time::Instant;
 
+use colet_state::ColumnId;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -10,7 +11,6 @@ use crate::{
     columns::{ColumnsEvent, ColumnsLook},
     metrics::{self, Scale, scaled},
     reveal::{Cell, Rested, Slide, on_screen, refit, reveal_target, uncover_target},
-    state::ColumnId,
     tabs::Front,
     theme::ActivePalette,
     view::*,

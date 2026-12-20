@@ -4,6 +4,7 @@
 
 use std::{path::PathBuf, rc::Rc};
 
+use colet_state::ColumnId;
 use gpui_kit::base::input::InputState;
 use gpui_kit::component::menu::PopupMenu;
 use gpui_kit::*;
@@ -16,7 +17,6 @@ use crate::{
     ops::Operations,
     settings::Settings,
     sorts::Sorts,
-    state::ColumnId,
     stops::Stops,
     view::KeyMenuAnchor,
 };

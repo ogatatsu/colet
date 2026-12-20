@@ -14,6 +14,8 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::HomeChange;
+use colet_state::narrowing;
+
 use crate::words;
 use crate::{
     dialogs::{
@@ -22,7 +24,6 @@ use crate::{
     metrics,
     search_filters::filter_tool_id,
     settings::{Favorite, SavedSearch, Settings},
-    state::narrowing,
     stops::{OrderChoice, Stop, Stops},
     theme::ActivePalette,
 };

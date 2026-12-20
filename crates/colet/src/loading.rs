@@ -21,18 +21,19 @@ use colet_core::{
     shell::Owner,
     watch::Changes,
 };
+use colet_state::{ColumnId, Kind};
 use gpui_kit::{Context, EventEmitter, Task};
 
 use crate::words;
 use crate::{
     app::Colet,
     backend::{Disk, Search, SearchEngine},
+    column_order::Orders,
     columns::PAGE_AHEAD,
     home::home_entries,
     notices::Tone,
     search_query::{everything_query, narrowed_query},
     settings::Settings,
-    state::{ColumnId, Kind},
     wake::Woken,
 };
 

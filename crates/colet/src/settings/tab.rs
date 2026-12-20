@@ -3,10 +3,9 @@ use colet_core::entry::Order;
 use serde::{Deserialize, Serialize};
 
 use super::is_default_order;
-use crate::{
-    kept_path::KeptPath,
-    state::{Fold, Kept},
-};
+use colet_state::{Fold, Kept};
+
+use crate::kept_path::KeptPath;
 
 /// A tab kept between starts: where it was, and the filter its next search is narrowed by, by name.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

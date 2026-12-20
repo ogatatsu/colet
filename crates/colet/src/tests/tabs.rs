@@ -188,7 +188,7 @@ fn keeps_the_tabs_in_the_settings(cx: &mut TestAppContext) {
     );
     assert_eq!(tabs[1].place.query, "cat");
     // Started again from them, the folders open as they were.
-    let state = crate::state::State::from_kept(tabs[0].place.clone());
+    let state = colet_state::State::from_kept(tabs[0].place.clone());
     assert_eq!(state.columns.iter().skip(1).map(|c| text(&c.path)).collect::<Vec<_>>(), [r"D:\", r"D:\work"]);
     assert_eq!(state.active, 2);
     drop(ui);
@@ -240,7 +240,7 @@ fn opens_a_file_in_a_tab_with_the_keys_on_its_row(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn opens_a_favorite_narrowed_in_a_tab_with_the_caret_after_its_narrowing(cx: &mut TestAppContext) {
     use crate::settings::Favorite;
-    use crate::state::HomeKey;
+    use colet_state::HomeKey;
     let fake = Arc::new(Fake {
         roots: vec![Entry::folder(r"D:\", "データ (D:)")],
         ..Fake::default()

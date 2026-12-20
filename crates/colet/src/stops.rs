@@ -8,12 +8,10 @@ use std::{
 };
 
 use colet_core::entry::{Order, Sort};
+use colet_state::ColumnId;
 use gpui_kit::{App, FocusHandle, Window};
 
-use crate::{
-    settings::{Language, Theme},
-    state::ColumnId,
-};
+use crate::settings::{Language, Theme};
 
 /// Which button a stop is for.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]

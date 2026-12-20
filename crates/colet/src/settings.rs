@@ -14,11 +14,12 @@ use colet_core::{
 use serde::{Deserialize, Serialize};
 
 pub use self::tab::KeptTab;
+use colet_state::{HomeKey, narrowing};
+
 use crate::words::{self, Spoken};
 use crate::{
     app::{COLUMN_WIDTHS, SEARCH_FIELD_WIDTH, SEARCH_FIELD_WIDTHS, SIDEBAR_WIDTHS},
     kept_file::{self, Fields, File, Lenient, Loaded, SaveError, SaveFailure, kept_path, lenient},
-    state::{HomeKey, narrowing},
 };
 
 /// A search kept in home. An empty name shows the query itself.
@@ -394,10 +395,8 @@ mod tests {
     use std::sync::mpsc;
 
     use super::*;
-    use crate::{
-        kept_file::Saves,
-        state::{Fold, Kept},
-    };
+    use crate::kept_file::Saves;
+    use colet_state::{Fold, Kept};
 
     #[test]
     fn finishes_an_in_flight_save_before_the_final_one() {
