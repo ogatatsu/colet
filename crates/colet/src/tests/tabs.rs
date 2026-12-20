@@ -249,7 +249,7 @@ fn opens_a_favorite_narrowed_in_a_tab_with_the_caret_after_its_narrowing(cx: &mu
     fake.settings.lock().unwrap().favorites = vec![Favorite { narrow: Some("pdf".into()), ..Favorite::new(r"D:\work") }];
     let ui = open(cx, fake);
     let key = HomeKey::favorite(Path::new(r"D:\work"), Some("pdf")).key();
-    ui.view.update(cx, |v, cx| v.open_in_tab(0, &key, cx));
+    ui.view.update(cx, |v, cx| v.open_in_tab(v.state.columns[0].id, &key, cx));
     settle(cx);
     // Named for the favorite it opened while still behind, not for home.
     let (glyph, name) = ui.read(cx, |v| {

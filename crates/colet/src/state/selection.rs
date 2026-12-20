@@ -3,6 +3,11 @@
 use super::*;
 
 impl State {
+    /// The column being worked in, by its id.
+    pub fn active_id(&self) -> ColumnId {
+        self.columns[self.active].id
+    }
+
     pub fn set_active(&mut self, index: usize) {
         let active = index.min(self.columns.len() - 1);
         // A folded column brings the others out with it.

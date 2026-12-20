@@ -113,7 +113,7 @@ fn drags_nothing_out_of_a_column_that_closed_after_the_press(cx: &mut TestAppCon
     });
     cx.run_until_parked();
     // D:\other takes the place of D:\work while the button is still down.
-    ui.act(cx, |window, cx| ui.view.update(cx, |v, cx| v.pick(1, std::path::PathBuf::from(r"D:\other"), window, cx)));
+    ui.act(cx, |window, cx| ui.view.update(cx, |v, cx| v.pick(v.state.columns[1].id, std::path::PathBuf::from(r"D:\other"), window, cx)));
     settle(cx);
     ui.act(cx, |window, cx| window.pointer_move(at + far(), Some(MouseButton::Left), cx));
     settle(cx);

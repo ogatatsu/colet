@@ -691,9 +691,9 @@ impl Colet {
 
     // ---- Keys and picks ----
 
-    /// What takes the keys for the column at `index`: home's pane, or the columns beside it.
-    pub fn column_focus(&self, index: usize) -> &FocusHandle {
-        if index == 0 { &self.home_focus } else { &self.columns_focus }
+    /// What takes the keys for the column worked in: home's pane, or the columns beside it.
+    pub fn active_focus(&self) -> &FocusHandle {
+        if self.state.active == 0 { &self.home_focus } else { &self.columns_focus }
     }
 
     /// The keys are in home's pane or the columns: the column worked in rings its focused row.
@@ -714,13 +714,13 @@ impl Colet {
     pub(crate) fn restore_keys(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.overlays.take_keys_before() {
             Some(before) if before != self.home_focus && before != self.columns_focus => before.focus(window, cx),
-            _ => self.column_focus(self.state.active).focus(window, cx),
+            _ => self.active_focus().focus(window, cx),
         }
     }
 
     /// The keys go to the active column: home's pane or the columns beside it.
     pub fn focus_active(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.column_focus(self.state.active).focus(window, cx);
+        self.active_focus().focus(window, cx);
         self.state.enter();
         self.changed(cx);
     }
@@ -728,7 +728,7 @@ impl Colet {
     /// Esc from a field, a tab back in front, or a button pressed with the keys on it: the keys go back to
     /// the active column, picking nothing there that was not; with no row they were on, they land on none.
     pub fn come_back_to_active(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.column_focus(self.state.active).focus(window, cx);
+        self.active_focus().focus(window, cx);
         self.state.come_back();
         self.changed(cx);
     }
@@ -751,19 +751,23 @@ impl Colet {
         }
     }
 
-    pub fn pick(&mut self, index: usize, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+    /// Picks `path` in the column `id` and takes the keys there; nothing if the column has closed since.
+    pub fn pick(&mut self, id: ColumnId, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(index) = self.state.index_of(id) else { return };
         self.state.select(index, vec![path]);
         self.state.set_active(index);
-        self.column_focus(index).focus(window, cx);
+        self.active_focus().focus(window, cx);
         // A place picked in home leaves the search.
         self.sync_search_field(window, cx);
     }
 
-    /// A folder opens beside it, as picking does; a file opens in its app.
-    pub fn open(&mut self, index: usize, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(entry) = self.state.columns.get(index).and_then(|c| c.entry(path)).cloned() else { return };
+    /// A folder opens beside it in the column `id`, as picking does; a file opens in its app. Nothing if
+    /// the column has closed since, or no longer lists `path`.
+    pub fn open(&mut self, id: ColumnId, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(index) = self.state.index_of(id) else { return };
+        let Some(entry) = self.state.columns[index].entry(path).cloned() else { return };
         if crate::state::HomeKey::of(&entry.path).is_search() {
-            self.pick(index, entry.path, window, cx);
+            self.pick(id, entry.path, window, cx);
             return;
         }
         if entry.directory {
@@ -811,19 +815,14 @@ impl Colet {
         }
     }
 
-    /// A crumb takes the keys to its column, bringing it on screen even when it is already active. It only
-    /// goes there: nothing in it is picked, as a press in the column picks nothing.
-    pub fn go_to(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+    /// A crumb takes the keys to the column `id`, wherever it stands now, bringing it on screen even when it
+    /// is already active; nothing if it has closed since it was pointed at. It only goes there: nothing in
+    /// it is picked, as a press in the column picks nothing.
+    pub fn go_to(&mut self, id: ColumnId, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(index) = self.state.index_of(id) else { return };
         self.state.set_active(index);
-        self.column_focus(index).focus(window, cx);
+        self.active_focus().focus(window, cx);
         self.changed(cx);
-    }
-
-    /// Goes to the column `id`, wherever it stands now; nothing if it has closed since it was pointed at.
-    pub fn go_to_column(&mut self, id: ColumnId, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(index) = self.state.index_of(id) {
-            self.go_to(index, window, cx);
-        }
     }
 
     pub fn step(&mut self, by: isize, window: &mut Window, cx: &mut Context<Self>) {
@@ -967,7 +966,7 @@ impl EntityInputHandler for Colet {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
-        let id = self.state.columns[self.state.active].id;
+        let id = self.state.active_id();
         let input = self.narrow_fields.get(&id)?.input.clone();
         input.update(cx, |input, cx| {
             let end = input.value().encode_utf16().count();

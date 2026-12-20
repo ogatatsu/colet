@@ -252,7 +252,7 @@ impl Colet {
                     let Some(index) = this.state.index_of(column) else { return };
                     let selected = this.state.columns[index].selected.holds(&menu_path);
                     let paths = (!selected).then(|| vec![menu_path.clone()]);
-                    this.open_menu(index, paths, event.position, window, cx);
+                    this.open_menu(column, paths, event.position, window, cx);
                 }),
             )
             // As in a browser, the middle button opens it in a tab of its own, behind this one.
@@ -260,9 +260,7 @@ impl Colet {
                 MouseButton::Middle,
                 cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
-                    if let Some(index) = this.state.index_of(column) {
-                        this.open_in_tab(index, &tab_path, cx);
-                    }
+                    this.open_in_tab(column, &tab_path, cx);
                 }),
             )
             // Moved far enough, held down, it is dragged out to another app; home's rows are put in order.
@@ -352,9 +350,7 @@ impl Colet {
             .when(kind != Kind::Home, |r| r.children(Self::row_cells(&id, entry, lit, muted, p)))
             .when_some(tip, |r, tip| r.tooltip(tip))
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
-                if let Some(index) = this.state.index_of(column) {
-                    this.click_row(index, kind, &path, event, window, cx);
-                }
+                this.click_row(column, kind, &path, event, window, cx);
             }))
             .test_support()
             .into_any_element()
@@ -413,9 +409,7 @@ impl Colet {
             )
             .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
                 cx.stop_propagation();
-                if let Some(index) = this.state.index_of(column) {
-                    this.click_check(index, &path, event, cx);
-                }
+                this.click_check(column, &path, event, cx);
             }))
             .test_support()
     }
@@ -423,7 +417,8 @@ impl Colet {
     /// A click on the checkbox of `path`: it adds the row to the selection or takes it out, as Ctrl+click
     /// does, and with Shift adds the rows from the anchor, as Ctrl+Shift+click does. Clicked twice, it
     /// does so twice, opening nothing.
-    fn click_check(&mut self, index: usize, path: &std::path::Path, event: &ClickEvent, cx: &mut Context<Self>) {
+    fn click_check(&mut self, column: ColumnId, path: &std::path::Path, event: &ClickEvent, cx: &mut Context<Self>) {
+        let Some(index) = self.state.index_of(column) else { return };
         if event.modifiers().shift {
             self.state.add_range(index, path);
         } else {
@@ -542,11 +537,12 @@ impl Colet {
         [cell("modified", MODIFIED_WIDTH, modified, false), cell("size", SIZE_WIDTH, size, true), chevron]
     }
 
-    /// A click on the row of `path` in the column at `index`: a double one opens it; home picks one row at
-    /// a time, whatever is held; elsewhere Ctrl and Shift pick as they do in Explorer.
+    /// A click on the row of `path` in the column `column`: a double one opens it; home picks one row at
+    /// a time, whatever is held; elsewhere Ctrl and Shift pick as they do in Explorer. Nothing if the column
+    /// has closed since it was drawn.
     fn click_row(
         &mut self,
-        index: usize,
+        column: ColumnId,
         kind: Kind,
         path: &std::path::Path,
         event: &ClickEvent,
@@ -555,13 +551,14 @@ impl Colet {
     ) {
         let modifiers = event.modifiers();
         if event.click_count() >= 2 {
-            self.open(index, path, window, cx);
+            self.open(column, path, window, cx);
             return;
         }
         if kind == Kind::Home || !(modifiers.control || modifiers.shift) {
-            self.pick(index, path.to_owned(), window, cx);
+            self.pick(column, path.to_owned(), window, cx);
             return;
         }
+        let Some(index) = self.state.index_of(column) else { return };
         if modifiers.control && modifiers.shift {
             self.state.add_range(index, path);
         } else if modifiers.control {

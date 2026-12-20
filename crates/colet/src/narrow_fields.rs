@@ -129,7 +129,7 @@ impl Colet {
         if text.trim().is_empty() {
             return;
         }
-        let id = self.state.columns[self.state.active].id;
+        let id = self.state.active_id();
         self.sync_narrow_fields(window, cx);
         let Some(input) = self.narrow_fields.input(id) else { return };
         input.update(cx, |input, cx| {
@@ -149,7 +149,7 @@ impl Colet {
     /// Backspace in the rows takes the last char off their column's field, which takes the keys; false
     /// while it holds none.
     pub fn trim_narrowing(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let id = self.state.columns[self.state.active].id;
+        let id = self.state.active_id();
         let Some(input) = self.narrow_fields.input(id) else { return false };
         let mut held = input.read(cx).value().to_string();
         if held.pop().is_none() {
@@ -210,7 +210,7 @@ impl Colet {
             self.state.columns[index].focused = Some(path);
             self.leave_narrow_field(id, window, cx);
         } else {
-            self.pick(index, path, window, cx);
+            self.pick(id, path, window, cx);
         }
     }
 

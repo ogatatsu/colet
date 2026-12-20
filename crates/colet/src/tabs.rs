@@ -251,12 +251,13 @@ impl Colet {
         self.switch_tab(at, window, cx);
     }
 
-    /// Opens the row `path` of the column at `index` in a tab of its own, right of this one and behind it:
+    /// Opens the row `path` of the column `column` in a tab of its own, right of this one and behind it
+    /// (nothing if the column has closed since):
     /// a row of home as picking it there opens it, anything else where it lives. A folder or a search opened
     /// has the keys in the field narrowing its column once the tab comes to the front, and is worked in, and
     /// so named, from the start; a file, on its row. A folder column's own folder opens narrowed as it is.
-    pub fn open_in_tab(&mut self, index: usize, path: &Path, cx: &mut Context<Self>) {
-        let Some(c) = self.state.columns.get(index) else { return };
+    pub fn open_in_tab(&mut self, column: ColumnId, path: &Path, cx: &mut Context<Self>) {
+        let Some(c) = self.state.index_of(column).map(|index| &self.state.columns[index]) else { return };
         let (mut state, directory) = if c.kind == Kind::Folder && c.path == path {
             let mut state = State::opening(path, true);
             let last = state.columns.len() - 1;

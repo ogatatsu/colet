@@ -598,7 +598,7 @@ fn opens_the_folders_folded_off_the_trail_from_the_keys_and_goes_to_one(cx: &mut
 fn click_before_the_columns_are_drawn_again(cx: &mut TestAppContext, ui: &Ui, path: &str, button: MouseButton, modifiers: Modifiers) {
     let at = ui.act(cx, |window, _| window.find(row(path)).bounds().center());
     cx.update_window(ui.window, |_, window, cx| {
-        ui.view.update(cx, |v, cx| v.pick(1, PathBuf::from(r"D:\other"), window, cx));
+        ui.view.update(cx, |v, cx| v.pick(v.state.columns[1].id, PathBuf::from(r"D:\other"), window, cx));
         let moved = MouseMoveEvent { position: at, pressed_button: None, modifiers };
         let down = MouseDownEvent { button, position: at, modifiers, click_count: 1, first_mouse: false };
         let up = MouseUpEvent { button, position: at, modifiers, click_count: 1 };
@@ -618,6 +618,32 @@ fn a_click_on_a_row_whose_column_closed_before_it_was_drawn_again_picks_nothing(
         click_before_the_columns_are_drawn_again(cx, &ui, r"D:\work\b.txt", MouseButton::Left, modifiers);
         assert!(ui.selected(cx, 2).is_empty(), "with {modifiers:?}");
     }
+}
+
+#[gpui_kit::test]
+fn what_is_asked_of_a_column_that_has_closed_does_nothing_in_the_one_standing_in_its_place(cx: &mut TestAppContext) {
+    let (_, ui) = in_work(cx);
+    let work = ui.read(cx, |v| v.state.columns[2].id);
+    let b = PathBuf::from(r"D:\work\b.txt");
+    ui.act(cx, |window, cx| {
+        ui.view.update(cx, |v, cx| {
+            // D:\other takes D:\work's place, under another id.
+            v.pick(v.state.columns[1].id, PathBuf::from(r"D:\other"), window, cx);
+            let active = v.state.active;
+            v.pick(work, b.clone(), window, cx);
+            v.open(work, &b, window, cx);
+            v.go_to(work, window, cx);
+            v.open_menu(work, None, point(px(0.), px(0.)), window, cx);
+            v.open_in_tab(work, &b, cx);
+            assert_eq!(v.state.active, active);
+            assert_eq!(v.favorite_key_of(work), None);
+        })
+    });
+    settle(cx);
+    assert_eq!(ui.read(cx, |v| v.state.columns[2].path.to_str().unwrap().to_owned()), r"D:\other");
+    assert!(ui.selected(cx, 2).is_empty());
+    assert!(ui.read(cx, |v| v.overlays.popup().is_none()));
+    assert_eq!(ui.read(cx, |v| v.tabs.len()), 1);
 }
 
 #[gpui_kit::test]

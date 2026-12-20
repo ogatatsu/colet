@@ -89,19 +89,27 @@ impl Colet {
     }
 
     /// Opens the file menu on `paths` (`None` for the selection, empty for the folder itself) in the
-    /// column at `index`, at `at` in the window. The keys stay where they were, as the selection does.
-    pub fn open_menu(&mut self, index: usize, paths: Option<Vec<PathBuf>>, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+    /// column `column`, at `at` in the window; nothing if the column has closed since. The keys stay where
+    /// they were, as the selection does.
+    pub fn open_menu(
+        &mut self,
+        column: ColumnId,
+        paths: Option<Vec<PathBuf>>,
+        at: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.overlays.has_dialog() {
             return;
         }
-        let Some(c) = self.state.columns.get(index) else { return };
+        let Some(index) = self.state.index_of(column) else { return };
+        let c = &self.state.columns[index];
         // Home has nothing to offer but on its rows.
         if c.kind == Kind::Home && paths.as_ref().map_or_else(|| c.shown_selected().is_empty(), Vec::is_empty) {
             return;
         }
-        let column = c.id;
         self.state.set_active(index);
-        self.column_focus(index).focus(window, cx);
+        self.active_focus().focus(window, cx);
         let scale = window.scale_factor();
         let mut point = windows::Win32::Foundation::POINT { x: (f32::from(at.x) * scale) as i32, y: (f32::from(at.y) * scale) as i32 };
         let _ =
@@ -228,8 +236,8 @@ impl Colet {
         match command {
             FileCommand::Open => self.open_picked(window, cx),
             FileCommand::OpenInTab(path) => {
-                let index = self.state.active;
-                self.open_in_tab(index, &path, cx);
+                let column = self.state.active_id();
+                self.open_in_tab(column, &path, cx);
             }
             FileCommand::Explorer => self.reveal_in_explorer(cx),
             FileCommand::Copy => self.copy(false, cx),

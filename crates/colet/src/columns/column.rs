@@ -148,7 +148,7 @@ impl Colet {
                 // Under the focused row, as from the keyboard; or the column's top.
                 // Neither drawn only before the first frame: the window's corner, which the menu is kept in from.
                 let at = this.key_menu.at(this.scale()).unwrap_or_default();
-                this.open_menu(this.state.active, None, at, window, cx);
+                this.open_menu(this.state.active_id(), None, at, window, cx);
             }))
             .on_action(cx.listener(|this, _: &OpenItem, window, cx| {
                 // A button among the rows is pressed by it, as by space.
@@ -156,22 +156,21 @@ impl Colet {
                     cx.propagate();
                     return;
                 }
-                let index = this.state.active;
+                let c = &this.state.columns[this.state.active];
                 // Several picked open together, as the menu's 開く does.
-                if this.state.columns[index].shown_selected().len() > 1 {
+                if c.shown_selected().len() > 1 {
                     this.open_picked(window, cx);
-                } else if let Some(path) = this.state.columns[index].focused.clone() {
-                    this.open(index, &path, window, cx);
+                } else if let Some(path) = c.focused.clone() {
+                    this.open(c.id, &path, window, cx);
                 }
             }))
             // The row the keys are on opens in a tab of its own, behind this one; with none, the folder
             // column's own folder.
             .on_action(cx.listener(|this, _: &OpenInNewTab, _, cx| {
-                let index = this.state.active;
-                let c = &this.state.columns[index];
+                let c = &this.state.columns[this.state.active];
                 let own = (c.kind == Kind::Folder).then(|| c.path.clone());
                 if let Some(path) = c.focused.clone().or_else(|| c.highlight.clone()).or(own) {
-                    this.open_in_tab(index, &path, cx);
+                    this.open_in_tab(c.id, &path, cx);
                 }
             }))
             .on_action(cx.listener(|this, _: &TrimNarrowing, window, cx| {
@@ -346,9 +345,7 @@ impl Colet {
                 MouseButton::Right,
                 cx.listener(move |this, event: &MouseDownEvent, window, cx| {
                     cx.stop_propagation();
-                    if let Some(index) = this.state.index_of(id) {
-                        this.open_menu(index, Some(Vec::new()), event.position, window, cx);
-                    }
+                    this.open_menu(id, Some(Vec::new()), event.position, window, cx);
                 }),
             )
             .w(scaled(width))
@@ -453,8 +450,7 @@ impl Colet {
             .on_click(cx.listener(move |this, _, _, cx| {
                 if kind == Kind::Search {
                     this.toggle_saved_current(cx);
-                } else if let Some(index) = this.state.index_of(id) {
-                    let key = this.favorite_key_of(index);
+                } else if let Some(key) = this.favorite_key_of(id) {
                     this.toggle_favorite(&key, cx);
                 }
             }));

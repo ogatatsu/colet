@@ -309,7 +309,7 @@ impl Colet {
                     .hover(|d| d.bg(p.hover))
                     .tip(path)
                     .child(div().truncate().child(label))
-                    .on_click(cx.listener(move |this, _, window, cx| this.go_to_column(id, window, cx)))
+                    .on_click(cx.listener(move |this, _, window, cx| this.go_to(id, window, cx)))
                     .test_support(),
             )
     }
@@ -339,7 +339,7 @@ impl Colet {
                         colet
                             .update(cx, |this, cx| {
                                 this.close_crumb_menu(false, window, cx);
-                                this.go_to_column(id, window, cx);
+                                this.go_to(id, window, cx);
                             })
                             .ok();
                     })

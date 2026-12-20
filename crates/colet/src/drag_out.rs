@@ -66,7 +66,7 @@ impl Colet {
         let paths: Vec<PathBuf> = if column.selected.holds(&path) {
             column.shown_selected().iter().map(|p| HomeKey::on_disk(p).into_owned()).collect()
         } else {
-            self.pick(index, path.clone(), window, cx);
+            self.pick(column.id, path.clone(), window, cx);
             vec![HomeKey::on_disk(&path).into_owned()]
         };
         cx.notify();
