@@ -21,6 +21,11 @@ use crate::{
     view::*,
 };
 
+/// The search filter's button: no narrower than the funnel and the chevron with their padding, gaps and
+/// border, and no wider than a filter's name needs.
+const FILTER_BUTTON_MIN: f32 = 60.;
+const FILTER_BUTTON_MAX: f32 = 200.;
+
 impl Colet {
     /// The search field, ringed while it has the keys, as wide as the drag left it.
     pub(crate) fn render_search_box(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -139,9 +144,8 @@ impl Colet {
             .relative()
             // Its name gives way before the search field narrows.
             .flex_shrink(100.)
-            // The funnel and the chevron with their padding, gaps and border: the button never goes under
-            // the sort order's.
-            .min_w(scaled(60.))
+            // The button never goes under the sort order's.
+            .min_w(scaled(FILTER_BUTTON_MIN))
             .child(
                 frame(p, focus.is_focused(window), radii.md).min_w_0().m(scaled(-RING_ROOM)).child(
                     crate::view::keep_focus(div().id("search-filter"))
@@ -153,7 +157,7 @@ impl Colet {
                         .aria_label(label.clone())
                         .aria_expanded(open)
                         .h(scaled(metrics::CONTROL_HEIGHT))
-                        .max_w(scaled(200.))
+                        .max_w(scaled(FILTER_BUTTON_MAX))
                         .pl_2p5()
                         .pr_2()
                         .flex()

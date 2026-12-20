@@ -208,7 +208,7 @@ impl HomeDragging {
         self.scrolling = true;
         cx.spawn(async move |this, cx| {
             loop {
-                cx.background_executor().timer(Duration::from_millis(16)).await;
+                cx.background_executor().timer(DRAG_SCROLL_EVERY).await;
                 let more = this.update(cx, |this, cx| this.scroll_step(cx)).unwrap_or(false);
                 if !more {
                     break;
@@ -225,7 +225,7 @@ impl HomeDragging {
             let way = drag_edge(at, bounds, scale)?;
             let offset = scroll.offset();
             let max = f32::from(scroll.max_offset().y);
-            let to = (f32::from(offset.y) - way * scale.up(8.)).clamp(-max, 0.);
+            let to = (f32::from(offset.y) - way * scale.up(DRAG_SCROLL_STEP)).clamp(-max, 0.);
             (to != f32::from(offset.y)).then(|| (scroll, point(offset.x, px(to))))
         });
         match step {
@@ -262,6 +262,9 @@ fn move_before<T>(items: &mut Vec<T>, is: impl Fn(&T, &Path) -> bool, path: &Pat
 
 /// How near the top or bottom of home's list a drag scrolls it.
 const DRAG_EDGE: f32 = 24.;
+/// How far, and how often, a drag held at an edge scrolls home's list: a step a frame, at 60 a second.
+const DRAG_SCROLL_STEP: f32 = 8.;
+const DRAG_SCROLL_EVERY: Duration = Duration::from_millis(16);
 
 /// Which way home's list scrolls with a drag held at `at`: up at its top edge, down at its bottom, the
 /// edges as deep as `scale` draws them.

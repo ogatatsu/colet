@@ -15,7 +15,7 @@ use crate::{
     caption,
     metrics::{self, Scale, scaled},
     theme::{ActivePalette, Palette},
-    view::TipExt,
+    view::{LANDING_LINE, TipExt},
 };
 
 /// A tab's width while the strip has room, and the least it narrows to before the strip scrolls.
@@ -237,12 +237,12 @@ impl RenderOnce for TabBar {
                 div()
                     .id("tab-landing")
                     .absolute()
-                    .left(scaled(TAB_CURVE + gap as f32 * width - 1.))
+                    .left(scaled(TAB_CURVE + gap as f32 * width - LANDING_LINE / 2.))
                     .top(scaled(top))
-                    .w_0p5()
+                    .w(scaled(LANDING_LINE))
                     .h(scaled(TAB_HEIGHT))
-                    // A line two pixels wide, not a surface: its ends round off by half its width, not by a tier.
-                    .rounded(scaled(1.))
+                    // A line, not a surface: its ends round off by half its width, not by a tier.
+                    .rounded(scaled(LANDING_LINE / 2.))
                     .bg(p.accent)
                     .test_support()
                     .into_any_element(),

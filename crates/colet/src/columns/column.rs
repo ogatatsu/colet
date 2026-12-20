@@ -26,7 +26,7 @@ use crate::{
     view::*,
 };
 
-use super::{CHEVRON, MODIFIED_TRAIL, MODIFIED_WIDTH, SIZE_WIDTH};
+use super::{CELL_GAP, CHEVRON, MODIFIED_TRAIL, MODIFIED_WIDTH, SIZE_WIDTH};
 
 /// How many the column holds, in its heading: narrowed, how many show of how many in all. Nothing while it
 /// cannot be listed or has not been yet.
@@ -442,9 +442,9 @@ impl Front {
                     d.child(heading(Sort::Name, "sort-by-name").flex_1().min_w_0())
                 }
             })
-            .child(heading(Sort::Modified, "sort-by-modified").w(scaled(MODIFIED_WIDTH + MODIFIED_TRAIL + 8.)).flex_none())
-            .child(heading(Sort::Size, "sort-by-size").w(scaled(SIZE_WIDTH + 8.)).flex_none())
-            .child(div().w(scaled(CHEVRON + 8.)).flex_none())
+            .child(heading(Sort::Modified, "sort-by-modified").w(scaled(MODIFIED_WIDTH + MODIFIED_TRAIL + CELL_GAP)).flex_none())
+            .child(heading(Sort::Size, "sort-by-size").w(scaled(SIZE_WIDTH + CELL_GAP)).flex_none())
+            .child(div().w(scaled(CHEVRON + CELL_GAP)).flex_none())
             .into_any_element()
     }
 

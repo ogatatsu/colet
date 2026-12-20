@@ -114,10 +114,6 @@ impl Colet {
     }
 }
 
-/// The line showing where a row dragged in home lands: drawn across the boundary between two rows, half
-/// on either side.
-const LANDING_LINE: f32 = 2.;
-
 /// What follows the pointer as a row is dragged in home: its row, faint.
 pub struct HomeGhost {
     name: String,

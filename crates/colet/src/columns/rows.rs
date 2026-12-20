@@ -26,6 +26,10 @@ pub(crate) const SIZE_WIDTH: f32 = 56.;
 /// The room after the dates, which stand flush left, before the sizes, which stand flush right: with the
 /// cells' gap alone, `2026/12/31 23:59` would run on into `1023.9 MB` as one figure.
 pub(crate) const MODIFIED_TRAIL: f32 = 8.;
+/// The gap between a row's cells, which each heading reaches half across on either side.
+pub(crate) const CELL_GAP: f32 = 8.;
+/// Round a column's rows, inside its list.
+const LIST_PADDING: f32 = 4.;
 /// The chevron closing a folder's row, and the room a file's row keeps in its place.
 pub(crate) const CHEVRON: f32 = metrics::INLINE_GLYPH;
 /// What the pointer is on for a row's icon to turn to its checkbox.
@@ -61,6 +65,9 @@ pub(crate) fn row_height(kind: Kind) -> f32 {
 /// Left to the text's own height, the two lines would fill the row, as far apart as the rows are.
 const RESULT_NAME_LINE: f32 = 19.;
 const RESULT_FOLDER_LINE: f32 = 16.;
+/// The line of the badge naming the filter a row's search is cut short by: with no padding above or
+/// below, it is the badge's height inside its border.
+const FILTER_BADGE_LINE: f32 = 16.;
 
 /// Where a row's name and a search result's folder under it note how they were drawn, for the row's tip
 /// to tell whether either was cut short.
@@ -383,7 +390,7 @@ impl Front {
             .px_2()
             .flex()
             .items_center()
-            .gap_2()
+            .gap(scaled(CELL_GAP))
             .rounded(scaled(radii.sm))
             .role(Role::ListBoxOption)
             .aria_label(entry.name.clone())
@@ -537,7 +544,7 @@ impl Front {
                                 .border_color(ink.opacity(0.3))
                                 .bg(ink.opacity(0.1))
                                 .text_xs()
-                                .line_height(scaled(16.))
+                                .line_height(scaled(FILTER_BADGE_LINE))
                                 .text_color(ink)
                                 .tooltip(cut_tip(filter.clone(), fit.clone()))
                                 .child(div().relative().truncate().child(filter).child(fit.note()))
@@ -627,9 +634,9 @@ impl Front {
         .track_scroll(&handle)
         .when_some(in_sight, |list, in_sight| list.with_decoration(in_sight))
         .size_full()
-        .p_1()
+        .p(scaled(LIST_PADDING))
         // The last row scrolls clear of the columns' scrollbar laid over the bottom.
-        .pb(scaled(4. + SCROLLBAR_WIDTH));
+        .pb(scaled(LIST_PADDING + SCROLLBAR_WIDTH));
         // Shift and the wheel send the columns sideways; the rows under it stay put. A list has no
         // builder for this, as a div has.
         list.style().restrict_scroll_to_axis = Some(true);

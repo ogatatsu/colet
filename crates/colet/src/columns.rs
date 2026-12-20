@@ -24,7 +24,7 @@ pub(crate) use column::{count_said, resizer};
 pub(crate) use events::{ColumnsEvent, Telling};
 pub(crate) use keys::put_in_field;
 pub(crate) use look::ColumnsLook;
-pub(crate) use rows::{CHEVRON, MODIFIED_TRAIL, MODIFIED_WIDTH, PAGE_AHEAD, SIZE_WIDTH, row_height};
+pub(crate) use rows::{CELL_GAP, CHEVRON, MODIFIED_TRAIL, MODIFIED_WIDTH, PAGE_AHEAD, SIZE_WIDTH, row_height};
 #[cfg(test)]
 pub(crate) use rows::{row_id, row_part_id};
 

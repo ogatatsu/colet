@@ -50,11 +50,11 @@ impl Colet {
                             bar.set(placed);
                             if let Some((start, end)) = placed {
                                 let at = Bounds::new(
-                                    point(scale.px(start), row.bottom() - scale.px(2.)),
-                                    size(scale.px((end - start).max(0.)), scale.px(2.)),
+                                    point(scale.px(start), row.bottom() - scale.px(crate::crumbs::BAR_HEIGHT)),
+                                    size(scale.px((end - start).max(0.)), scale.px(crate::crumbs::BAR_HEIGHT)),
                                 );
-                                // A bar two pixels high, not a surface: its ends round off by half its height, not by a tier.
-                                window.paint_quad(fill(at, color).corner_radii(scale.px(1.)));
+                                // A bar, not a surface: its ends round off by half its height, not by a tier.
+                                window.paint_quad(fill(at, color).corner_radii(scale.px(crate::crumbs::BAR_HEIGHT / 2.)));
                             }
                         },
                     )

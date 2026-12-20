@@ -3,6 +3,9 @@ use super::*;
 use crate::loading::Engine;
 use crate::words;
 
+/// The most the search engine's dot and name take of the bar: a longer name is cut short.
+const ENGINE_MAX: f32 = 200.;
+
 impl Colet {
     pub(super) fn render_statusbar(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let p = cx.palette();
@@ -69,7 +72,7 @@ impl Colet {
                 div()
                     .id("engine")
                     .flex_none()
-                    .max_w(scaled(200.))
+                    .max_w(scaled(ENGINE_MAX))
                     .flex()
                     .items_center()
                     .gap_1p5()

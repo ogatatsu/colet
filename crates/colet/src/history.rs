@@ -25,6 +25,14 @@ use crate::{
     view::{RingAt, keep_focus, ring},
 };
 
+/// The history's panel: its width, and the height it grows to before it scrolls.
+const PANEL_WIDTH: f32 = 440.;
+const PANEL_MAX_HEIGHT: f32 = 520.;
+/// Above and below each item listed under a step.
+const ITEM_PADDING_Y: f32 = 3.;
+/// Either side of the count of problems on the history's button.
+const BADGE_PADDING_X: f32 = 3.;
+
 /// What the history asks of the window.
 #[derive(Clone, Debug, PartialEq)]
 pub enum HistoryEvent {
@@ -189,7 +197,7 @@ impl HistoryPanel {
                             div()
                                 .px_3()
                                 .pl_8()
-                                .py(scaled(3.))
+                                .py(scaled(ITEM_PADDING_Y))
                                 .flex()
                                 .flex_col()
                                 .text_xs()
@@ -258,8 +266,8 @@ impl Render for HistoryPanel {
             .absolute()
             .right_3()
             .bottom_8()
-            .w(scaled(440.))
-            .max_h(scaled(520.))
+            .w(scaled(PANEL_WIDTH))
+            .max_h(scaled(PANEL_MAX_HEIGHT))
             .flex()
             .flex_col()
             .bg(p.raised)
@@ -326,7 +334,7 @@ impl Colet {
                     div()
                         .min_w_4()
                         .h_4()
-                        .px(scaled(3.))
+                        .px(scaled(BADGE_PADDING_X))
                         .rounded(cx.theme().radius_full())
                         // White on the deep red: past 4.5:1 in either theme.
                         .bg(p.danger_fill)

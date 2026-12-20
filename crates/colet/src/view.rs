@@ -106,6 +106,10 @@ pub(crate) const SCROLLBAR_WIDTH: f32 = 8.;
 /// How thick a scrollbar's thumb is, within its track.
 pub(crate) const SCROLLBAR_THUMB: f32 = 6.;
 
+/// The line showing where something dragged lands, between two rows of home or two tabs: drawn across
+/// the boundary, half on either side, its ends rounded off by half its thickness.
+pub(crate) const LANDING_LINE: f32 = 2.;
+
 /// How far a ring laid round what it rings stands out: a pixel's gap and its two pixels.
 pub const RING_ROOM: f32 = 3.;
 

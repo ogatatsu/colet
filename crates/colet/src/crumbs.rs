@@ -40,11 +40,13 @@ pub struct Trail {
 /// The gap between crumbs.
 pub const GAP: f32 = 2.;
 /// The chevron before a crumb, with the gap between them.
-pub const SEPARATOR: f32 = 13. + GAP;
+pub const SEPARATOR: f32 = crate::metrics::INLINE_GLYPH + GAP;
 /// The "…" button.
 pub const MORE: f32 = 24.;
 /// The room the crumbs always leave past them, to press to type a path.
 pub const TYPING_ROOM: f32 = 32.;
+/// How thick the bar under the crumbs of the columns on screen is, at the trail's foot.
+pub const BAR_HEIGHT: f32 = 2.;
 
 /// The trail from the search or the drive down to the deepest folder, of `state`'s columns: each folder
 /// column's crumb. The search results have none: the search field beside it stands for them. When it
