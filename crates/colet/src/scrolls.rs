@@ -13,7 +13,7 @@ use crate::{
     home::home_groups,
     reveal::Sideways,
     settings::Settings,
-    state::{ColumnId, Kind},
+    state::{ColumnId, Kind, Showing},
     tabs::Front,
 };
 
@@ -93,6 +93,15 @@ impl RowScrolls {
 }
 
 impl Front {
+    /// The folder columns list the hidden items `showing` lets through; their rows move, so the focused
+    /// ones are brought in sight again.
+    pub fn show(&mut self, showing: Showing) {
+        self.state.set_showing(showing);
+        for c in self.state.columns.iter().filter(|c| c.kind == Kind::Folder) {
+            self.scrolls.rows.moved(c.id);
+        }
+    }
+
     /// Each column has its scroll and its note of the rows in sight, for the frame to draw it with, and
     /// keeps its focused row in sight once it is listed; home's rows stand under the headings `settings`
     /// group them by. Called as each change to Colet settles, before it is drawn.

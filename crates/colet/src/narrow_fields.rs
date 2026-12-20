@@ -13,6 +13,7 @@ use crate::words;
 use crate::{
     app::Colet,
     state::{ColumnId, Kind, narrow_words},
+    tabs::Front,
     theme::ActivePalette,
 };
 
@@ -108,6 +109,29 @@ impl NarrowFields {
     }
 }
 
+/// Narrowing a column: its state, its field and its scroll, kept in step.
+impl Front {
+    /// Narrows the column `id` to the names holding `text`, as typed in its field, and its focused row is
+    /// brought in sight again. The column's kind, or none when it is gone.
+    pub fn narrow(&mut self, id: ColumnId, text: &str) -> Option<Kind> {
+        let index = self.state.index_of(id)?;
+        self.state.set_narrowing(index, Some(text));
+        self.narrow_fields.applied(id, text);
+        self.scrolls.rows.moved(id);
+        Some(self.state.columns[index].kind)
+    }
+
+    /// The column `id` lists all again, its field empty, and its focused row is brought in sight again. The
+    /// column's kind, or none when it is gone.
+    pub fn clear_narrowing(&mut self, id: ColumnId, window: &mut Window, cx: &mut App) -> Option<Kind> {
+        let index = self.state.index_of(id)?;
+        self.state.set_narrowing(index, None);
+        self.narrow_fields.clear(id, window, cx);
+        self.scrolls.rows.moved(id);
+        Some(self.state.columns[index].kind)
+    }
+}
+
 impl NarrowFields {
     /// The fields of a tab brought to the front take the language and the theme as they are now: made
     /// while it was in front before, they missed what changed while it was behind.
@@ -164,12 +188,10 @@ impl Colet {
 
     /// Narrows the column `id` to the names holding `text`, as it is typed.
     pub fn narrow(&mut self, id: ColumnId, text: &str, cx: &mut Context<Self>) {
-        let Some(index) = self.front.read(cx).state.index_of(id) else { return };
-        self.front.update(cx, |front, _| front.state.set_narrowing(index, Some(text)));
-        self.front.update(cx, |front, _| front.narrow_fields.applied(id, text));
+        let Some(kind) = self.front.update(cx, |front, _| front.narrow(id, text)) else { return };
         // Everything narrows the results, asked as the search field asks it: once typing pauses, for the
         // text still there.
-        if self.front.read(cx).state.columns[index].kind == Kind::Search {
+        if kind == Kind::Search {
             let text = text.to_owned();
             cx.spawn(async move |this, cx| {
                 cx.background_executor().timer(Duration::from_millis(150)).await;
@@ -185,8 +207,6 @@ impl Colet {
             })
             .detach();
         }
-        // The rows move: the focused one is brought in sight again.
-        self.front.update(cx, |front, _| front.scrolls.rows.moved(id));
         self.changed(cx);
     }
 
@@ -215,13 +235,10 @@ impl Colet {
 
     /// Lists all again and empties the field; the keys go back to the rows.
     pub fn clear_narrowing(&mut self, id: ColumnId, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(index) = self.front.read(cx).state.index_of(id) else { return };
-        self.front.update(cx, |front, _| front.state.set_narrowing(index, None));
-        if self.front.read(cx).state.columns[index].kind == Kind::Search {
+        let Some(kind) = self.front.update(cx, |front, cx| front.clear_narrowing(id, window, cx)) else { return };
+        if kind == Kind::Search {
             self.load(id, 0, true, cx);
         }
-        self.front.update(cx, |front, cx| front.narrow_fields.clear(id, window, cx));
-        self.front.update(cx, |front, _| front.scrolls.rows.moved(id));
         self.leave_narrow_field(id, window, cx);
     }
 

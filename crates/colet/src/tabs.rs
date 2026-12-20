@@ -99,7 +99,7 @@ impl Colet {
         for (i, KeptTab { place, filter }) in kept.into_iter().enumerate() {
             let state = State::from_kept(place);
             if i == front {
-                self.front.update(cx, |front, _| front.state = state);
+                self.front.update(cx, |front, _| front.swap(Front::new(state)));
                 chosen = filter;
                 self.tabs.push(None);
             } else {

@@ -693,12 +693,8 @@ impl Colet {
 
     /// The tab in front lists the hidden items as the settings say now; the others follow once brought back.
     fn follow_showing(&mut self, cx: &mut Context<Self>) {
-        self.front.update(cx, |front, _| front.state.set_showing(self.showing()));
-        // The rows move: the focused ones are brought in sight again.
-        let folders: Vec<ColumnId> = self.front.read(cx).state.columns.iter().filter(|c| c.kind == Kind::Folder).map(|c| c.id).collect();
-        for id in folders {
-            self.front.update(cx, |front, _| front.scrolls.rows.moved(id));
-        }
+        let showing = self.showing();
+        self.front.update(cx, |front, _| front.show(showing));
         self.changed(cx);
     }
 
