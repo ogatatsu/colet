@@ -1,4 +1,6 @@
 //! Moving the keys and the picks among home, the results and the columns.
+use gpui_kit::{InputEvent as _, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent};
+
 use super::*;
 
 #[gpui_kit::test]
@@ -588,4 +590,42 @@ fn opens_the_folders_folded_off_the_trail_from_the_keys_and_goes_to_one(cx: &mut
     assert!(!ui.read(cx, |v| v.crumbs_open()));
     assert_eq!(ui.active(cx), target);
     assert!(ui.columns_focused(cx));
+}
+
+/// The column the row of `path` was drawn in gives way to D:\other in the same update that `button`
+/// presses and releases that row, holding `modifiers`, before the window is drawn again: what the press
+/// and the release do, they do to the row as it was drawn, not to the column standing in its place now.
+fn click_before_the_columns_are_drawn_again(cx: &mut TestAppContext, ui: &Ui, path: &str, button: MouseButton, modifiers: Modifiers) {
+    let at = ui.act(cx, |window, _| window.find(row(path)).bounds().center());
+    cx.update_window(ui.window, |_, window, cx| {
+        ui.view.update(cx, |v, cx| v.pick(1, PathBuf::from(r"D:\other"), window, cx));
+        let moved = MouseMoveEvent { position: at, pressed_button: None, modifiers };
+        let down = MouseDownEvent { button, position: at, modifiers, click_count: 1, first_mouse: false };
+        let up = MouseUpEvent { button, position: at, modifiers, click_count: 1 };
+        window.dispatch_event(moved.to_platform_input(), cx);
+        window.dispatch_event(down.to_platform_input(), cx);
+        window.dispatch_event(up.to_platform_input(), cx);
+    })
+    .unwrap();
+    settle(cx);
+    assert_eq!(ui.read(cx, |v| v.state.columns[2].path.to_str().unwrap().to_owned()), r"D:\other");
+}
+
+#[gpui_kit::test]
+fn a_click_on_a_row_whose_column_closed_before_it_was_drawn_again_picks_nothing(cx: &mut TestAppContext) {
+    for modifiers in [Modifiers::none(), Modifiers::control(), Modifiers::shift()] {
+        let (_, ui) = in_work(cx);
+        click_before_the_columns_are_drawn_again(cx, &ui, r"D:\work\b.txt", MouseButton::Left, modifiers);
+        assert!(ui.selected(cx, 2).is_empty(), "with {modifiers:?}");
+    }
+}
+
+#[gpui_kit::test]
+fn a_row_whose_column_closed_before_it_was_drawn_again_opens_no_menu_and_no_tab(cx: &mut TestAppContext) {
+    let (_, ui) = in_work(cx);
+    click_before_the_columns_are_drawn_again(cx, &ui, r"D:\work\b.txt", MouseButton::Right, Modifiers::none());
+    assert!(ui.read(cx, |v| v.overlays.popup().is_none()));
+    let (_, ui) = in_work(cx);
+    click_before_the_columns_are_drawn_again(cx, &ui, r"D:\work\b.txt", MouseButton::Middle, Modifiers::none());
+    assert_eq!(ui.read(cx, |v| v.tabs.len()), 1);
 }

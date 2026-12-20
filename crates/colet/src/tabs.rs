@@ -176,6 +176,9 @@ impl Colet {
     fn swap_in(&mut self, mut incoming: Front, cx: &mut Context<Self>) -> Front {
         // Shown or not while it was parked, the hidden items follow the setting now.
         incoming.state.set_showing(self.showing());
+        // A row pressed in the tab going out drags nothing out of the one coming in: each tab numbers its
+        // columns afresh, so the press's column may name one of the incoming tab's.
+        self.press = None;
         Front {
             state: std::mem::replace(&mut self.state, incoming.state),
             filter: self.search.update(cx, |search, cx| search.set_filter(incoming.filter, cx)),

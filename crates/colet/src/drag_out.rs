@@ -7,7 +7,12 @@ use std::sync::mpsc;
 use gpui_kit::*;
 
 use crate::words;
-use crate::{app::Colet, notices::Tone, ops::Carried, state::HomeKey};
+use crate::{
+    app::Colet,
+    notices::Tone,
+    ops::Carried,
+    state::{ColumnId, HomeKey},
+};
 
 /// How often it asks whether the app the rows were dropped in is done writing them out.
 const WRITING_POLL: std::time::Duration = std::time::Duration::from_millis(250);
@@ -19,15 +24,17 @@ const RELEASE_POLL: std::time::Duration = std::time::Duration::from_millis(15);
 /// A row the left button went down on, which a drag may start from.
 #[derive(Clone, Debug)]
 pub struct Press {
-    index: usize,
+    /// The column the row was drawn in, by its id: the columns may change before the pointer moves far
+    /// enough, and the drag is not to start from whichever stands where it stood.
+    column: ColumnId,
     path: PathBuf,
     at: Point<Pixels>,
 }
 
 impl Colet {
-    /// The left button went down at `at` on the row of `path` in the column at `index`.
-    pub fn press_row(&mut self, index: usize, path: PathBuf, at: Point<Pixels>, cx: &mut Context<Self>) {
-        self.press = Some(Press { index, path, at });
+    /// The left button went down at `at` on the row of `path` in the column `column`.
+    pub fn press_row(&mut self, column: ColumnId, path: PathBuf, at: Point<Pixels>, cx: &mut Context<Self>) {
+        self.press = Some(Press { column, path, at });
         // For the window-wide listener to be drawn.
         cx.notify();
     }
@@ -53,8 +60,9 @@ impl Colet {
 
     /// Carries the selection out if the pressed row is part of it, or else picks the row and carries it.
     fn drag_out(&mut self, press: Press, window: &mut Window, cx: &mut Context<Self>) {
-        let Press { index, path, .. } = press;
-        let Some(column) = self.state.columns.get(index) else { return };
+        let Press { column, path, .. } = press;
+        let Some(index) = self.state.index_of(column) else { return };
+        let column = &self.state.columns[index];
         let paths: Vec<PathBuf> = if column.selected.holds(&path) {
             column.shown_selected().iter().map(|p| HomeKey::on_disk(p).into_owned()).collect()
         } else {

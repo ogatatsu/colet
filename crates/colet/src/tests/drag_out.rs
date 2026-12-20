@@ -101,3 +101,22 @@ fn keeps_home_rows_in_the_window(cx: &mut TestAppContext) {
     ui.let_go(cx, at);
     assert!(fake.dragged.lock().unwrap().is_empty());
 }
+
+#[gpui_kit::test]
+fn drags_nothing_out_of_a_column_that_closed_after_the_press(cx: &mut TestAppContext) {
+    let (fake, ui) = in_work(cx);
+    let at = ui.act(cx, |window, cx| {
+        let at = window.find(row(r"D:\work\b.txt")).bounds().center();
+        window.pointer_move(at, None, cx);
+        window.pointer_down(at, MouseButton::Left, cx);
+        at
+    });
+    cx.run_until_parked();
+    // D:\other takes the place of D:\work while the button is still down.
+    ui.act(cx, |window, cx| ui.view.update(cx, |v, cx| v.pick(1, std::path::PathBuf::from(r"D:\other"), window, cx)));
+    settle(cx);
+    ui.act(cx, |window, cx| window.pointer_move(at + far(), Some(MouseButton::Left), cx));
+    settle(cx);
+    assert!(fake.dragged.lock().unwrap().is_empty());
+    assert!(ui.selected(cx, 2).is_empty());
+}

@@ -195,6 +195,9 @@ impl Colet {
         let RowLook { selected, highlighted, pointed, lit, focused, target, aside, held, cut, faded, dragged, within, narrow } =
             self.row_look(index, entry, marked, keys, cx);
         let c = &self.state.columns[index];
+        // The handlers below keep the column by its id, not by where it stands: the columns may change before
+        // the window is drawn again, and a press on this frame's row is not to land on whichever stands there.
+        let column = c.id;
         let kind = c.kind;
         let name_marks = c.narrow_marks(&entry.name);
         // While a row in home is carried, only the line tells where it goes.
@@ -245,7 +248,8 @@ impl Colet {
                 MouseButton::Right,
                 cx.listener(move |this, event: &MouseDownEvent, window, cx| {
                     cx.stop_propagation();
-                    let selected = this.state.columns.get(index).is_some_and(|c| c.selected.holds(&menu_path));
+                    let Some(index) = this.state.index_of(column) else { return };
+                    let selected = this.state.columns[index].selected.holds(&menu_path);
                     let paths = (!selected).then(|| vec![menu_path.clone()]);
                     this.open_menu(index, paths, event.position, window, cx);
                 }),
@@ -255,14 +259,16 @@ impl Colet {
                 MouseButton::Middle,
                 cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
-                    this.open_in_tab(index, &tab_path, cx);
+                    if let Some(index) = this.state.index_of(column) {
+                        this.open_in_tab(index, &tab_path, cx);
+                    }
                 }),
             )
             // Moved far enough, held down, it is dragged out to another app; home's rows are put in order.
             .when(kind != Kind::Home, |r| {
                 r.on_mouse_down(
                     MouseButton::Left,
-                    cx.listener(move |this, event: &MouseDownEvent, _, cx| this.press_row(index, press_path.clone(), event.position, cx)),
+                    cx.listener(move |this, event: &MouseDownEvent, _, cx| this.press_row(column, press_path.clone(), event.position, cx)),
                 )
             })
             .relative()
@@ -344,7 +350,11 @@ impl Colet {
             })
             .when(kind != Kind::Home, |r| r.children(Self::row_cells(&id, entry, lit, muted, p)))
             .when_some(tip, |r, tip| r.tooltip(tip))
-            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| this.click_row(index, kind, &path, event, window, cx)))
+            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                if let Some(index) = this.state.index_of(column) {
+                    this.click_row(index, kind, &path, event, window, cx);
+                }
+            }))
             .test_support()
             .into_any_element()
     }
@@ -363,6 +373,7 @@ impl Colet {
     ) -> impl IntoElement + use<> {
         let p = cx.palette();
         let path = row.entry.path.clone();
+        let column = self.state.columns[index].id;
         let boxed = selected && self.state.columns[index].selected.len() > 1;
         // Ringed on the row's own fill, filled on any other.
         let (fill, mark) = if lit { (p.on_accent, p.accent_fill) } else { (p.accent_fill, p.on_accent) };
@@ -401,7 +412,9 @@ impl Colet {
             )
             .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
                 cx.stop_propagation();
-                this.click_check(index, &path, event, cx);
+                if let Some(index) = this.state.index_of(column) {
+                    this.click_check(index, &path, event, cx);
+                }
             }))
             .test_support()
     }
