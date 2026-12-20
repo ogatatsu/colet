@@ -279,21 +279,24 @@ impl Colet {
     ///   in prepaint or a next-frame callback: the trail of folders and the edges' shades are built from
     ///   the offset this sets, so they move with the columns in the same frame, and folders coming out of
     ///   a fold are shifted in the frame they first appear in.
-    fn begin_frame(&mut self, window: &mut Window, cx: &App) {
+    fn begin_frame(&mut self, window: &mut Window, cx: &mut App) {
         self.stops.begin_frame(window);
         self.key_menu.begin_frame();
-        self.front.scrolls.sideways.rescale(Scale::of(window), window.scale_factor());
-        self.front.reveal(self.widths.column, window, cx);
+        let column = self.widths.column;
+        self.front.update(cx, |front, cx| {
+            front.scrolls.sideways.rescale(Scale::of(window), window.scale_factor());
+            front.reveal(column, window, cx);
+        });
     }
 
     /// The zoom this frame is drawn at, as [`Render::render`] reads it before anything is drawn.
-    pub(crate) fn scale(&self) -> Scale {
-        self.front.scrolls.sideways.scale
+    pub(crate) fn scale(&self, cx: &App) -> Scale {
+        self.front.read(cx).scrolls.sideways.scale
     }
 
     /// The theme's corners at the zoom this frame is drawn at.
     pub(crate) fn radii(&self, cx: &App) -> metrics::Radii {
-        metrics::Radii::at(self.scale(), cx)
+        metrics::Radii::at(self.scale(cx), cx)
     }
 }
 
@@ -331,7 +334,7 @@ impl Render for Colet {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.begin_frame(window, cx);
         let p = cx.palette();
-        let tabbar = self.tab_bar();
+        let tabbar = self.tab_bar(cx);
         let sidebar = self.render_sidebar(window, cx);
         let home_foot = self.render_home_foot(window, cx);
         let toolbar = self.render_toolbar(window, cx);
@@ -357,8 +360,8 @@ impl Render for Colet {
             .on_action(cx.listener(|this, _: &GoForward, window, cx| this.step_by_keys(false, window, cx)))
             // As the strip's button does: the keys stay where they are.
             .on_action(cx.listener(|this, _: &Unfold, _, cx| {
-                if this.front.state.folded_away() > 0 {
-                    this.front.state.unfold();
+                if this.front.read(cx).state.folded_away() > 0 {
+                    this.front.update(cx, |front, _| front.state.unfold());
                     this.changed(cx);
                 }
             }))

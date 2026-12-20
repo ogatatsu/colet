@@ -56,7 +56,7 @@ fn shows_the_properties_of_results_from_several_folders_together(cx: &mut TestAp
     assert_eq!(shown(&fake), [vec![r"D:\a\x.txt".to_owned(), r"D:\b\y.txt".into()]]);
     // The results stand in no folder: with nothing picked it is off, and says why.
     ui.view.update(cx, |v, cx| {
-        v.front.state.columns[1].selected.clear();
+        v.front.update(cx, |front, _| front.state.columns[1].selected.clear());
         cx.notify();
     });
     settle(cx);

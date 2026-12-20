@@ -39,6 +39,7 @@ use crate::{
     sorts::Sorts,
     state::{ColumnId, HomeKey, Kind},
     stops::Stop,
+    tabs::Front,
     theme::{ActivePalette, Palette},
     words::Spoken,
 };
@@ -505,6 +506,27 @@ impl Fake {
     }
 }
 
+/// Colet as a test reads it: the tab in front's own, read out of its entity, stands as `front`, and the
+/// rest is Colet's.
+struct Seen<'a> {
+    front: &'a Front,
+    colet: &'a Colet,
+}
+
+impl<'a> Seen<'a> {
+    fn of(colet: &'a Colet, cx: &'a App) -> Self {
+        Self { front: colet.front.read(cx), colet }
+    }
+}
+
+impl std::ops::Deref for Seen<'_> {
+    type Target = Colet;
+
+    fn deref(&self) -> &Colet {
+        self.colet
+    }
+}
+
 struct Ui {
     window: AnyWindowHandle,
     view: Entity<Colet>,
@@ -614,13 +636,13 @@ impl Ui {
         settle(cx);
     }
 
-    fn read<R>(&self, cx: &mut TestAppContext, f: impl FnOnce(&Colet) -> R) -> R {
-        self.view.read_with(cx, |view, _| f(view))
+    fn read<R>(&self, cx: &mut TestAppContext, f: impl FnOnce(&Seen) -> R) -> R {
+        self.view.read_with(cx, |view, app| f(&Seen::of(view, app)))
     }
 
     /// As [`read`](Self::read), with the app, for what Colet reads from its other entities.
-    fn read_app<R>(&self, cx: &mut TestAppContext, f: impl FnOnce(&Colet, &App) -> R) -> R {
-        self.view.read_with(cx, |view, app| f(view, app))
+    fn read_app<R>(&self, cx: &mut TestAppContext, f: impl FnOnce(&Seen, &App) -> R) -> R {
+        self.view.read_with(cx, |view, app| f(&Seen::of(view, app), app))
     }
 
     /// The file operations, the history and the clipboard.

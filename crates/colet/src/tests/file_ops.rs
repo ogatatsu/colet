@@ -75,7 +75,7 @@ fn a_waiting_paste_pastes_the_copy_before_it_not_a_cut_asked_after(cx: &mut Test
     ui.view.update(cx, |v, cx| {
         v.copy(false, cx);
         v.paste(cx);
-        v.front.state.select(2, vec![r"D:\work\b.txt".into()]);
+        v.front.update(cx, |front, _| front.state.select(2, vec![r"D:\work\b.txt".into()]));
         v.copy(true, cx);
     });
     settle(cx);

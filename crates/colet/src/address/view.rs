@@ -22,14 +22,14 @@ impl Colet {
     /// some are out of sight, folded away too. Painted from where the crumbs stand in the same frame: their
     /// places are all known once the frame is laid out, so a crumb just added has its bar at once.
     fn crumb_bar(&self, cx: &App) -> Option<AnyElement> {
-        let screen = self.front.on_screen(self.widths.column);
-        let out = screen.hidden_left() || screen.hidden_right() || self.front.state.folded_away() > 0;
+        let screen = self.front.read(cx).on_screen(self.widths.column);
+        let out = screen.hidden_left() || screen.hidden_right() || self.front.read(cx).state.folded_away() > 0;
         let Some(span) = screen.span.filter(|_| out) else {
             self.crumbs.bar.set(None);
             return None;
         };
         // The crumbs' ids by the columns' places on screen, read against their places once painted.
-        let ids: Vec<ColumnId> = self.front.state.columns.iter().skip(screen.first).map(|c| c.id).collect();
+        let ids: Vec<ColumnId> = self.front.read(cx).state.columns.iter().skip(screen.first).map(|c| c.id).collect();
         let (bounds, bar) = (self.crumbs.bounds.clone(), self.crumbs.bar.clone());
         let color = cx.palette().border_strong;
         Some(
@@ -94,12 +94,12 @@ impl Colet {
     pub(crate) fn render_address(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = cx.palette();
         let radii = metrics::Radii::of(window, cx);
-        let crumbs = crate::crumbs::trail(&self.front.state);
+        let crumbs = crate::crumbs::trail(&self.front.read(cx).state);
         let widths = self.crumb_widths(&crumbs, window);
         // The room the bar was last drawn with; before the first frame, a guess at what the toolbar leaves it.
         let row_width = match self.crumbs.row.get() {
-            Some(row) => self.scale().down(f32::from(row.size.width)),
-            None => (self.scale().down(f32::from(window.viewport_size().width)) - ADDRESS_GUESS - self.widths.field)
+            Some(row) => self.scale(cx).down(f32::from(row.size.width)),
+            None => (self.scale(cx).down(f32::from(window.viewport_size().width)) - ADDRESS_GUESS - self.widths.field)
                 .max(crate::crumbs::TYPING_ROOM),
         };
         self.crumbs.room.set(row_width);
@@ -112,7 +112,7 @@ impl Colet {
             self.stop(Stop::Crumb(*id), cx);
         }
         let shown: Vec<Crumb> = crumbs[folded..].to_vec();
-        let active = self.front.state.columns.get(self.front.state.active).map(|c| c.id);
+        let active = self.front.read(cx).state.columns.get(self.front.read(cx).state.active).map(|c| c.id);
         let menu_current = crumbs[..folded].iter().any(|c| Some(c.column) == active);
         self.crumbs.folded = crumbs[..folded].to_vec();
         let fold = (folded > 0).then(|| self.crumb_fold(menu_current, window, cx));
@@ -243,7 +243,7 @@ impl Colet {
                     }))
                     .test_support(),
             )
-            .when_some(menu, |d, menu| d.child(drop_down(menu, MenuSide::Left, 160., None, self.scale())))
+            .when_some(menu, |d, menu| d.child(drop_down(menu, MenuSide::Left, 160., None, self.scale(cx))))
             .into_any_element()
     }
 
@@ -253,7 +253,7 @@ impl Colet {
         let p = cx.palette();
         let radii = metrics::Radii::of(window, cx);
         let Crumb { column: id, name: label, path } = crumb;
-        let current = self.front.state.index_of(id) == Some(self.front.state.active);
+        let current = self.front.read(cx).state.index_of(id) == Some(self.front.read(cx).state.active);
         let stop = self.stops.get(&Stop::Crumb(id));
         // Without a stop of its own it is never ringed, though it stands for the columns' keys.
         let ringed = stop.as_ref().is_some_and(|s| s.is_focused(window));
@@ -309,7 +309,7 @@ impl Colet {
     /// Opens the menu of the folders folded off the trail, as it was last drawn.
     pub fn open_crumb_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.overlays.set_popup(Popup::Crumbs);
-        let active = self.front.state.columns.get(self.front.state.active).map(|c| c.id);
+        let active = self.front.read(cx).state.columns.get(self.front.read(cx).state.active).map(|c| c.id);
         let colet = cx.weak_entity();
         let items = self
             .crumbs

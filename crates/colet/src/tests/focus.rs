@@ -142,7 +142,7 @@ fn closes_the_history_with_esc_wherever_the_keys_are(cx: &mut TestAppContext) {
     // A column's narrowing.
     let work = ui.read(cx, |v| v.front.state.columns[2].id);
     let narrowed = |ui: &Ui, cx: &mut TestAppContext| {
-        ui.view.read_with(cx, |v, cx| v.front.narrow_fields.get(&work).map(|f| f.input.read(cx).value().to_string()))
+        ui.view.read_with(cx, |v, cx| v.front.read(cx).narrow_fields.get(&work).map(|f| f.input.read(cx).value().to_string()))
     };
     ui.input(cx, "c");
     open_then_esc(&ui, cx);

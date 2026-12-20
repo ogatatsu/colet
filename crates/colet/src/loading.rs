@@ -404,19 +404,19 @@ pub fn reread_count(loaded: usize, last_kept: Option<usize>, in_sight: usize) ->
 impl Colet {
     /// Lists the column `id` from `offset` on; `quiet` keeps what it shows meanwhile.
     pub fn load(&mut self, id: ColumnId, offset: usize, quiet: bool, cx: &mut Context<Self>) {
-        let Some(index) = self.front.state.index_of(id) else { return };
+        let Some(index) = self.front.read(cx).state.index_of(id) else { return };
         if offset > 0 && self.loading.read(cx).is_loading(id) {
             return;
         }
         let request = self.loading.update(cx, |loading, _| loading.start(id));
-        self.front.state.load(id, request, quiet);
-        let c = &self.front.state.columns[index];
-        let sort = self.front.state.order_of(c, self.stored.sorts());
+        self.front.update(cx, |front, _| front.state.load(id, request, quiet));
+        let c = &self.front.read(cx).state.columns[index];
+        let sort = self.front.read(cx).state.order_of(c, self.stored.sorts());
         let job = match c.kind {
             Kind::Home => Job::Home(self.stored.settings().clone()),
             Kind::Search => {
-                let filter = self.front.state.search_filter.as_deref().and_then(|name| self.stored.settings().filter_query(name));
-                let whole = everything_query(&self.front.state.query, filter);
+                let filter = self.front.read(cx).state.search_filter.as_deref().and_then(|name| self.stored.settings().filter_query(name));
+                let whole = everything_query(&self.front.read(cx).state.query, filter);
                 // Narrowed, the search is counted without it too, along with the first page.
                 let (query, whole) = match &c.narrow {
                     Some(filter) => (narrowed_query(&whole, filter.text()), (offset == 0).then_some(whole)),
@@ -427,7 +427,7 @@ impl Colet {
                 let count = if offset > 0 {
                     PAGE
                 } else {
-                    let in_sight = self.front.scrolls.rows.rows_in_sight(id).unwrap_or(0);
+                    let in_sight = self.front.read(cx).scrolls.rows.rows_in_sight(id).unwrap_or(0);
                     let keep: HashSet<&Path> = c.selected.iter().chain(&c.focused).chain(&c.highlight).map(PathBuf::as_path).collect();
                     let last_kept = c.entries.iter().rposition(|e| keep.contains(e.path.as_path()));
                     reread_count(c.entries.len(), last_kept, in_sight)
@@ -454,7 +454,7 @@ impl Colet {
     /// The answer to `asked` came.
     fn listed(&mut self, asked: Asked, listing: Listing, cx: &mut Context<Self>) {
         let Asked { id, request, offset, .. } = asked;
-        let columns = self.front.state.column_ids();
+        let columns = self.front.read(cx).state.column_ids();
         match listing {
             Ok(Listed { entries, total, warning, whole, .. }) => {
                 // Told even of a search gone stale: it is the connection's, said once.
@@ -462,27 +462,28 @@ impl Colet {
                     self.notify(warning, Tone::Warning, cx);
                 }
                 if let Some(whole) = whole {
-                    self.front.state.counted(id, request, whole);
+                    self.front.update(cx, |front, _| front.state.counted(id, request, whole));
                 }
-                self.front.state.page(id, request, entries, total, offset, self.operations.read(cx).departed());
+                self.front
+                    .update(cx, |front, cx| front.state.page(id, request, entries, total, offset, self.operations.read(cx).departed()));
                 // What the listing showed held in another case than the disk's, as a favorite kept from
                 // before a rename elsewhere, is kept in the disk's from now on.
-                for (from, to) in std::mem::take(&mut self.front.state.respelled) {
+                for (from, to) in self.front.update(cx, |front, _| std::mem::take(&mut front.state.respelled)) {
                     self.follow_move(&from, &to, cx);
                 }
             }
-            Err(error) => self.front.state.error(id, request, error.said()),
+            Err(error) => self.front.update(cx, |front, _| front.state.error(id, request, error.said())),
         }
         // An answer comes in its own time, often to a reload no one asked for: the columns stay where they
         // are scrolled, unless it opened or closed one of them.
-        if self.front.state.column_ids() == columns { self.changed_in_place(cx) } else { self.changed(cx) }
+        if self.front.read(cx).state.column_ids() == columns { self.changed_in_place(cx) } else { self.changed(cx) }
     }
 
     /// The tab come to the front lists all its columns again: what it showed stays meanwhile, and what it
     /// never listed shows as loading. What the tab before it still had out is let go of. Its folders are
     /// watched again first, and listed once watched.
     pub(crate) fn relist(&mut self, cx: &mut Context<Self>) {
-        let columns: Vec<(ColumnId, bool)> = self.front.state.columns.iter().map(|c| (c.id, c.request != 0)).collect();
+        let columns: Vec<(ColumnId, bool)> = self.front.read(cx).state.columns.iter().map(|c| (c.id, c.request != 0)).collect();
         self.loading.update(cx, |loading, _| {
             loading.let_go();
             for (id, _) in &columns {
@@ -494,7 +495,7 @@ impl Colet {
 
     /// Reloads every column, keeping what each shows meanwhile.
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
-        let ids: Vec<ColumnId> = self.front.state.columns.iter().map(|c| c.id).collect();
+        let ids: Vec<ColumnId> = self.front.read(cx).state.columns.iter().map(|c| c.id).collect();
         for id in ids {
             self.load(id, 0, true, cx);
         }
@@ -503,8 +504,8 @@ impl Colet {
 
     /// The search results load their next page once the list nears its end.
     pub fn more(&mut self, id: ColumnId, cx: &mut Context<Self>) {
-        let Some(index) = self.front.state.index_of(id) else { return };
-        if let Some(offset) = self.front.state.columns[index].next_page() {
+        let Some(index) = self.front.read(cx).state.index_of(id) else { return };
+        if let Some(offset) = self.front.read(cx).state.columns[index].next_page() {
             self.load(id, offset, true, cx);
         }
     }
@@ -518,6 +519,7 @@ impl Colet {
     pub(crate) fn watch(&mut self, cx: &mut Context<Self>) -> Option<mpsc::Receiver<Vec<PathBuf>>> {
         let paths: Vec<PathBuf> = self
             .front
+            .read(cx)
             .state
             .columns
             .iter()
@@ -540,8 +542,8 @@ impl Colet {
         let told = self.watch(cx);
         let (waiting, now): (Vec<_>, Vec<_>) = columns.into_iter().partition(|(id, _)| {
             told.is_some()
-                && self.front.state.index_of(*id).is_some_and(|i| {
-                    let c = &self.front.state.columns[i];
+                && self.front.read(cx).state.index_of(*id).is_some_and(|i| {
+                    let c = &self.front.read(cx).state.columns[i];
                     c.kind == Kind::Folder && self.watching.watches(&c.path)
                 })
         });
@@ -592,6 +594,7 @@ impl Colet {
         let folders: HashSet<OsString> = folders.iter().map(|path| path_key(path)).collect();
         let ids: Vec<ColumnId> = self
             .front
+            .read(cx)
             .state
             .columns
             .iter()
@@ -606,7 +609,7 @@ impl Colet {
     /// The tab in front searches no more, as another without a search came to the front, or its search
     /// was cleared or closed: Everything stops watching the last search. It comes back with the next.
     pub(crate) fn stop_search_out_of_sight(&mut self, cx: &mut Context<Self>) {
-        if self.front.state.searches() {
+        if self.front.read(cx).state.searches() {
             return;
         }
         self.loading.update(cx, |loading, cx| loading.stop_searching(cx));
@@ -655,7 +658,7 @@ impl Colet {
                         // Heard of a search no longer in front, as it was let go of, or of one another was
                         // sent after while it was asked: the next search connects afresh if it must, and
                         // says itself what failed.
-                        Err(_) if !this.front.state.searches() || this.loading.read(cx).search_request() != asked => {}
+                        Err(_) if !this.front.read(cx).state.searches() || this.loading.read(cx).search_request() != asked => {}
                         Err(error) => {
                             let error = words::search::error(&error);
                             this.loading.update(cx, |loading, cx| {
@@ -711,7 +714,7 @@ impl Colet {
                         if !this.loading.read(cx).search_refresh.is_waiting(reload) {
                             return false;
                         }
-                        let Some(search) = this.front.state.columns.iter().find(|c| c.kind == Kind::Search).map(|c| c.id) else {
+                        let Some(search) = this.front.read(cx).state.columns.iter().find(|c| c.kind == Kind::Search).map(|c| c.id) else {
                             this.loading.update(cx, |loading, _| loading.search_refresh.cancel());
                             return false;
                         };

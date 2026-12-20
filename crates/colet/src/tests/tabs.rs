@@ -198,13 +198,13 @@ impl Ui {
     /// The field narrowing the column at `index` has the keys.
     fn filter_focused(&self, cx: &mut TestAppContext, index: usize) -> bool {
         let id = self.read(cx, |v| v.front.state.columns[index].id);
-        let input = self.view.read_with(cx, |v, _| v.front.narrow_fields.get(&id).map(|field| field.input.clone()));
+        let input = self.view.read_with(cx, |v, cx| v.front.read(cx).narrow_fields.get(&id).map(|field| field.input.clone()));
         input.is_some_and(|input| self.has_focus(cx, &input))
     }
 
     fn typed(&self, cx: &mut TestAppContext, index: usize) -> String {
         let id = self.read(cx, |v| v.front.state.columns[index].id);
-        self.view.read_with(cx, |v, cx| v.front.narrow_fields[&id].input.read(cx).value().to_string())
+        self.view.read_with(cx, |v, cx| v.front.read(cx).narrow_fields[&id].input.read(cx).value().to_string())
     }
 }
 
@@ -249,7 +249,7 @@ fn opens_a_favorite_narrowed_in_a_tab_with_the_caret_after_its_narrowing(cx: &mu
     fake.settings.lock().unwrap().favorites = vec![Favorite { narrow: Some("pdf".into()), ..Favorite::new(r"D:\work") }];
     let ui = open(cx, fake);
     let key = HomeKey::favorite(Path::new(r"D:\work"), Some("pdf")).key();
-    ui.view.update(cx, |v, cx| v.open_in_tab(v.front.state.columns[0].id, &key, cx));
+    ui.view.update(cx, |v, cx| v.open_in_tab(v.front.read(cx).state.columns[0].id, &key, cx));
     settle(cx);
     // Named for the favorite it opened while still behind, not for home.
     let (glyph, name) = ui.read(cx, |v| {

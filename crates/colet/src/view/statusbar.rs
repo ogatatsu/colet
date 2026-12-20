@@ -7,7 +7,7 @@ impl Colet {
     pub(super) fn render_statusbar(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let p = cx.palette();
         let history = self.history_button(window, cx);
-        let active = &self.front.state.columns[self.front.state.active];
+        let active = &self.front.read(cx).state.columns[self.front.read(cx).state.active];
         let place = match active.kind {
             Kind::Folder => shown(&active.path),
             Kind::Search if active.error.is_some() => words::status::cannot_search().into(),

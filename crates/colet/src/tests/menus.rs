@@ -58,7 +58,7 @@ fn acts_from_the_menu_on_the_row_right_clicked_over_the_selection_or_none(cx: &m
     assert_eq!(ui.selected(cx, 2), [r"D:\work\a.txt"]);
     // Nothing selected in the column: the commands are on all the same.
     ui.view.update(cx, |v, cx| {
-        v.front.state.columns[2].selected.clear();
+        v.front.update(cx, |front, _| front.state.columns[2].selected.clear());
         cx.notify();
     });
     settle(cx);
@@ -86,7 +86,7 @@ fn copies_the_path_of_a_folder_column_and_opens_it_in_a_tab_from_its_empty_space
     assert_eq!(*fake.text.lock().unwrap(), r"D:\work");
     // Narrowed, it opens so in a tab of its own, behind this one.
     ui.view.update(cx, |v, cx| {
-        v.front.state.set_narrowing(2, Some("b"));
+        v.front.update(cx, |front, _| front.state.set_narrowing(2, Some("b")));
         cx.notify();
     });
     empty_space(cx);
@@ -106,10 +106,12 @@ fn copies_the_path_of_a_folder_column_and_opens_it_in_a_tab_from_its_empty_space
 fn copies_the_path_of_a_folder_column_and_opens_it_in_a_tab_by_keys_with_nothing_picked(cx: &mut TestAppContext) {
     let (fake, ui) = in_work(cx);
     ui.view.update(cx, |v, cx| {
-        let c = &mut v.front.state.columns[2];
-        c.selected.clear();
-        c.focused = None;
-        c.highlight = None;
+        v.front.update(cx, |front, _| {
+            let c = &mut front.state.columns[2];
+            c.selected.clear();
+            c.focused = None;
+            c.highlight = None;
+        });
         cx.notify();
     });
     settle(cx);
@@ -352,7 +354,7 @@ fn dismisses_a_removed_columns_menu_before_another_frame(cx: &mut TestAppContext
     let (_, ui) = in_work(cx);
     ui.press(cx, "shift-f10");
     ui.view.update(cx, |v, cx| {
-        v.front.state.select(1, vec![r"D:\other".into()]);
+        v.front.update(cx, |front, _| front.state.select(1, vec![r"D:\other".into()]));
         v.changed(cx);
         assert!(v.menu().is_none());
     });
@@ -365,7 +367,7 @@ fn dismissing_a_removed_columns_menu_keeps_focus_given_to_a_field(cx: &mut TestA
     ui.press(cx, "shift-f10");
     ui.act(cx, |window, cx| {
         ui.view.update(cx, |v, cx| {
-            v.front.state.select(1, vec![r"D:\other".into()]);
+            v.front.update(cx, |front, _| front.state.select(1, vec![r"D:\other".into()]));
             v.changed(cx);
             v.focus_search(window, cx);
         })
@@ -384,8 +386,8 @@ fn refuses_a_stale_menu_even_when_another_column_takes_its_index(cx: &mut TestAp
     ui.act(cx, |window, cx| {
         ui.view.update(cx, |v, cx| {
             let column = v.menu().unwrap().column;
-            v.front.state.select(1, vec![r"D:\other".into()]);
-            assert_ne!(v.front.state.columns[2].id, column);
+            v.front.update(cx, |front, _| front.state.select(1, vec![r"D:\other".into()]));
+            assert_ne!(v.front.read(cx).state.columns[2].id, column);
             v.show_shell_menu(window, cx);
         })
     });
@@ -530,7 +532,7 @@ fn keeps_the_keys_in_the_menu_from_a_row_or_the_folder_s_empty_space(cx: &mut Te
         assert!(ui.act(cx, |window, cx| view.read(cx).overlays.menu_has_keys(window, cx)));
         // What is typed over the menu goes nowhere, not on in the column's field.
         ui.input(cx, "b");
-        let typed = ui.view.read_with(cx, |v, cx| v.front.narrow_fields.get(&work).map(|f| f.input.read(cx).value().to_string()));
+        let typed = ui.view.read_with(cx, |v, cx| v.front.read(cx).narrow_fields.get(&work).map(|f| f.input.read(cx).value().to_string()));
         assert_eq!(typed.unwrap_or_default(), "");
         assert!(ui.read(cx, |v| v.menu().is_some()));
         ui.press(cx, "escape");

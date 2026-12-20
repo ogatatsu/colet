@@ -26,7 +26,7 @@ impl Colet {
         let radii = metrics::Radii::of(window, cx);
         let focused = self.search_has_keys(window, cx);
         let search = self.search_field(cx);
-        let has_query = !self.front.state.query.is_empty();
+        let has_query = !self.front.read(cx).state.query.is_empty();
         let clear = has_query.then(|| {
             let clear = Button::new("clear-search")
                 .ghost()
@@ -71,7 +71,7 @@ impl Colet {
                     }))
                     // Esc empties the field; the filter chosen stays, let go of only from its menu.
                     .on_action(cx.listener(|this, _: &input::Escape, window, cx| {
-                        if !this.front.state.query.is_empty() {
+                        if !this.front.read(cx).state.query.is_empty() {
                             this.clear_search(window, cx);
                         }
                     }))
@@ -187,7 +187,7 @@ impl Colet {
                 ),
             )
             .when_some(self.menu_element("search-filter-menu", words::search_filter(), cx).filter(|_| open), |d, menu| {
-                d.child(drop_down(menu, MenuSide::Left, 200., Some(320.), self.scale()))
+                d.child(drop_down(menu, MenuSide::Left, 200., Some(320.), self.scale(cx)))
             })
             .into_any_element()
     }

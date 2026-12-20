@@ -130,10 +130,12 @@ fn refreshes_the_pages_in_sight_and_picked_after_a_change_overtaken_by_paginatio
     let ui = open(cx, fake.clone());
     ui.input(cx, "fixture");
     let id = ui.read(cx, |v| v.front.state.columns[1].id);
-    ui.view.update(cx, |v, _| {
-        let c = &mut v.front.state.columns[1];
-        c.selected = vec![r"D:\0400.txt".into()].into();
-        c.focused = c.selected.first().cloned();
+    ui.view.update(cx, |v, cx| {
+        v.front.update(cx, |front, _| {
+            let c = &mut front.state.columns[1];
+            c.selected = vec![r"D:\0400.txt".into()].into();
+            c.focused = c.selected.first().cloned();
+        })
     });
     fake.results.lock().unwrap().remove(0);
     fake.hear_change();
@@ -152,10 +154,12 @@ fn refreshes_the_pages_in_sight_and_picked_after_a_change_overtaken_by_paginatio
         v.more(id, cx);
     });
     settle(cx);
-    ui.view.update(cx, |v, _| {
-        let c = &mut v.front.state.columns[1];
-        c.selected = vec![r"D:\0700.txt".into()].into();
-        c.focused = c.selected.first().cloned();
+    ui.view.update(cx, |v, cx| {
+        v.front.update(cx, |front, _| {
+            let c = &mut front.state.columns[1];
+            c.selected = vec![r"D:\0700.txt".into()].into();
+            c.focused = c.selected.first().cloned();
+        })
     });
     fake.hear_change();
     for _ in 0..4 {

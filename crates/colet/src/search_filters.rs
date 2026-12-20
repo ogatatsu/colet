@@ -136,8 +136,8 @@ impl Colet {
             if *from != name {
                 self.rename_filter_in_tabs(from, Some(&name), cx);
             }
-            if before.as_deref() != Some(query.as_str()) && self.front.state.search_filter.as_deref() == Some(name.as_str()) {
-                self.front.state.reset_search();
+            if before.as_deref() != Some(query.as_str()) && self.front.read(cx).state.search_filter.as_deref() == Some(name.as_str()) {
+                self.front.update(cx, |front, _| front.state.reset_search());
             }
             self.changed(cx);
         }

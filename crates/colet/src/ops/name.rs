@@ -6,8 +6,8 @@ use crate::words;
 impl Colet {
     /// F2: a rename, or for a saved search or favorite in home, its edit.
     pub fn ask_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (picked, reasons, entries) = (self.picked(), self.reasons(cx), self.picked_entries());
-        let at_home = self.action_column().is_some_and(|c| c.kind == ColumnKind::Home);
+        let (picked, reasons, entries) = (self.picked(cx), self.reasons(cx), self.picked_entries(cx));
+        let at_home = self.action_column(cx).is_some_and(|c| c.kind == ColumnKind::Home);
         self.take_menu();
         if let [path] = picked.as_slice() {
             if HomeKey::of(path).is_search() {
@@ -39,7 +39,7 @@ impl Colet {
             self.refuse(words::new_folder(), reason, cx);
             return;
         }
-        let destination = self.destination().unwrap_or_default();
+        let destination = self.destination(cx).unwrap_or_default();
         let name = words::ops::new_folder_name().to_owned();
         let end = name.len();
         self.ask_name(Request { kind: Kind::NewFolder, paths: Vec::new(), destination, name }, end, window, cx);

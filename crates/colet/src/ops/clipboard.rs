@@ -5,7 +5,7 @@ use crate::words;
 impl Colet {
     pub fn copy(&mut self, cut: bool, cx: &mut Context<Self>) {
         // What the menu was opened on, read before it closes: after, the selection would stand in.
-        let (picked, reasons) = (self.picked(), self.reasons(cx));
+        let (picked, reasons) = (self.picked(cx), self.reasons(cx));
         self.take_menu();
         if picked.is_empty() {
             return;
@@ -21,9 +21,9 @@ impl Colet {
     /// The paths as text, one a line; a saved search's is the query it runs, a narrowed favorite's its
     /// folder's. With nothing picked, the folder column's own.
     pub fn copy_paths(&mut self, cx: &mut Context<Self>) {
-        let mut picked = self.picked();
+        let mut picked = self.picked(cx);
         if picked.is_empty() {
-            picked.extend(self.folder_here());
+            picked.extend(self.folder_here(cx));
         }
         self.take_menu();
         if picked.is_empty() {
@@ -49,7 +49,7 @@ impl Colet {
         match self.reasons(cx).paste {
             Some(reason) => self.refuse(words::paste(), reason, cx),
             None => {
-                let paste = Paste { destination: self.destination().unwrap_or_default(), tab: self.current_tab() };
+                let paste = Paste { destination: self.destination(cx).unwrap_or_default(), tab: self.current_tab() };
                 if let Some(pasting) = self.operations.update(cx, |operations, _| operations.paste(paste)) {
                     self.run_paste(pasting, cx);
                 }

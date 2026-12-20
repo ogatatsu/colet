@@ -113,7 +113,7 @@ impl Colet {
         match event {
             SearchEvent::Typed(query) => {
                 let filter = self.chosen_filter(cx);
-                self.front.state.set_search(query, filter);
+                self.front.update(cx, |front, _| front.state.set_search(query, filter));
                 self.changed(cx);
             }
             SearchEvent::Leave => self.leave_search(window, cx),
@@ -129,16 +129,16 @@ impl Colet {
     /// nothing typed home stays as it is, the filter waiting for the first key.
     pub fn choose_filter(&mut self, name: Option<String>, cx: &mut Context<Self>) {
         self.search.update(cx, |search, cx| search.set_filter(name.clone(), cx));
-        let query = self.front.state.query.clone();
-        self.front.state.set_search(&query, name);
+        let query = self.front.read(cx).state.query.clone();
+        self.front.update(cx, |front, _| front.state.set_search(&query, name));
         self.changed(cx);
     }
 
     /// Enter: into the results, as from a search field in Explorer. With nothing searched there are none,
     /// and the keys stay in the field.
     pub fn leave_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.front.state.results_beside_home() {
-            self.front.state.set_active(1);
+        if self.front.read(cx).state.results_beside_home() {
+            self.front.update(cx, |front, _| front.state.set_active(1));
             self.focus_active(window, cx);
         }
     }
@@ -147,7 +147,7 @@ impl Colet {
     pub fn clear_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.search.update(cx, |search, cx| search.show("", window, cx));
         let filter = self.chosen_filter(cx);
-        self.front.state.set_search("", filter);
+        self.front.update(cx, |front, _| front.state.set_search("", filter));
         self.changed(cx);
     }
 
@@ -157,7 +157,7 @@ impl Colet {
             search.show(query, window, cx);
             search.focus(window, cx);
         });
-        self.front.state.set_search(query, filter);
+        self.front.update(cx, |front, _| front.state.set_search(query, filter));
         self.adopt_filter(cx);
         self.changed(cx);
     }
@@ -165,7 +165,7 @@ impl Colet {
     /// Going back or forward can bring another query, and another filter; the field shows the one, and
     /// the other becomes the one chosen.
     pub(crate) fn sync_search_field(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let query = self.front.state.query.clone();
+        let query = self.front.read(cx).state.query.clone();
         // Left alone when it holds the query already, with what is picked there.
         if self.search.read(cx).query(cx).as_ref() != query {
             self.search.update(cx, |search, cx| search.show(&query, window, cx));
@@ -176,8 +176,10 @@ impl Colet {
 
     /// The results shown, a saved search's or those gone back to, choose their filter for the next search.
     fn adopt_filter(&mut self, cx: &mut Context<Self>) {
-        if self.front.state.results_beside_home() && self.front.state.search_filter.as_deref() != self.search.read(cx).filter() {
-            let filter = self.front.state.search_filter.clone();
+        if self.front.read(cx).state.results_beside_home()
+            && self.front.read(cx).state.search_filter.as_deref() != self.search.read(cx).filter()
+        {
+            let filter = self.front.read(cx).state.search_filter.clone();
             self.search.update(cx, |search, cx| search.set_filter(filter, cx));
         }
     }

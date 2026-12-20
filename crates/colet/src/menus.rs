@@ -220,7 +220,7 @@ impl Colet {
     pub fn menu_lines(&self, cx: &App) -> Vec<Line> {
         match self.overlays.popup() {
             Some(Popup::Text(menu)) => menu.lines(),
-            Some(Popup::ColumnSort(id)) => self.order_lines(*id),
+            Some(Popup::ColumnSort(id)) => self.order_lines(*id, cx),
             Some(Popup::Filters { .. }) => self.filter_lines(cx),
             Some(Popup::Tab { tab, .. }) => self.tab_lines(*tab),
             Some(Popup::File(_)) => self.file_lines(cx),
@@ -238,11 +238,11 @@ impl Colet {
         }
         // The file menu's and home's act in the column it was opened in.
         if let Some(column) = self.menu().map(|menu| menu.column) {
-            let Some(index) = self.front.state.index_of(column) else {
+            let Some(index) = self.front.read(cx).state.index_of(column) else {
                 self.close_menus(true, window, cx);
                 return;
             };
-            self.front.state.set_active(index);
+            self.front.update(cx, |front, _| front.state.set_active(index));
         }
         let close = match command {
             Command::File(command) => self.run_file_command(command, window, cx),
@@ -412,7 +412,7 @@ impl Colet {
             deferred(
                 anchored()
                     .position(at)
-                    .snap_to_window_with_margin(self.scale().px(crate::view::MENU_MARGIN))
+                    .snap_to_window_with_margin(self.scale(cx).px(crate::view::MENU_MARGIN))
                     .child(div().min_w(scaled(width)).child(menu)),
             )
             .with_priority(gpui_kit::base::POPUP_PRIORITY)

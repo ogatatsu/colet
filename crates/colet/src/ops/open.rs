@@ -10,8 +10,8 @@ impl Colet {
     /// Opens the picked item: a folder beside it, a file in its app. Of several, the files each open in
     /// their apps and the folders are passed over.
     pub fn open_picked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let column = self.action_column().map(|c| c.id);
-        let picked = self.picked_entries();
+        let column = self.action_column(cx).map(|c| c.id);
+        let picked = self.picked_entries(cx);
         self.take_menu();
         match (column, picked.as_slice()) {
             (Some(column), [entry]) => self.open(column, &entry.path, window, cx),

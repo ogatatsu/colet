@@ -290,7 +290,9 @@ fn kept<T: Default + Clone + Send + 'static>(
 
 pub struct Colet {
     /// The tab in front's columns, their fields and their scrolls; the other tabs' are parked in `tabs`.
-    pub front: Front,
+    /// Changed by `update` alone, never `as_mut`: Colet reads it as it draws, and `as_mut` notifies it
+    /// when let go, which would have Colet drawn again every frame. Colet redraws itself once it changed it.
+    pub front: Entity<Front>,
     pub tabs: Tabs,
     /// The strip the tabs are drawn on: its own entity, which keeps where it is scrolled and the tab carried
     /// along it, and which Colet hears from.
@@ -401,7 +403,7 @@ impl Colet {
         let home_drag = cx.new(|_| HomeDragging::default());
         subscriptions.push(cx.observe(&home_drag, |_, _, cx| cx.notify()));
         let mut this = Self {
-            front: Front::default(),
+            front: cx.new(|_| Front::default()),
             tabs: Tabs::default(),
             tab_strip,
             widths: Widths::new(settings.sidebar_width, settings.search_width, settings.column_width, settings.search_field_width),
@@ -442,7 +444,7 @@ impl Colet {
         let colet = cx.entity();
         this._subscriptions.push(cx.observe_in(&colet, window, |this, _, window, cx| {
             this.sync_narrow_fields(window, cx);
-            this.front.scroll_rows(this.stored.settings());
+            this.front.update(cx, |front, _| front.scroll_rows(this.stored.settings()));
             this.sync_dialog(window, cx);
         }));
         // Tab, a click or a closing overlay bringing the keys to home or the columns makes that the column
@@ -477,7 +479,7 @@ impl Colet {
             }
         }));
         this.sync_narrow_fields(window, cx);
-        this.front.scroll_rows(this.stored.settings());
+        this.front.update(cx, |front, _| front.scroll_rows(this.stored.settings()));
         crate::theme::set_zoom(this.stored.settings().zoom, cx);
         this.focus_search(window, cx);
         this.sync(cx);
@@ -515,7 +517,7 @@ impl Colet {
     pub fn apply_theme(&mut self, window: &Window, cx: &mut Context<Self>) {
         crate::theme::apply(window, self.stored.settings().theme, cx);
         let mut inputs = vec![self.search_field(cx), self.address.read(cx).field().clone()];
-        inputs.extend(self.front.narrow_fields.values().map(|field| field.input.clone()));
+        inputs.extend(self.front.read(cx).narrow_fields.values().map(|field| field.input.clone()));
         inputs.extend(self.overlays.dialog().into_iter().flat_map(Dialog::fields));
         for input in &inputs {
             cx.palette().style_input(input, cx);
@@ -533,14 +535,14 @@ impl Colet {
     /// What landing there opens, a folder picked as → would, is listed as → would list it.
     fn follow_focus(&mut self, window: &Window, cx: &mut Context<Self>) {
         let (home, columns) = (self.home_focus.is_focused(window), self.columns_focus.is_focused(window));
-        if home && self.front.state.active != 0 {
-            self.front.state.set_active(0);
-        } else if columns && self.front.state.active == 0 && self.front.state.columns.len() > 1 {
-            self.front.state.set_active(self.front.state.neighbour(0, true).unwrap_or(1));
+        if home && self.front.read(cx).state.active != 0 {
+            self.front.update(cx, |front, _| front.state.set_active(0));
+        } else if columns && self.front.read(cx).state.active == 0 && self.front.read(cx).state.columns.len() > 1 {
+            self.front.update(cx, |front, _| front.state.set_active(front.state.neighbour(0, true).unwrap_or(1)));
         } else {
             return;
         }
-        self.front.state.enter();
+        self.front.update(cx, |front, _| front.state.enter());
         self.changed(cx);
     }
 
@@ -548,7 +550,7 @@ impl Colet {
 
     /// Starts what the columns now on screen need, drops what the ones gone needed, and redraws.
     pub fn changed(&mut self, cx: &mut Context<Self>) {
-        self.front.scrolls.sideways.ask();
+        self.front.update(cx, |front, _| front.scrolls.sideways.ask());
         self.changed_in_place(cx);
     }
 
@@ -557,13 +559,13 @@ impl Colet {
     /// from wherever the columns were scrolled by hand.
     pub(crate) fn changed_in_place(&mut self, cx: &mut Context<Self>) {
         self.sync(cx);
-        self.follow_quick_look();
+        self.follow_quick_look(cx);
         self.keep_tabs(cx);
         cx.notify();
     }
 
     fn sync(&mut self, cx: &mut Context<Self>) {
-        let live: HashSet<ColumnId> = self.front.state.columns.iter().map(|c| c.id).collect();
+        let live: HashSet<ColumnId> = self.front.read(cx).state.columns.iter().map(|c| c.id).collect();
         if self.menu().is_some_and(|menu| !live.contains(&menu.column)) {
             self.take_menu();
             let view = cx.weak_entity();
@@ -584,10 +586,10 @@ impl Colet {
         }
         self.loading.update(cx, |loading, _| loading.keep(&live));
         self.stop_search_out_of_sight(cx);
-        self.front.scrolls.rows.keep(&live);
-        let fresh: Vec<(ColumnId, Kind)> = self
-            .loading
-            .update(cx, |loading, _| self.front.state.columns.iter().filter(|c| loading.first(c.id)).map(|c| (c.id, c.kind)).collect());
+        self.front.update(cx, |front, _| front.scrolls.rows.keep(&live));
+        let columns: Vec<(ColumnId, Kind)> = self.front.read(cx).state.columns.iter().map(|c| (c.id, c.kind)).collect();
+        let fresh: Vec<(ColumnId, Kind)> =
+            self.loading.update(cx, |loading, _| columns.into_iter().filter(|(id, _)| loading.first(*id)).collect());
         let mut lists = Vec::new();
         for (id, kind) in fresh {
             if kind == Kind::Search {
@@ -602,7 +604,7 @@ impl Colet {
             }
         }
         self.watch_then_list(lists, cx);
-        if let Some(notice) = self.front.state.notice.take() {
+        if let Some(notice) = self.front.update(cx, |front, _| front.state.notice.take()) {
             self.notify(notice, Tone::Info, cx);
         }
     }
@@ -672,11 +674,11 @@ impl Colet {
 
     /// The tab in front lists the hidden items as the settings say now; the others follow once brought back.
     fn follow_showing(&mut self, cx: &mut Context<Self>) {
-        self.front.state.set_showing(self.showing());
+        self.front.update(cx, |front, _| front.state.set_showing(self.showing()));
         // The rows move: the focused ones are brought in sight again.
-        let folders: Vec<ColumnId> = self.front.state.columns.iter().filter(|c| c.kind == Kind::Folder).map(|c| c.id).collect();
+        let folders: Vec<ColumnId> = self.front.read(cx).state.columns.iter().filter(|c| c.kind == Kind::Folder).map(|c| c.id).collect();
         for id in folders {
-            self.front.scrolls.rows.moved(id);
+            self.front.update(cx, |front, _| front.scrolls.rows.moved(id));
         }
         self.changed(cx);
     }
@@ -684,8 +686,8 @@ impl Colet {
     // ---- Keys and picks ----
 
     /// What takes the keys for the column worked in: home's pane, or the columns beside it.
-    pub fn active_focus(&self) -> &FocusHandle {
-        if self.front.state.active == 0 { &self.home_focus } else { &self.columns_focus }
+    pub fn active_focus(&self, cx: &App) -> &FocusHandle {
+        if self.front.read(cx).state.active == 0 { &self.home_focus } else { &self.columns_focus }
     }
 
     /// The keys are in home's pane or the columns: the column worked in rings its focused row.
@@ -706,22 +708,22 @@ impl Colet {
     pub(crate) fn restore_keys(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.overlays.take_keys_before() {
             Some(before) if before != self.home_focus && before != self.columns_focus => before.focus(window, cx),
-            _ => self.active_focus().focus(window, cx),
+            _ => self.active_focus(cx).focus(window, cx),
         }
     }
 
     /// The keys go to the active column: home's pane or the columns beside it.
     pub fn focus_active(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.active_focus().focus(window, cx);
-        self.front.state.enter();
+        self.active_focus(cx).focus(window, cx);
+        self.front.update(cx, |front, _| front.state.enter());
         self.changed(cx);
     }
 
     /// Esc from a field, a tab back in front, or a button pressed with the keys on it: the keys go back to
     /// the active column, picking nothing there that was not; with no row they were on, they land on none.
     pub fn come_back_to_active(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.active_focus().focus(window, cx);
-        self.front.state.come_back();
+        self.active_focus(cx).focus(window, cx);
+        self.front.update(cx, |front, _| front.state.come_back());
         self.changed(cx);
     }
 
@@ -730,14 +732,14 @@ impl Colet {
     /// beside it, that is left be.
     pub fn down_into_columns(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.focus_active(window, cx);
-        let home = &self.front.state.columns[0];
+        let home = &self.front.read(cx).state.columns[0];
         let lands_on =
             home.focused.clone().filter(|path| home.entry(path).is_some()).or_else(|| home.entries.first().map(|e| e.path.clone()));
-        if self.front.state.columns.len() == 1
+        if self.front.read(cx).state.columns.len() == 1
             && home.selected.is_empty()
             && let Some(path) = lands_on
         {
-            self.front.state.select(0, vec![path]);
+            self.front.update(cx, |front, _| front.state.select(0, vec![path]));
             // A saved search picked runs, which the field shows.
             self.sync_search_field(window, cx);
         }
@@ -745,10 +747,10 @@ impl Colet {
 
     /// Picks `path` in the column `id` and takes the keys there; nothing if the column has closed since.
     pub fn pick(&mut self, id: ColumnId, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(index) = self.front.state.index_of(id) else { return };
-        self.front.state.select(index, vec![path]);
-        self.front.state.set_active(index);
-        self.active_focus().focus(window, cx);
+        let Some(index) = self.front.read(cx).state.index_of(id) else { return };
+        self.front.update(cx, |front, _| front.state.select(index, vec![path]));
+        self.front.update(cx, |front, _| front.state.set_active(index));
+        self.active_focus(cx).focus(window, cx);
         // A place picked in home leaves the search.
         self.sync_search_field(window, cx);
     }
@@ -756,14 +758,14 @@ impl Colet {
     /// A folder opens beside it in the column `id`, as picking does; a file opens in its app. Nothing if
     /// the column has closed since, or no longer lists `path`.
     pub fn open(&mut self, id: ColumnId, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(index) = self.front.state.index_of(id) else { return };
-        let Some(entry) = self.front.state.columns[index].entry(path).cloned() else { return };
+        let Some(index) = self.front.read(cx).state.index_of(id) else { return };
+        let Some(entry) = self.front.read(cx).state.columns[index].entry(path).cloned() else { return };
         if crate::state::HomeKey::of(&entry.path).is_search() {
             self.pick(id, entry.path, window, cx);
             return;
         }
         if entry.directory {
-            self.front.state.select(index, vec![entry.path]);
+            self.front.update(cx, |front, _| front.state.select(index, vec![entry.path]));
             self.changed(cx);
             return;
         }
@@ -778,7 +780,7 @@ impl Colet {
     /// Space: QuickLook shows the row the keys are on, or closes on it. Nowhere for it to go is said, and
     /// only here: the keys moving on say nothing.
     pub fn quick_look(&mut self, cx: &mut Context<Self>) {
-        let Some(path) = self.front.state.keys_on().map(Cow::into_owned) else { return };
+        let Some(path) = self.front.read(cx).state.keys_on().map(Cow::into_owned) else { return };
         self.quick_looked = Some(path.clone());
         let done = self.backend.quick_look(quick_look::Message::Toggle, path);
         let task = cx.background_executor().spawn(async move { done.recv() });
@@ -799,8 +801,8 @@ impl Colet {
 
     /// A preview open goes on to the row the keys have gone to; there being none, or a saved search, it
     /// stays as it is. QuickLook takes it only while a preview is open.
-    fn follow_quick_look(&mut self) {
-        let Some(path) = self.front.state.keys_on() else { return };
+    fn follow_quick_look(&mut self, cx: &App) {
+        let Some(path) = self.front.read(cx).state.keys_on() else { return };
         if self.quick_looked.as_deref() != Some(path.as_ref()) {
             self.quick_looked = Some(path.to_path_buf());
             drop(self.backend.quick_look(quick_look::Message::Switch, path.to_path_buf()));
@@ -811,43 +813,43 @@ impl Colet {
     /// is already active; nothing if it has closed since it was pointed at. It only goes there: nothing in
     /// it is picked, as a press in the column picks nothing.
     pub fn go_to(&mut self, id: ColumnId, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(index) = self.front.state.index_of(id) else { return };
-        self.front.state.set_active(index);
-        self.active_focus().focus(window, cx);
+        let Some(index) = self.front.read(cx).state.index_of(id) else { return };
+        self.front.update(cx, |front, _| front.state.set_active(index));
+        self.active_focus(cx).focus(window, cx);
         self.changed(cx);
     }
 
     pub fn step(&mut self, by: isize, window: &mut Window, cx: &mut Context<Self>) {
-        self.front.state.step(by);
+        self.front.update(cx, |front, _| front.state.step(by));
         // Moving in home can run a saved search, which the field shows.
         self.sync_search_field(window, cx);
     }
 
     pub fn focus_step(&mut self, by: isize, cx: &mut Context<Self>) {
-        self.front.state.focus_step(by);
+        self.front.update(cx, |front, _| front.state.focus_step(by));
         self.changed(cx);
     }
 
     /// Home's pane takes the keys, on the row they were on there, as ← back to it lands.
     pub fn focus_home(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.front.state.set_active(0);
+        self.front.update(cx, |front, _| front.state.set_active(0));
         self.focus_active(window, cx);
     }
 
     pub fn move_column(&mut self, right: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(next) = self.front.state.neighbour(self.front.state.active, right) {
-            self.front.state.set_active(next);
+        if let Some(next) = self.front.read(cx).state.neighbour(self.front.read(cx).state.active, right) {
+            self.front.update(cx, |front, _| front.state.set_active(next));
             self.focus_active(window, cx);
         }
     }
 
     pub fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.front.state.back();
+        self.front.update(cx, |front, _| front.state.back());
         self.stepped(window, cx);
     }
 
     pub fn forward(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.front.state.forward();
+        self.front.update(cx, |front, _| front.state.forward());
         self.stepped(window, cx);
     }
 
@@ -926,8 +928,8 @@ impl EntityInputHandler for Colet {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
-        let id = self.front.state.active_id();
-        let input = self.front.narrow_fields.get(&id)?.input.clone();
+        let id = self.front.read(cx).state.active_id();
+        let input = self.front.read(cx).narrow_fields.get(&id)?.input.clone();
         input.update(cx, |input, cx| {
             let end = input.value().encode_utf16().count();
             input.bounds_for_range(end..end, input.text_bounds()?, window, cx)

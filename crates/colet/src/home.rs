@@ -310,7 +310,7 @@ impl Colet {
 
     /// The pointer moved in a drag in home, with home's list drawn at `list`.
     pub fn drag_home(&mut self, at: Point<Pixels>, list: Bounds<Pixels>, cx: &mut Context<Self>) {
-        let (scroll, scale) = (self.front.scrolls.home.clone(), self.scale());
+        let (scroll, scale) = (self.front.read(cx).scrolls.home.clone(), self.scale(cx));
         self.home_drag.update(cx, |dragging, cx| dragging.drag_to(at, list, &scroll, scale, cx));
     }
 
@@ -363,19 +363,22 @@ impl Colet {
     /// The search showing, as the results' star and Ctrl+D keep it: its query, its filter, what its
     /// results are narrowed to now, and their order.
     pub fn toggle_saved_current(&mut self, cx: &mut Context<Self>) {
-        let (query, filter, narrow) =
-            (self.front.state.query.clone(), self.front.state.search_filter.clone(), self.front.state.search_narrowing());
-        self.toggle_saved(&query, filter, narrow, self.front.state.search_order, cx);
+        let (query, filter, narrow) = (
+            self.front.read(cx).state.query.clone(),
+            self.front.read(cx).state.search_filter.clone(),
+            self.front.read(cx).state.search_narrowing(),
+        );
+        self.toggle_saved(&query, filter, narrow, self.front.read(cx).state.search_order, cx);
     }
 
     /// Ctrl+D saves what the active column shows: the search (from its field too), or the folder, each
     /// narrowed as it is.
     pub fn save_current(&mut self, window: &Window, cx: &mut Context<Self>) {
-        let active = &self.front.state.columns[self.front.state.active];
+        let active = &self.front.read(cx).state.columns[self.front.read(cx).state.active];
         if self.search_has_keys(window, cx) || active.kind == Kind::Search {
             self.toggle_saved_current(cx);
         } else if active.kind == Kind::Folder
-            && let Some(key) = self.front.state.favorite_key_of(active.id)
+            && let Some(key) = self.front.read(cx).state.favorite_key_of(active.id)
         {
             self.toggle_favorite(&key, cx);
         } else {

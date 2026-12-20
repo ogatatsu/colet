@@ -102,14 +102,14 @@ impl Colet {
         if self.overlays.has_dialog() {
             return;
         }
-        let Some(index) = self.front.state.index_of(column) else { return };
-        let c = &self.front.state.columns[index];
+        let Some(index) = self.front.read(cx).state.index_of(column) else { return };
+        let c = &self.front.read(cx).state.columns[index];
         // Home has nothing to offer but on its rows.
         if c.kind == Kind::Home && paths.as_ref().map_or_else(|| c.shown_selected().is_empty(), Vec::is_empty) {
             return;
         }
-        self.front.state.set_active(index);
-        self.active_focus().focus(window, cx);
+        self.front.update(cx, |front, _| front.state.set_active(index));
+        self.active_focus(cx).focus(window, cx);
         let scale = window.scale_factor();
         let mut point = windows::Win32::Foundation::POINT { x: (f32::from(at.x) * scale) as i32, y: (f32::from(at.y) * scale) as i32 };
         let _ =
@@ -126,11 +126,15 @@ impl Colet {
             return Vec::new();
         }
         let reasons = self.reasons(cx);
-        let picked = self.picked();
-        if self.menu().and_then(|m| self.front.state.index_of(m.column)).is_some_and(|i| self.front.state.columns[i].kind == Kind::Home) {
+        let picked = self.picked(cx);
+        if self
+            .menu()
+            .and_then(|m| self.front.read(cx).state.index_of(m.column))
+            .is_some_and(|i| self.front.read(cx).state.columns[i].kind == Kind::Home)
+        {
             return self.home_lines(&picked, &reasons);
         }
-        let entries = self.picked_entries();
+        let entries = self.picked_entries(cx);
         let one = entries.len() == 1;
         // From empty space nothing is picked, and the actions on items need no word.
         let some = !picked.is_empty();
@@ -142,7 +146,7 @@ impl Colet {
             _ => entries.iter().all(|e| e.directory).then_some(needs_file()),
         };
         // From empty space, the folder column's own folder, narrowed as it is.
-        let in_tab = match (entries.as_slice(), self.folder_here().filter(|_| !some)) {
+        let in_tab = match (entries.as_slice(), self.folder_here(cx).filter(|_| !some)) {
             ([entry], _) => line(
                 "menu-open-tab",
                 "app-window",
@@ -236,7 +240,7 @@ impl Colet {
         match command {
             FileCommand::Open => self.open_picked(window, cx),
             FileCommand::OpenInTab(path) => {
-                let column = self.front.state.active_id();
+                let column = self.front.read(cx).state.active_id();
                 self.open_in_tab(column, &path, cx);
             }
             FileCommand::Explorer => self.reveal_in_explorer(cx),

@@ -12,7 +12,7 @@ use gpui_kit::*;
 use crate::words;
 use crate::{
     app::Colet,
-    state::{Column, ColumnId, Kind, narrow_words, room_for_a_word},
+    state::{ColumnId, Kind, narrow_words, room_for_a_word},
     theme::ActivePalette,
 };
 
@@ -69,26 +69,27 @@ impl NarrowFields {
 
     /// Each column has its field, holding what it is narrowed to: a field is made for a column new here,
     /// goes with one gone, empties where a new folder or a paste lifted the filter, and takes the narrowing
-    /// a favorite or saved search opened with.
-    fn sync(&mut self, columns: &[Column], window: &mut Window, cx: &mut Context<Colet>) {
-        let kept: HashSet<ColumnId> = columns.iter().map(|c| c.id).collect();
+    /// a favorite or saved search opened with. `columns` are the columns' ids, each with the text it is
+    /// narrowed to, if it is.
+    fn sync(&mut self, columns: &[(ColumnId, Option<String>)], window: &mut Window, cx: &mut Context<Colet>) {
+        let kept: HashSet<ColumnId> = columns.iter().map(|(id, _)| *id).collect();
         self.fields.retain(|id, _| kept.contains(id));
-        for c in columns {
-            let id = c.id;
+        for (id, narrow) in columns {
+            let id = *id;
             match self.fields.get_mut(&id) {
-                Some(field) => match &c.narrow {
+                Some(field) => match narrow {
                     None if !field.applied.is_empty() => {
                         field.applied.clear();
                         field.input.update(cx, |input, cx| input.set_value("", window, cx));
                     }
-                    Some(filter) if filter.text() != field.applied => {
-                        field.applied = filter.text().to_owned();
-                        field.input.update(cx, |input, cx| input.set_value(filter.text().to_owned(), window, cx));
+                    Some(text) if *text != field.applied => {
+                        field.applied = text.clone();
+                        field.input.update(cx, |input, cx| input.set_value(text.clone(), window, cx));
                     }
                     _ => {}
                 },
                 None => {
-                    let text = c.narrow.as_ref().map(|f| f.text().to_owned()).unwrap_or_default();
+                    let text = narrow.clone().unwrap_or_default();
                     let input = cx
                         .new(|cx| InputState::new(window, cx).placeholder(words::column::narrow_placeholder()).default_value(text.clone()));
                     cx.palette().style_input(&input, cx);
@@ -121,7 +122,13 @@ impl NarrowFields {
 impl Colet {
     /// Keeps the columns' fields in step with the columns; see [`NarrowFields::sync`].
     pub fn sync_narrow_fields(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.front.narrow_fields.sync(&self.front.state.columns, window, cx);
+        // The fields come out of the tab while they are made: each reports to Colet, not to the tab.
+        let front = self.front.read(cx);
+        let columns: Vec<(ColumnId, Option<String>)> =
+            front.state.columns.iter().map(|c| (c.id, c.narrow.as_ref().map(|f| f.text().to_owned()))).collect();
+        let mut fields = self.front.update(cx, |front, _| std::mem::take(&mut front.narrow_fields));
+        fields.sync(&columns, window, cx);
+        self.front.update(cx, |front, _| front.narrow_fields = fields);
     }
 
     /// What is typed in the rows goes on in their column's field, which takes the keys: after what it
@@ -131,9 +138,9 @@ impl Colet {
         if text.trim().is_empty() {
             return;
         }
-        let id = self.front.state.active_id();
+        let id = self.front.read(cx).state.active_id();
         self.sync_narrow_fields(window, cx);
-        let Some(input) = self.front.narrow_fields.input(id) else { return };
+        let Some(input) = self.front.read(cx).narrow_fields.input(id) else { return };
         input.update(cx, |input, cx| {
             let held = room_for_a_word(&input.value());
             input.set_value(held, window, cx);
@@ -151,8 +158,8 @@ impl Colet {
     /// Backspace in the rows takes the last char off their column's field, which takes the keys; false
     /// while it holds none.
     pub fn trim_narrowing(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let id = self.front.state.active_id();
-        let Some(input) = self.front.narrow_fields.input(id) else { return false };
+        let id = self.front.read(cx).state.active_id();
+        let Some(input) = self.front.read(cx).narrow_fields.input(id) else { return false };
         let mut held = input.read(cx).value().to_string();
         if held.pop().is_none() {
             return false;
@@ -167,19 +174,19 @@ impl Colet {
 
     /// Narrows the column `id` to the names holding `text`, as it is typed.
     pub fn narrow(&mut self, id: ColumnId, text: &str, cx: &mut Context<Self>) {
-        let Some(index) = self.front.state.index_of(id) else { return };
-        self.front.state.set_narrowing(index, Some(text));
-        self.front.narrow_fields.applied(id, text);
+        let Some(index) = self.front.read(cx).state.index_of(id) else { return };
+        self.front.update(cx, |front, _| front.state.set_narrowing(index, Some(text)));
+        self.front.update(cx, |front, _| front.narrow_fields.applied(id, text));
         // Everything narrows the results, asked as the search field asks it: once typing pauses, for the
         // text still there.
-        if self.front.state.columns[index].kind == Kind::Search {
+        if self.front.read(cx).state.columns[index].kind == Kind::Search {
             let text = text.to_owned();
             cx.spawn(async move |this, cx| {
                 cx.background_executor().timer(Duration::from_millis(150)).await;
                 this.update(cx, |this, cx| {
-                    let Some(index) = this.front.state.index_of(id) else { return };
+                    let Some(index) = this.front.read(cx).state.index_of(id) else { return };
                     // Spaces alone, no words, ask for all as an empty field does.
-                    let applied = this.front.state.columns[index].narrow.as_ref().map_or("", |f| f.text());
+                    let applied = this.front.read(cx).state.columns[index].narrow.as_ref().map_or("", |f| f.text());
                     if applied == text || applied.is_empty() && narrow_words(&text).is_empty() {
                         this.load(id, 0, true, cx);
                     }
@@ -189,14 +196,14 @@ impl Colet {
             .detach();
         }
         // The rows move: the focused one is brought in sight again.
-        self.front.scrolls.rows.moved(id);
+        self.front.update(cx, |front, _| front.scrolls.rows.moved(id));
         self.changed(cx);
     }
 
     /// From the field into the rows it lets through, landing on the first while none is picked.
     pub fn leave_narrow_field(&mut self, id: ColumnId, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(index) = self.front.state.index_of(id) else { return };
-        self.front.state.set_active(index);
+        let Some(index) = self.front.read(cx).state.index_of(id) else { return };
+        self.front.update(cx, |front, _| front.state.set_active(index));
         self.focus_active(window, cx);
     }
 
@@ -204,12 +211,12 @@ impl Colet {
     /// and the keys go there; a row picked already, among others too, is not picked again. With none let
     /// through, the field keeps the keys.
     pub fn open_from_narrow_field(&mut self, id: ColumnId, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(index) = self.front.state.index_of(id) else { return };
-        let c = &self.front.state.columns[index];
+        let Some(index) = self.front.read(cx).state.index_of(id) else { return };
+        let c = &self.front.read(cx).state.columns[index];
         let shown = c.focused.clone().filter(|path| c.entry(path).is_some());
         let Some(path) = shown.or_else(|| c.entries.first().map(|e| e.path.clone())) else { return };
         if c.selected.holds(&path) {
-            self.front.state.columns[index].focused = Some(path);
+            self.front.update(cx, |front, _| front.state.columns[index].focused = Some(path));
             self.leave_narrow_field(id, window, cx);
         } else {
             self.pick(id, path, window, cx);
@@ -218,23 +225,23 @@ impl Colet {
 
     /// Lists all again and empties the field; the keys go back to the rows.
     pub fn clear_narrowing(&mut self, id: ColumnId, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(index) = self.front.state.index_of(id) else { return };
-        self.front.state.set_narrowing(index, None);
-        if self.front.state.columns[index].kind == Kind::Search {
+        let Some(index) = self.front.read(cx).state.index_of(id) else { return };
+        self.front.update(cx, |front, _| front.state.set_narrowing(index, None));
+        if self.front.read(cx).state.columns[index].kind == Kind::Search {
             self.load(id, 0, true, cx);
         }
-        self.front.narrow_fields.clear(id, window, cx);
-        self.front.scrolls.rows.moved(id);
+        self.front.update(cx, |front, cx| front.narrow_fields.clear(id, window, cx));
+        self.front.update(cx, |front, _| front.scrolls.rows.moved(id));
         self.leave_narrow_field(id, window, cx);
     }
 
     /// Esc in the field: clears what it holds, or, empty, goes back to the rows.
     pub fn escape_narrow_field(&mut self, id: ColumnId, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(input) = self.front.narrow_fields.input(id) else { return };
+        let Some(input) = self.front.read(cx).narrow_fields.input(id) else { return };
         if input.read(cx).value().is_empty() {
             // Back to the rows picking nothing new, as Esc from the address field does.
-            let Some(index) = self.front.state.index_of(id) else { return };
-            self.front.state.set_active(index);
+            let Some(index) = self.front.read(cx).state.index_of(id) else { return };
+            self.front.update(cx, |front, _| front.state.set_active(index));
             self.come_back_to_active(window, cx);
         } else {
             input.update(cx, |input, cx| input.set_value("", window, cx));

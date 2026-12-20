@@ -159,7 +159,7 @@ impl Colet {
         if self.overlays.has_dialog() {
             return;
         }
-        let text = self.front.state.deepest_folder().map(shown).unwrap_or_default();
+        let text = self.front.read(cx).state.deepest_folder().map(shown).unwrap_or_default();
         self.address.update(cx, |address, cx| address.open(text, window, cx));
     }
 
@@ -212,7 +212,7 @@ impl Colet {
             AddressEvent::Problem(problem) => self.notify(problem.clone(), Tone::Error, cx),
             AddressEvent::Found { path, directory, in_new_tab: true } => self.open_path_in_tab(path, *directory, window, cx),
             AddressEvent::Found { path, directory, in_new_tab: false } => {
-                self.front.state.go_to_path(path, *directory);
+                self.front.update(cx, |front, _| front.state.go_to_path(path, *directory));
                 self.sync_search_field(window, cx);
                 self.focus_active(window, cx);
             }

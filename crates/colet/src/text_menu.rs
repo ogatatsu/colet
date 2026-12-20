@@ -131,7 +131,7 @@ impl Colet {
     /// dialog's.
     fn text_fields(&self, cx: &App) -> Vec<Entity<InputState>> {
         let mut fields = vec![self.search_field(cx), self.address.read(cx).field().clone()];
-        fields.extend(self.front.narrow_fields.values().map(|field| field.input.clone()));
+        fields.extend(self.front.read(cx).narrow_fields.values().map(|field| field.input.clone()));
         fields.extend(self.overlays.dialog().into_iter().flat_map(Dialog::fields));
         fields
     }

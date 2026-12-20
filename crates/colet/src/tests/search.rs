@@ -97,7 +97,7 @@ fn acts_on_none_of_the_results_a_search_that_failed_since_no_longer_shows(cx: &m
     ui.press(cx, "f5");
     assert!(ui.read(cx, |v| v.front.state.columns[1].error.is_some()));
     // The keys still in the results, which list nothing now: no key reaches the result out of sight.
-    ui.view.update(cx, |v, _| v.front.state.set_active(1));
+    ui.view.update(cx, |v, cx| v.front.update(cx, |front, _| front.state.set_active(1)));
     for key in ["delete", "shift-delete", "ctrl-x", "ctrl-a"] {
         ui.press(cx, key);
     }
@@ -174,7 +174,7 @@ fn loads_the_next_page_of_results_as_the_list_nears_its_end(cx: &mut TestAppCont
     ui.act(cx, |_, _| ());
     settle(cx);
     assert_eq!(pages(500), 0);
-    let handle = ui.view.update(cx, |v, _| v.front.scrolls.rows.handle(id).clone());
+    let handle = ui.view.update(cx, |v, cx| v.front.update(cx, |front, _| front.scrolls.rows.handle(id).clone()));
     handle.scroll_to_item(499, ScrollStrategy::Bottom);
     settle(cx);
     ui.act(cx, |_, _| ());
@@ -191,7 +191,7 @@ fn reads_again_on_a_refresh_the_pages_of_the_results_in_sight(cx: &mut TestAppCo
     let ui = open(cx, fake.clone());
     ui.input(cx, "file");
     let id = ui.read(cx, |v| v.front.state.columns[1].id);
-    let handle = ui.view.update(cx, |v, _| v.front.scrolls.rows.handle(id).clone());
+    let handle = ui.view.update(cx, |v, cx| v.front.update(cx, |front, _| front.scrolls.rows.handle(id).clone()));
     handle.scroll_to_item(499, ScrollStrategy::Bottom);
     settle(cx);
     ui.act(cx, |_, _| ());
@@ -244,7 +244,7 @@ fn narrows_the_results_by_name_through_everything_keeping_the_one_picked(cx: &mu
     assert_eq!(ui.active(cx), 1);
     ui.press(cx, "escape");
     assert_eq!(shown(&ui, cx).len(), 3);
-    assert_eq!(ui.view.read_with(cx, |v, cx| v.front.narrow_fields[&id].input.read(cx).value().to_string()), "");
+    assert_eq!(ui.view.read_with(cx, |v, cx| v.front.read(cx).narrow_fields[&id].input.read(cx).value().to_string()), "");
     // Another search starts with nothing narrowed.
     ui.input(cx, "x");
     ui.act(cx, |window, cx| ui.view.update(cx, |v, cx| v.search_for("b", None, window, cx)));

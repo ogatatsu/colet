@@ -102,7 +102,7 @@ impl Colet {
                     .inset_0()
                     .tip(words::column::show_levels_above_key(away))
                     .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
-                        this.front.state.unfold();
+                        this.front.update(cx, |front, _| front.state.unfold());
                         if event.is_keyboard() {
                             this.come_back_to_active(window, cx);
                         } else {
@@ -118,10 +118,10 @@ impl Colet {
     /// cuts a column.
     pub(crate) fn scrolling_columns(&self, columns: Vec<AnyElement>, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let p = cx.palette();
-        let screen = self.front.on_screen(self.widths.column);
+        let screen = self.front.read(cx).on_screen(self.widths.column);
         // As wide as the columns are drawn side by side, each rounded on its own.
-        let content = screen.count as f32 * self.front.column_drawn(self.widths.column);
-        let hold = self.front.scrolls.sideways.hold;
+        let content = screen.count as f32 * self.front.read(cx).column_drawn(self.widths.column);
+        let hold = self.front.read(cx).scrolls.sideways.hold;
         let fit = cx.entity().downgrade();
         let shade = |angle: f32| linear_gradient(angle, linear_color_stop(p.shade, 0.), linear_color_stop(p.shade.opacity(0.), 1.));
         div()
@@ -136,7 +136,7 @@ impl Colet {
                     move |bounds, window, cx| {
                         let view = Scale::of(window).down(f32::from(bounds.size.width));
                         fit.update(cx, |this, cx| {
-                            if this.front.fit(view, this.widths.column) {
+                            if this.front.update(cx, |front, _| front.fit(view, this.widths.column)) {
                                 cx.notify();
                             }
                         })
@@ -154,7 +154,7 @@ impl Colet {
                     .overflow_x_scroll()
                     // A wheel turned down scrolls the column under it, not the columns sideways.
                     .restrict_scroll_to_axis()
-                    .track_scroll(&self.front.scrolls.sideways.scroll)
+                    .track_scroll(&self.front.read(cx).scrolls.sideways.scroll)
                     // The crumbs' bar and the edges' shades follow the columns as they scroll.
                     .on_scroll(cx.listener(|_, _, _, cx| cx.notify()))
                     .child(div().h_full().w(scaled(content)).flex().children(columns))
@@ -170,9 +170,9 @@ impl Colet {
                     .test_support(),
             )
             .child(div().absolute().inset_0().child(scrollbar(
-                gpui_kit::base::Scrollbar::horizontal(&self.front.scrolls.sideways.scroll),
+                gpui_kit::base::Scrollbar::horizontal(&self.front.read(cx).scrolls.sideways.scroll),
                 p,
-                self.scale(),
+                self.scale(cx),
             )))
             .when(screen.hidden_left(), |d| {
                 d.child(div().id("shade-left").absolute().top_0().bottom_0().left_0().w_7().bg(shade(90.)).test_support())
@@ -189,9 +189,12 @@ impl Colet {
     /// the path bar's above, its own, and the status bar's below. Where the column is cut, it runs along
     /// the edge of the view. Read at paint, it stays on the column as it scrolls.
     fn scrolling_frame(&self, window: &Window, cx: &App) -> impl IntoElement {
-        let active = if self.columns_marked(window) { self.front.scrolling(self.widths.column).1 } else { None };
-        let (scroll, width, color) =
-            (self.front.scrolls.sideways.scroll.clone(), self.front.column_drawn(self.widths.column), cx.palette().accent);
+        let active = if self.columns_marked(window) { self.front.read(cx).scrolling(self.widths.column).1 } else { None };
+        let (scroll, width, color) = (
+            self.front.read(cx).scrolls.sideways.scroll.clone(),
+            self.front.read(cx).column_drawn(self.widths.column),
+            cx.palette().accent,
+        );
         // A pixel past the view on every side but the right, where the window ends; drawn last, or the
         // status bar drawn after the columns would cover its bottom.
         on_top(

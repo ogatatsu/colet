@@ -7,7 +7,7 @@ impl Colet {
     /// Shows the picked items, all in one folder, selected together in it; with nothing picked, the folder
     /// column's own folder, open on what it holds.
     pub fn reveal_in_explorer(&mut self, cx: &mut Context<Self>) {
-        let (picked, folder, refused) = (self.picked_entries(), self.folder_here(), self.reasons(cx).explorer);
+        let (picked, folder, refused) = (self.picked_entries(cx), self.folder_here(cx), self.reasons(cx).explorer);
         self.take_menu();
         if refused.is_some() {
             return;
@@ -34,14 +34,14 @@ impl Colet {
     /// folder column's own folder.
     pub fn show_properties(&mut self, cx: &mut Context<Self>) {
         // What the menu was opened on, read before it closes: after, the selection would stand in.
-        let (mut picked, refused) = (self.picked(), self.reasons(cx).properties);
+        let (mut picked, refused) = (self.picked(cx), self.reasons(cx).properties);
         self.take_menu();
         if let Some(reason) = refused {
             self.refuse(words::properties(), reason, cx);
             return;
         }
         if picked.is_empty() {
-            picked.extend(self.folder_here());
+            picked.extend(self.folder_here(cx));
         }
         let paths: Vec<PathBuf> = picked.iter().map(|p| HomeKey::on_disk(p).into_owned()).collect();
         let (backend, owner) = (self.backend.clone(), self.owner);
@@ -54,9 +54,9 @@ impl Colet {
         // Read while the menu is open: its column and paths are what the reasons are for.
         let refused = self.reasons(cx).shell;
         let Some(menu) = self.take_menu() else { return };
-        let index = self.front.state.index_of(menu.column);
+        let index = self.front.read(cx).state.index_of(menu.column);
         if let Some(index) = index {
-            self.front.state.set_active(index);
+            self.front.update(cx, |front, _| front.state.set_active(index));
         }
         let to_column = !self.overlays.has_dialog() && self.overlays.menu_has_keys(window, cx);
         self.close_menus(to_column, window, cx);
@@ -67,10 +67,10 @@ impl Colet {
         }
         let paths = match &menu.paths {
             Some(paths) => paths.clone(),
-            None => self.front.state.columns[index].shown_selected().into_owned(),
+            None => self.front.read(cx).state.columns[index].shown_selected().into_owned(),
         };
         let paths: Vec<PathBuf> = paths.iter().map(|p| HomeKey::on_disk(p).into_owned()).collect();
-        let background = if paths.is_empty() { self.front.state.columns[index].path.clone() } else { PathBuf::new() };
+        let background = if paths.is_empty() { self.front.read(cx).state.columns[index].path.clone() } else { PathBuf::new() };
         let (backend, owner, at) = (self.backend.clone(), self.owner, menu.screen);
         let task = cx.background_executor().spawn(async move { backend.shell_menu(paths, background, at, owner) });
         cx.spawn(async move |this, cx| {
@@ -93,7 +93,7 @@ impl Colet {
     /// Sends the picked items to `target`, one of Windows' Send To, as Explorer does: copied, or with
     /// `shift` moved where it allows it.
     pub fn send_to(&mut self, target: PathBuf, shift: bool, cx: &mut Context<Self>) {
-        let (picked, refused) = (self.picked(), self.reasons(cx).send_to);
+        let (picked, refused) = (self.picked(cx), self.reasons(cx).send_to);
         self.take_menu();
         if picked.is_empty() {
             return;

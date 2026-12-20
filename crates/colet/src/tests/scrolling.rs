@@ -471,9 +471,11 @@ fn stops_a_slide_under_way_once_the_folders_come_out_with_no_room_past_the_last(
     let before = column_edges(&ui, cx, anchor);
     // The columns set sliding right, and the folders brought out before a frame of it is drawn.
     ui.view.update(cx, |v, cx| {
-        let at = v.front.scrolls.sideways.offset();
-        v.front.scrolls.sideways.slide = Some(crate::reveal::Slide::new(at, at, at - 60., None));
-        v.front.state.unfold();
+        v.front.update(cx, |front, _| {
+            let at = front.scrolls.sideways.offset();
+            front.scrolls.sideways.slide = Some(crate::reveal::Slide::new(at, at, at - 60., None));
+            front.state.unfold();
+        });
         cx.notify();
     });
     ui.act(cx, |_, _| ());
@@ -521,9 +523,12 @@ fn shades_no_right_edge_as_the_folders_come_out_beside_a_last_column_flush_with_
     let first = cx
         .update_window(ui.window, |_, window, cx| {
             ui.view.update(cx, |v, cx| {
-                v.front.state.unfold();
-                v.front.reveal(v.widths.column, window, cx);
-                v.front.on_screen(v.widths.column).hidden_right()
+                let column = v.widths.column;
+                v.front.update(cx, |front, cx| {
+                    front.state.unfold();
+                    front.reveal(column, window, cx);
+                    front.on_screen(column).hidden_right()
+                })
             })
         })
         .unwrap();

@@ -8,7 +8,7 @@ impl Colet {
     /// Delete sends to the Recycle Bin and Shift+Delete deletes outright, as in Explorer: whether to ask
     /// first, and what to do with an item the bin cannot take, is the shell's.
     pub fn delete_picked(&mut self, permanent: bool, cx: &mut Context<Self>) {
-        let (picked, reasons) = (self.picked(), self.reasons(cx));
+        let (picked, reasons) = (self.picked(cx), self.reasons(cx));
         self.take_menu();
         if picked.is_empty() {
             return;
@@ -161,17 +161,13 @@ impl Colet {
         if let Some(to) = &renamed {
             // Carry the selection over to the new name before the listing drops the old one, in the tab it
             // was renamed from; a tab closed since has no selection to carry.
-            if let Some(state) = self.state_in(tab) {
-                state.renamed(&paths[0], to);
-            }
+            self.change_state_in(tab, cx, |state| state.renamed(&paths[0], to));
             // Home's favorites at it or inside it follow it, as the refresh below lists home again.
             self.follow_move(&paths[0], to, cx);
         }
         if kind == Kind::NewFolder && result.is_ok() {
             // The shell says where it made the folder, which a name clash may have changed.
-            if let Some(state) = self.state_in(tab) {
-                state.created(&destination, &made.unwrap_or_else(|| child(&destination, &name)));
-            }
+            self.change_state_in(tab, cx, |state| state.created(&destination, &made.unwrap_or_else(|| child(&destination, &name))));
         }
         // Told where it went, the item already says so.
         let renamed = renamed.filter(|_| !told);
@@ -181,11 +177,8 @@ impl Colet {
             self.notify_entry(words::ops::problem_of(words::ops::title(kind), problem), id, cx);
         }
         // Like Explorer, what was pasted is picked once listed, under the names it got.
-        if kind == Kind::Paste
-            && !pasted.is_empty()
-            && let Some(state) = self.state_in(tab)
-        {
-            state.pasted(&destination, &pasted);
+        if kind == Kind::Paste && !pasted.is_empty() {
+            self.change_state_in(tab, cx, |state| state.pasted(&destination, &pasted));
         }
         self.refresh(cx);
         self.changed(cx);

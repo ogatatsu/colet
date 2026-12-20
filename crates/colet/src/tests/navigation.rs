@@ -278,7 +278,7 @@ fn takes_the_keys_to_home_from_a_press_in_its_head_its_field_s_room_or_its_empty
     };
     let ui = open(cx, Arc::new(fake));
     let home = ui.read(cx, |v| v.front.state.columns[0].id);
-    let field = ui.view.read_with(cx, |v, _| v.front.narrow_fields[&home].input.clone());
+    let field = ui.view.read_with(cx, |v, cx| v.front.read(cx).narrow_fields[&home].input.clone());
     // Each from the search field, home out beside it as the tab has nothing else.
     let away = |ui: &Ui, cx: &mut TestAppContext| {
         ui.press(cx, "ctrl-f");
@@ -598,7 +598,7 @@ fn opens_the_folders_folded_off_the_trail_from_the_keys_and_goes_to_one(cx: &mut
 fn click_before_the_columns_are_drawn_again(cx: &mut TestAppContext, ui: &Ui, path: &str, button: MouseButton, modifiers: Modifiers) {
     let at = ui.act(cx, |window, _| window.find(row(path)).bounds().center());
     cx.update_window(ui.window, |_, window, cx| {
-        ui.view.update(cx, |v, cx| v.pick(v.front.state.columns[1].id, PathBuf::from(r"D:\other"), window, cx));
+        ui.view.update(cx, |v, cx| v.pick(v.front.read(cx).state.columns[1].id, PathBuf::from(r"D:\other"), window, cx));
         let moved = MouseMoveEvent { position: at, pressed_button: None, modifiers };
         let down = MouseDownEvent { button, position: at, modifiers, click_count: 1, first_mouse: false };
         let up = MouseUpEvent { button, position: at, modifiers, click_count: 1 };
@@ -628,15 +628,15 @@ fn what_is_asked_of_a_column_that_has_closed_does_nothing_in_the_one_standing_in
     ui.act(cx, |window, cx| {
         ui.view.update(cx, |v, cx| {
             // D:\other takes D:\work's place, under another id.
-            v.pick(v.front.state.columns[1].id, PathBuf::from(r"D:\other"), window, cx);
-            let active = v.front.state.active;
+            v.pick(v.front.read(cx).state.columns[1].id, PathBuf::from(r"D:\other"), window, cx);
+            let active = v.front.read(cx).state.active;
             v.pick(work, b.clone(), window, cx);
             v.open(work, &b, window, cx);
             v.go_to(work, window, cx);
             v.open_menu(work, None, point(px(0.), px(0.)), window, cx);
             v.open_in_tab(work, &b, cx);
-            assert_eq!(v.front.state.active, active);
-            assert_eq!(v.front.state.favorite_key_of(work), None);
+            assert_eq!(v.front.read(cx).state.active, active);
+            assert_eq!(v.front.read(cx).state.favorite_key_of(work), None);
         })
     });
     settle(cx);
