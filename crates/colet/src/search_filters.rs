@@ -16,7 +16,7 @@ use crate::{
 
 mod dialog;
 
-pub use dialog::{FiltersDialog, FiltersEvent, FiltersLook};
+pub use dialog::FiltersDialog;
 
 /// A change to the search filters, as the dialog asks it.
 #[derive(Clone, Debug, PartialEq)]
@@ -92,16 +92,14 @@ impl Colet {
         self.begin_dialog(window, cx);
         let focus = self.overlays.dialog_focus().clone();
         let dialog = cx.new(|_| FiltersDialog::new(self.stored.shared_settings(), self.stops.clone(), focus.clone()));
-        // Its pages are drawn in the window's dialog, from Colet's.
-        self.overlays.listen_in_dialog(cx.observe(&dialog, |_, _, cx| cx.notify()));
-        self.overlays.listen_in_dialog(cx.subscribe_in(&dialog, window, |this, dialog, event, window, cx| match event {
-            FiltersEvent::Change(change) => this.keep_filter_change(change, dialog, cx),
-            FiltersEvent::Close => this.close_dialog(window, cx),
-            FiltersEvent::TextMenu { input, at } => this.open_text_menu(input.clone(), *at, window, cx),
-        }));
-        self.show_dialog(Dialog::Filters(dialog), cx);
+        self.open_own_dialog(
+            dialog,
+            Dialog::Filters,
+            |this, change, dialog, _, cx| this.keep_filter_change(change, dialog, cx),
+            window,
+            cx,
+        );
         focus.focus(window, cx);
-        cx.notify();
     }
 
     /// Keeps `change` in the settings, handing them back to `dialog`. A filter renamed is followed, in every

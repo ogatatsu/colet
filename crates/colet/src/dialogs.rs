@@ -4,8 +4,8 @@
 //! theirs, and the preferences by theirs.
 use std::rc::Rc;
 
-use colet_core::{entry::Order, operations::Request};
-use gpui_kit::base::input::{Input, InputState};
+use colet_core::operations::Request;
+use gpui_kit::base::input::{Input, InputEvent, InputState};
 use gpui_kit::component::{
     Disableable, Selectable, WindowExt,
     button::{Button, ButtonVariants},
@@ -16,10 +16,10 @@ use gpui_kit::*;
 
 use crate::{
     app::Colet,
+    home::{FavoriteDialog, SavedSearchDialog},
     metrics::{self, Scale, scaled},
-    search_filters::{FiltersDialog, FiltersLook},
-    settings::{Favorite, SavedSearch},
-    stops::Stop,
+    search_filters::FiltersDialog,
+    stops::{Stop, Stops},
     theme::{ActivePalette, Palette},
     view::{RING_ROOM, RingAt},
 };
@@ -30,11 +30,11 @@ pub enum Dialog {
     /// name tried last that the rename's folder already has. `checking`: the name tried whose folder is being
     /// asked, off the UI thread, whether it has it already; typing lets go of it.
     Name { request: Request, input: Entity<InputState>, tried: bool, taken: Option<String>, checking: Option<String> },
-    /// A saved search being edited.
-    EditSearch(SearchEdit),
-    /// A favorite's name and narrowing, found by those it had as the dialog opened; its folder stays.
-    EditFavorite { original: Favorite, name: Entity<InputState>, narrow: Entity<InputState> },
-    /// The search filters, to add to, put in order, edit or delete: a dialog of their own.
+    /// A saved search being edited: home's.
+    EditSearch(Entity<SavedSearchDialog>),
+    /// A favorite's name and narrowing being edited: home's.
+    EditFavorite(Entity<FavoriteDialog>),
+    /// The search filters, to add to, put in order, edit or delete: their own.
     Filters(Entity<FiltersDialog>),
     /// The theme, the display, and what shows.
     Preferences,
@@ -44,24 +44,13 @@ pub enum Dialog {
     Open { paths: Vec<std::path::PathBuf> },
 }
 
-/// A saved search's name, query, filter, narrowing and order as the dialog has them, found by those it had
-/// as the dialog opened.
-pub struct SearchEdit {
-    pub original: SavedSearch,
-    pub name: Entity<InputState>,
-    pub query: Entity<InputState>,
-    pub filter: Option<String>,
-    pub narrow: Entity<InputState>,
-    pub order: Order,
-}
-
 impl Dialog {
     /// Its text fields, in their order.
     pub fn fields(&self, cx: &App) -> Vec<Entity<InputState>> {
         match self {
             Dialog::Name { input, .. } => vec![input.clone()],
-            Dialog::EditSearch(SearchEdit { name, query, narrow, .. }) => vec![name.clone(), query.clone(), narrow.clone()],
-            Dialog::EditFavorite { name, narrow, .. } => vec![name.clone(), narrow.clone()],
+            Dialog::EditSearch(dialog) => dialog.read(cx).fields(),
+            Dialog::EditFavorite(dialog) => dialog.read(cx).fields(),
             Dialog::Filters(dialog) => dialog.read(cx).fields(),
             Dialog::Preferences | Dialog::Shortcuts | Dialog::Open { .. } => Vec::new(),
         }
@@ -104,6 +93,70 @@ pub(crate) type Buttons = Vec<(&'static str, Button)>;
 /// buttons.
 pub(crate) type DialogParts = (&'static str, Div, Buttons);
 
+/// What a dialog of its own, an entity a feature owns, tells Colet. `C` is the change it asks of what Colet
+/// keeps, as the settings.
+pub enum DialogEvent<C> {
+    /// The change is to be kept.
+    Keep(C),
+    /// The dialog is closed.
+    Close,
+    /// A field's menu, at `at`, opened by a right press on it.
+    TextMenu { input: Entity<InputState>, at: Point<Pixels> },
+}
+
+/// What a dialog of its own is drawn with that Colet holds.
+pub struct DialogLook {
+    /// The field whose menu is open, which keeps its ring while the menu has the keys.
+    pub text_menu: Option<Entity<InputState>>,
+}
+
+impl DialogLook {
+    /// The field has the keys, or its menu has them for it.
+    pub fn has_keys(&self, input: &Entity<InputState>, window: &Window, cx: &App) -> bool {
+        input.read(cx).focus_handle(cx).is_focused(window) || self.text_menu.as_ref() == Some(input)
+    }
+}
+
+/// For the element round `input` in a dialog of its own, ahead of the field: a right press opens its menu,
+/// the keys in the field, as [`Colet::right_press_menu`] does for Colet's own fields.
+pub(crate) fn right_press_menu<T, C>(
+    input: &Entity<InputState>,
+    cx: &Context<T>,
+) -> impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static
+where
+    T: EventEmitter<DialogEvent<C>>,
+    C: 'static,
+{
+    let (field, me) = (input.downgrade(), cx.weak_entity());
+    move |event, window, cx| {
+        if event.button != MouseButton::Right {
+            return;
+        }
+        let Some(input) = field.upgrade() else { return };
+        cx.stop_propagation();
+        input.update(cx, |input, cx| input.focus(window, cx));
+        me.update(cx, |_, cx| cx.emit(DialogEvent::TextMenu { input, at: event.position })).ok();
+    }
+}
+
+/// A field of a dialog of its own, holding `value`, its Enter running `submit`; styled as Colet's fields
+/// are. What it tells lasts as long as the subscription handed back.
+pub(crate) fn dialog_field<T: 'static>(
+    value: String,
+    placeholder: impl Into<SharedString>,
+    submit: fn(&mut T, &mut Window, &mut Context<T>),
+    window: &mut Window,
+    cx: &mut Context<T>,
+) -> (Entity<InputState>, Subscription) {
+    let input = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder).default_value(value));
+    cx.palette().style_input(&input, cx);
+    let subscription = cx.subscribe_in(&input, window, move |this: &mut T, _, event, window, cx| match event {
+        InputEvent::PressEnter { .. } => submit(this, window, cx),
+        InputEvent::Change | InputEvent::Focus | InputEvent::Blur => cx.notify(),
+    });
+    (input, subscription)
+}
+
 /// The name over a field or a group of choices.
 pub(crate) fn label(p: Palette, text: &'static str) -> Div {
     div().text_xs().text_color(p.text_muted).child(text)
@@ -121,20 +174,20 @@ pub(crate) fn push(id: impl Into<ElementId>, text: impl Into<SharedString>, prim
     Button::new(id).label(text).when(primary, |b| b.primary()).disabled(!enabled)
 }
 
-/// What picking a choice of a [`Colet::radio_group`] does.
-pub(crate) type Pick = Rc<dyn Fn(&mut Colet, &mut Window, &mut Context<Colet>)>;
+/// What picking a choice of a [`radio_group`] does to `T`, the entity whose dialog it is in.
+pub(crate) type Pick<T> = Rc<dyn Fn(&mut T, &mut Window, &mut Context<T>)>;
 
-/// A choice of a [`Colet::radio_group`].
-pub(crate) struct Choice {
+/// A choice of a [`radio_group`].
+pub(crate) struct Choice<T> {
     id: ElementId,
     text: SharedString,
     stop: Stop,
     chosen: bool,
-    pick: Pick,
+    pick: Pick<T>,
 }
 
-impl Choice {
-    pub(crate) fn new(id: impl Into<ElementId>, text: impl Into<SharedString>, stop: Stop, chosen: bool, pick: Pick) -> Self {
+impl<T> Choice<T> {
+    pub(crate) fn new(id: impl Into<ElementId>, text: impl Into<SharedString>, stop: Stop, chosen: bool, pick: Pick<T>) -> Self {
         Choice { id: id.into(), text: text.into(), stop, chosen, pick }
     }
 }
@@ -151,69 +204,107 @@ fn arrow_step(keystroke: &Keystroke) -> Option<isize> {
     }
 }
 
+/// `choices` as a radio group named `label`, in the dialog of `T`, Tab reaching them through `stops`: the
+/// chosen one bordered in the accent on a tint of it ([`Palette::chosen`]), so it stands off the others and
+/// off the one under the pointer, which a pressed button's fill would not; and not as the primary button,
+/// which is what Enter does in the dialog. Tab stops at the chosen one only, or the first while none is,
+/// and the arrows move among them, picking as they go, as in a radio group.
+pub(crate) fn radio_group<T: 'static>(
+    stops: &Stops,
+    id: &'static str,
+    label: &'static str,
+    choices: Vec<Choice<T>>,
+    window: &Window,
+    cx: &mut Context<T>,
+) -> Stateful<Div> {
+    let p = cx.palette();
+    let tab_at = choices.iter().position(|c| c.chosen).unwrap_or(0);
+    let order: Rc<[Stop]> = choices.iter().map(|c| c.stop.clone()).collect();
+    let picks: Rc<[Pick<T>]> = choices.iter().map(|c| c.pick.clone()).collect();
+    let buttons: Vec<Div> = choices
+        .into_iter()
+        .enumerate()
+        .map(|(k, Choice { id, text, stop, chosen, pick })| {
+            let ring_stop = stop.clone();
+            let held = stops.clone();
+            // Told to the button, not to the stop's handle: the button writes its own onto the handle it
+            // is given as it is drawn.
+            let button = Button::new(id)
+                .label(text)
+                // Over the selected look, which the button lays its caller's style on: the default
+                // button keeps its border, so the chosen one is as wide as the others and none moves.
+                .when(chosen, |b| b.bg(p.chosen).border_color(p.accent).text_color(p.text))
+                .selected(chosen)
+                .role(Role::RadioButton)
+                .toggled(chosen)
+                .tab_stop(k == tab_at)
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    // The mouse leaves the keys in a field, where they are typed in; but on a choice, of
+                    // this group or another, they go with the pick, so the ring never stays on one
+                    // choice while another is picked, as Windows' own radio buttons take them.
+                    if held.choice_has_keys(window) {
+                        held.get_or_make(stop.clone(), cx).focus(window, cx);
+                    }
+                    pick(this, window, cx);
+                }));
+            stops.ringed(button, ring_stop, RingAt::Round, window, cx)
+        })
+        .collect();
+    let stops = stops.clone();
+    div()
+        .id(id)
+        .flex()
+        .flex_wrap()
+        .gap_0p5()
+        .role(Role::RadioGroup)
+        .aria_label(label)
+        .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+            let Some(by) = arrow_step(&event.keystroke) else { return };
+            let Some(at) = order.iter().position(|s| stops.get_or_make(s.clone(), cx).is_focused(window)) else { return };
+            let to = (at as isize + by).rem_euclid(order.len() as isize) as usize;
+            cx.stop_propagation();
+            stops.get_or_make(order[to].clone(), cx).focus(window, cx);
+            (picks[to])(this, window, cx);
+        }))
+        // Ringed as the fields are; the rings' room makes up most of the gaps.
+        .children(buttons)
+}
+
 impl Colet {
-    /// `choices` as a radio group named `label`: the chosen one bordered in the accent on a tint of it
-    /// ([`Palette::chosen`]), so it stands off the others and off the one under the pointer, which a
-    /// pressed button's fill would not; and not as the primary button, which is what Enter does in the
-    /// dialog. Tab stops at the chosen one only, or the first while none is, and the arrows move among
-    /// them, picking as they go, as in a radio group.
+    /// `choices` as a [`radio_group`] in a dialog Colet draws itself.
     pub(crate) fn radio_group(
         &self,
         id: &'static str,
         label: &'static str,
-        choices: Vec<Choice>,
+        choices: Vec<Choice<Colet>>,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let p = cx.palette();
-        let tab_at = choices.iter().position(|c| c.chosen).unwrap_or(0);
-        let stops: Rc<[Stop]> = choices.iter().map(|c| c.stop.clone()).collect();
-        let picks: Rc<[Pick]> = choices.iter().map(|c| c.pick.clone()).collect();
-        let buttons: Vec<Div> = choices
-            .into_iter()
-            .enumerate()
-            .map(|(k, Choice { id, text, stop, chosen, pick })| {
-                let ring_stop = stop.clone();
-                // Told to the button, not to the stop's handle: the button writes its own onto the handle it
-                // is given as it is drawn.
-                let button = Button::new(id)
-                    .label(text)
-                    // Over the selected look, which the button lays its caller's style on: the default
-                    // button keeps its border, so the chosen one is as wide as the others and none moves.
-                    .when(chosen, |b| b.bg(p.chosen).border_color(p.accent).text_color(p.text))
-                    .selected(chosen)
-                    .role(Role::RadioButton)
-                    .toggled(chosen)
-                    .tab_stop(k == tab_at)
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        // The mouse leaves the keys in a field, where they are typed in; but on a choice, of
-                        // this group or another, they go with the pick, so the ring never stays on one
-                        // choice while another is picked, as Windows' own radio buttons take them.
-                        if this.stops.choice_has_keys(window) {
-                            this.stop(stop.clone(), cx).focus(window, cx);
-                        }
-                        pick(this, window, cx);
-                    }));
-                self.ringed(button, ring_stop, RingAt::Round, window, cx)
-            })
-            .collect();
-        div()
-            .id(id)
-            .flex()
-            .flex_wrap()
-            .gap_0p5()
-            .role(Role::RadioGroup)
-            .aria_label(label)
-            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
-                let Some(by) = arrow_step(&event.keystroke) else { return };
-                let Some(at) = stops.iter().position(|s| this.stop(s.clone(), cx).is_focused(window)) else { return };
-                let to = (at as isize + by).rem_euclid(stops.len() as isize) as usize;
-                cx.stop_propagation();
-                this.stop(stops[to].clone(), cx).focus(window, cx);
-                (picks[to])(this, window, cx);
-            }))
-            // Ringed as the fields are; the rings' room makes up most of the gaps.
-            .children(buttons)
+        radio_group(&self.stops.clone(), id, label, choices, window, cx)
+    }
+
+    /// Opens `dialog`, a dialog of its own, as `wrap` holds it, and hears it until it closes: `keep` keeps
+    /// the changes it asks, and Colet closes it and opens its fields' menus.
+    pub(crate) fn open_own_dialog<T, C>(
+        &mut self,
+        dialog: Entity<T>,
+        wrap: fn(Entity<T>) -> Dialog,
+        keep: fn(&mut Colet, &C, &Entity<T>, &mut Window, &mut Context<Colet>),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) where
+        T: EventEmitter<DialogEvent<C>> + 'static,
+        C: 'static,
+    {
+        // Its contents are drawn in the window's dialog, from Colet's.
+        self.overlays.listen_in_dialog(cx.observe(&dialog, |_, _, cx| cx.notify()));
+        self.overlays.listen_in_dialog(cx.subscribe_in(&dialog, window, move |this, dialog, event, window, cx| match event {
+            DialogEvent::Keep(change) => keep(this, change, dialog, window, cx),
+            DialogEvent::Close => this.close_dialog(window, cx),
+            DialogEvent::TextMenu { input, at } => this.open_text_menu(input.clone(), *at, window, cx),
+        }));
+        self.show_dialog(wrap(dialog), cx);
+        cx.notify();
     }
 }
 
@@ -276,14 +367,13 @@ impl Colet {
     fn dialog_parts(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<DialogParts> {
         // Each drawn by a function of its own: in a debug build one function drawing them all takes the room
         // of every one of them at once, past what the window's thread has.
+        // A dialog of its own is drawn by its entity, with what Colet holds that it is drawn with.
+        let look = DialogLook { text_menu: self.text_menu().map(|menu| menu.input.clone()) };
         let parts = match self.overlays.dialog()? {
             Dialog::Name { request, input, checking, .. } => self.name_dialog(request, input, checking.is_some(), window, cx),
-            Dialog::EditFavorite { original, name, narrow } => self.favorite_dialog(original, name, narrow, window, cx),
-            Dialog::EditSearch(edit) => self.search_dialog(edit, window, cx),
-            Dialog::Filters(dialog) => {
-                let look = FiltersLook { text_menu: self.text_menu().map(|menu| menu.input.clone()) };
-                dialog.update(cx, |dialog, cx| dialog.parts(&look, window, cx))
-            }
+            Dialog::EditFavorite(dialog) => dialog.update(cx, |dialog, cx| dialog.parts(&look, window, cx)),
+            Dialog::EditSearch(dialog) => dialog.update(cx, |dialog, cx| dialog.parts(&look, window, cx)),
+            Dialog::Filters(dialog) => dialog.update(cx, |dialog, cx| dialog.parts(&look, window, cx)),
             Dialog::Preferences => self.preferences_dialog(window, cx),
             Dialog::Shortcuts => self.shortcuts_dialog(cx),
             Dialog::Open { paths } => {

@@ -1,12 +1,12 @@
 //! The search filters' dialog: the list, one filter added or edited, and the deletion asked about.
 //!
 //! [`FiltersDialog`] owns which of them shows, the fields of the edit and whether what they hold can be kept.
-//! It changes nothing itself: what is to be kept is told through [`FiltersEvent::Change`], which Colet keeps
-//! in the settings and has the tabs follow, handing the settings back through
+//! It changes nothing itself: what is to be kept is told as a [`FilterChange`] through [`DialogEvent::Keep`],
+//! which Colet keeps in the settings and has the tabs follow, handing the settings back through
 //! [`FiltersDialog::set_settings`].
 use std::rc::Rc;
 
-use gpui_kit::base::input::{InputEvent, InputState};
+use gpui_kit::base::input::InputState;
 use gpui_kit::component::{
     Disableable, Sizable,
     button::{Button, ButtonVariants},
@@ -17,7 +17,7 @@ use gpui_kit::*;
 use super::{FilterChange, filter_tool_id};
 use crate::words;
 use crate::{
-    dialogs::{DialogParts, field, field_problem, label, push},
+    dialogs::{DialogEvent, DialogLook, DialogParts, dialog_field, field, field_problem, label, push, right_press_menu},
     metrics,
     settings::{SearchFilter, Settings},
     stops::{FilterTool, Stop, Stops},
@@ -52,23 +52,7 @@ pub struct FilterEdit {
     pub query: Entity<InputState>,
 }
 
-/// What is done in the dialog that is Colet's to do.
-pub enum FiltersEvent {
-    /// The filters are to change so: kept in the settings, and followed by what names them.
-    Change(FilterChange),
-    /// The dialog is closed.
-    Close,
-    /// A field's menu, at `at`, opened by a right press on it.
-    TextMenu { input: Entity<InputState>, at: Point<Pixels> },
-}
-
-impl EventEmitter<FiltersEvent> for FiltersDialog {}
-
-/// What the dialog is drawn with that Colet holds.
-pub struct FiltersLook {
-    /// The field whose menu is open, which keeps its ring while the menu has the keys.
-    pub text_menu: Option<Entity<InputState>>,
-}
+impl EventEmitter<DialogEvent<FilterChange>> for FiltersDialog {}
 
 impl FiltersDialog {
     /// The list of `settings`' filters. `focus` takes the keys while no field has them.
@@ -124,18 +108,9 @@ impl FiltersDialog {
     /// Edits the filter named `original`, or adds one.
     fn edit(&mut self, original: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
         let found = original.as_deref().and_then(|name| self.settings.filters.iter().find(|f| f.name == name)).cloned().unwrap_or_default();
-        let name = cx.new(|cx| InputState::new(window, cx).placeholder(words::search::filter_name_placeholder()).default_value(found.name));
-        let query = cx.new(|cx| InputState::new(window, cx).placeholder("ext:jpg;png;gif").default_value(found.query));
-        self._fields = [&name, &query]
-            .into_iter()
-            .map(|input| {
-                cx.palette().style_input(input, cx);
-                cx.subscribe_in(input, window, |this: &mut Self, _, event, window, cx| match event {
-                    InputEvent::PressEnter { .. } => this.submit(window, cx),
-                    InputEvent::Change | InputEvent::Focus | InputEvent::Blur => cx.notify(),
-                })
-            })
-            .collect();
+        let (name, by_name) = dialog_field(found.name, words::search::filter_name_placeholder(), Self::submit, window, cx);
+        let (query, by_query) = dialog_field(found.query, "ext:jpg;png;gif", Self::submit, window, cx);
+        self._fields = vec![by_name, by_query];
         name.update(cx, |input, cx| input.focus(window, cx));
         self.page = Page::Edit(FilterEdit { original, name, query });
         cx.notify();
@@ -165,7 +140,7 @@ impl FiltersDialog {
             None => FilterChange::Add(to),
             Some(from) => FilterChange::Edit { from, to },
         };
-        cx.emit(FiltersEvent::Change(change));
+        cx.emit(DialogEvent::Keep(change));
         self.show_list(window, cx);
     }
 
@@ -179,36 +154,12 @@ impl FiltersDialog {
     /// Deletes the filter asked about, and goes back to the list.
     fn delete(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Page::Delete(name) = &self.page else { return };
-        cx.emit(FiltersEvent::Change(FilterChange::Delete(name.clone())));
+        cx.emit(DialogEvent::Keep(FilterChange::Delete(name.clone())));
         self.show_list(window, cx);
     }
 
-    /// For the element round `input`, ahead of the field: a right press opens its menu, the keys in the
-    /// field, as [`crate::app::Colet::right_press_menu`] does for Colet's own fields.
-    fn right_press_menu(
-        &self,
-        input: &Entity<InputState>,
-        cx: &Context<Self>,
-    ) -> impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static {
-        let (field, me) = (input.downgrade(), cx.weak_entity());
-        move |event, window, cx| {
-            if event.button != MouseButton::Right {
-                return;
-            }
-            let Some(input) = field.upgrade() else { return };
-            cx.stop_propagation();
-            input.update(cx, |input, cx| input.focus(window, cx));
-            me.update(cx, |_, cx| cx.emit(FiltersEvent::TextMenu { input, at: event.position })).ok();
-        }
-    }
-
-    /// The field has the keys, or its menu has them for it.
-    fn has_keys(input: &Entity<InputState>, look: &FiltersLook, window: &Window, cx: &App) -> bool {
-        input.read(cx).focus_handle(cx).is_focused(window) || look.text_menu.as_ref() == Some(input)
-    }
-
     /// The page showing: its title, contents and buttons.
-    pub fn parts(&self, look: &FiltersLook, window: &Window, cx: &mut Context<Self>) -> DialogParts {
+    pub fn parts(&self, look: &DialogLook, window: &Window, cx: &mut Context<Self>) -> DialogParts {
         // Each drawn by a function of its own, as the dialogs are (see `Colet::dialog_parts`).
         match &self.page {
             Page::List => self.list(window, cx),
@@ -218,7 +169,7 @@ impl FiltersDialog {
     }
 
     /// A search filter added or edited.
-    fn edit_page(&self, edit: &FilterEdit, look: &FiltersLook, window: &Window, cx: &mut Context<Self>) -> DialogParts {
+    fn edit_page(&self, edit: &FilterEdit, look: &DialogLook, window: &Window, cx: &mut Context<Self>) -> DialogParts {
         let p = cx.palette();
         let radii = metrics::Radii::of(window, cx);
         let FilterEdit { name, query, .. } = edit;
@@ -233,7 +184,7 @@ impl FiltersDialog {
                     .flex_col()
                     .gap_1()
                     .child(label(p, words::name()))
-                    .child(field(p, name, Self::has_keys(name, look, window, cx), radii.md, self.right_press_menu(name, cx)))
+                    .child(field(p, name, look.has_keys(name, window, cx), radii.md, right_press_menu(name, cx)))
                     .when_some(problem.filter(|p| !p.is_empty()), |d, problem| d.child(field_problem(p, problem))),
             )
             .child(
@@ -242,7 +193,7 @@ impl FiltersDialog {
                     .flex_col()
                     .gap_1()
                     .child(label(p, words::query()))
-                    .child(field(p, query, Self::has_keys(query, look, window, cx), radii.md, self.right_press_menu(query, cx)))
+                    .child(field(p, query, look.has_keys(query, window, cx), radii.md, right_press_menu(query, cx)))
                     .child(div().text_xs().text_color(p.text_faint).child(words::search::filter_query_hint())),
             );
         let buttons = vec![
@@ -305,7 +256,7 @@ impl FiltersDialog {
                 let name = f.name.clone();
                 let change = |change: fn(String) -> FilterChange| {
                     let name = name.clone();
-                    cx.listener(move |_: &mut Self, _: &ClickEvent, _, cx| cx.emit(FiltersEvent::Change(change(name.clone()))))
+                    cx.listener(move |_: &mut Self, _: &ClickEvent, _, cx| cx.emit(DialogEvent::Keep(change(name.clone()))))
                 };
                 let is_default = default.as_deref() == Some(f.name.as_str());
                 let (default_glyph, default_label) = if is_default {
@@ -411,7 +362,7 @@ impl FiltersDialog {
             ),
             (
                 "close-filters",
-                push("close-filters", words::close(), false, true).on_click(cx.listener(|_, _, _, cx| cx.emit(FiltersEvent::Close))),
+                push("close-filters", words::close(), false, true).on_click(cx.listener(|_, _, _, cx| cx.emit(DialogEvent::Close))),
             ),
         ];
         (words::search_filter(), content, buttons)

@@ -63,7 +63,7 @@ impl Colet {
         let languages = Language::ALL
             .into_iter()
             .map(|language| {
-                let pick: Pick = Rc::new(move |this, window, cx| this.set_language(language, window, cx));
+                let pick: Pick<Colet> = Rc::new(move |this, window, cx| this.set_language(language, window, cx));
                 let chosen = self.stored.settings().language == language;
                 Choice::new(("language", language as usize), language.label(), Stop::Language(language), chosen, pick)
             })
@@ -72,7 +72,7 @@ impl Colet {
         let themes = Theme::ALL
             .into_iter()
             .map(|theme| {
-                let pick: Pick = Rc::new(move |this, window, cx| this.set_theme(theme, window, cx));
+                let pick: Pick<Colet> = Rc::new(move |this, window, cx| this.set_theme(theme, window, cx));
                 let chosen = self.stored.settings().theme == theme;
                 Choice::new(("theme", theme as usize), theme.label(), Stop::Theme(theme), chosen, pick)
             })
@@ -81,7 +81,7 @@ impl Colet {
         let zooms = ZOOMS
             .into_iter()
             .map(|zoom| {
-                let pick: Pick = Rc::new(move |this, _, cx| this.set_zoom(zoom, cx));
+                let pick: Pick<Colet> = Rc::new(move |this, _, cx| this.set_zoom(zoom, cx));
                 let chosen = self.stored.settings().zoom == zoom;
                 Choice::new(("zoom", zoom as usize), format!("{zoom}%"), Stop::Zoom(zoom), chosen, pick)
             })

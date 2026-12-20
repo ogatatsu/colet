@@ -66,11 +66,11 @@ fn keeps_a_folder_narrowed_as_a_favorite_of_its_own_and_opens_it_narrowed(cx: &m
     assert_eq!(opened(&ui, cx), (vec![r"D:\work\a.pdf".to_owned()], "pdf".to_owned()));
     // F2 there edits it, rather than renaming its folder.
     ui.press(cx, "f2");
-    let fields = ui.read(cx, |v| match v.overlays.dialog() {
-        Some(crate::dialogs::Dialog::EditFavorite { name, narrow, .. }) => Some((name.clone(), narrow.clone())),
+    let fields = ui.read_app(cx, |v, app| match v.overlays.dialog() {
+        Some(crate::dialogs::Dialog::EditFavorite(dialog)) => Some(dialog.read(app).fields()),
         _ => None,
     });
-    let (name, narrow) = fields.expect("the favorite's edit");
+    let [name, narrow] = <[_; 2]>::try_from(fields.expect("the favorite's edit")).unwrap();
     let set = |ui: &Ui, cx: &mut TestAppContext, input: &Entity<gpui_kit::base::input::InputState>, text: &str| {
         let (input, text) = (input.clone(), text.to_owned());
         ui.act(cx, |window, cx| input.update(cx, |input, cx| input.set_value(text, window, cx)));
@@ -78,7 +78,10 @@ fn keeps_a_folder_narrowed_as_a_favorite_of_its_own_and_opens_it_narrowed(cx: &m
     };
     // Narrowed as the other is, it would be that one again.
     set(&ui, cx, &narrow, " ");
-    assert!(ui.view.read_with(cx, |v, cx| v.favorite_edit_problem(cx)).is_some());
+    assert!(ui.read_app(cx, |v, app| match v.overlays.dialog() {
+        Some(crate::dialogs::Dialog::EditFavorite(dialog)) => dialog.read(app).problem(app).is_some(),
+        _ => false,
+    }));
     set(&ui, cx, &name, "書類");
     set(&ui, cx, &narrow, "txt");
     ui.click(cx, "save-favorite");
@@ -168,8 +171,11 @@ fn edits_a_saved_searchs_name_and_query_with_f2(cx: &mut TestAppContext) {
     let ui = open(cx, fake.clone());
     ui.click(cx, row(HomeKey::search("ext:pdf", None, None, Order::default()).key()));
     ui.press(cx, "f2");
-    let (name, query) = ui.read(cx, |v| match v.overlays.dialog() {
-        Some(crate::dialogs::Dialog::EditSearch(crate::dialogs::SearchEdit { name, query, .. })) => (name.clone(), query.clone()),
+    let (name, query) = ui.read_app(cx, |v, app| match v.overlays.dialog() {
+        Some(crate::dialogs::Dialog::EditSearch(dialog)) => {
+            let fields = dialog.read(app).fields();
+            (fields[0].clone(), fields[1].clone())
+        }
         _ => panic!("no dialog"),
     });
     // A query already saved cannot be taken.

@@ -314,8 +314,8 @@ fn a_choice_picked_with_the_mouse_leaves_the_keys_in_a_field(cx: &mut TestAppCon
     let ui = open(cx, fake.clone());
     ui.click(cx, row(HomeKey::search("ext:pdf", None, None, Order::default()).key()));
     ui.press(cx, "f2");
-    let name = ui.read(cx, |v| match v.overlays.dialog() {
-        Some(crate::dialogs::Dialog::EditSearch(edit)) => edit.name.clone(),
+    let name = ui.read_app(cx, |v, app| match v.overlays.dialog() {
+        Some(crate::dialogs::Dialog::EditSearch(dialog)) => dialog.read(app).fields()[0].clone(),
         _ => panic!("no dialog"),
     });
     let in_name = |ui: &Ui, cx: &mut TestAppContext| ui.act(cx, |window, cx| name.read(cx).focus_handle(cx).is_focused(window));

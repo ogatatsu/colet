@@ -12,33 +12,27 @@ use std::{
     time::Duration,
 };
 
-use colet_core::{
-    entry::{Entry, Order, Sort},
-    paths::{folder_name, shown},
-};
-use gpui_kit::base::input::{InputEvent, InputState};
-use gpui_kit::prelude::FluentBuilder;
+use colet_core::entry::{Entry, Order};
 use gpui_kit::*;
 
 use crate::words;
 use crate::{
     app::Colet,
     app::{CopyPaths, OpenInNewTab, OpenItem, RenameItem, SaveCurrent, ShowProperties},
-    dialogs::{Choice, Dialog, DialogParts, Pick, SearchEdit, field, field_problem, label, push},
+    dialogs::Dialog,
     file_menu::FileCommand,
     menus::{Line, line, shortcut},
-    metrics::{self, Scale},
+    metrics::Scale,
     notices::Tone,
     ops::Reasons,
-    search_filters::filter_tool_id,
     settings::{Favorite, SavedSearch, Settings},
-    state::{HomeKey, Kind, narrowing},
-    stops::{OrderChoice, Stop},
-    theme::ActivePalette,
+    state::{HomeKey, Kind},
 };
 
+mod edit;
 mod view;
 
+pub use edit::{FavoriteDialog, SavedSearchDialog};
 pub use view::HomeGhost;
 
 /// Home's rows: the favorites, the saved searches and the places, each place once.
@@ -391,100 +385,15 @@ impl Colet {
 
     // ---- The dialogs that edit a favorite or a saved search ----
 
-    /// A dialog's field, its Enter running `submit`.
-    fn edit_field(
-        &mut self,
-        value: String,
-        placeholder: String,
-        submit: fn(&mut Self, &mut Window, &mut Context<Self>),
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Entity<InputState> {
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder).default_value(value));
-        let subscription = cx.subscribe_in(&input, window, move |this: &mut Self, _, event, window, cx| match event {
-            InputEvent::PressEnter { .. } => submit(this, window, cx),
-            InputEvent::Change | InputEvent::Focus | InputEvent::Blur => cx.notify(),
-        });
-        self.overlays.listen_in_dialog(subscription);
-        cx.palette().style_input(&input, cx);
-        input
-    }
-
+    /// F2 on a saved search: its name, query, filter, narrowing and order to edit.
     pub fn open_edit(&mut self, key: &Path, window: &mut Window, cx: &mut Context<Self>) {
         let HomeKey::Search { query, filter, narrow, order } = HomeKey::of(key) else { return };
         let Some(found) = self.stored.settings().saved(query, filter, narrow, order).cloned() else { return };
         self.take_menu();
         self.begin_dialog(window, cx);
-        let name = self.edit_field(found.name.clone(), found.query.clone(), Self::submit_edit, window, cx);
-        let query = self.edit_field(found.query.clone(), String::new(), Self::submit_edit, window, cx);
-        let narrow = self.edit_field(found.narrow.clone().unwrap_or_default(), words::none().into(), Self::submit_edit, window, cx);
-        name.update(cx, |input, cx| input.focus(window, cx));
-        let (filter, order) = (found.filter.clone(), found.order);
-        self.show_dialog(Dialog::EditSearch(SearchEdit { original: found, name, query, filter, narrow, order }), cx);
-        cx.notify();
-    }
-
-    /// The filter the edited search is to run within.
-    pub fn pick_edit_filter(&mut self, chosen: Option<String>, cx: &mut Context<Self>) {
-        if let Some(Dialog::EditSearch(SearchEdit { filter, .. })) = self.overlays.dialog_mut() {
-            *filter = chosen;
-            cx.notify();
-        }
-    }
-
-    /// The order the edited search's results are to be listed in, as `change` makes it.
-    pub fn change_edit_order(&mut self, change: impl FnOnce(&mut Order), cx: &mut Context<Self>) {
-        if let Some(Dialog::EditSearch(SearchEdit { order, .. })) = self.overlays.dialog_mut() {
-            change(order);
-            cx.notify();
-        }
-    }
-
-    /// The saved search as the dialog now has it, its name and narrowing as they are kept.
-    fn edited_search(&self, cx: &App) -> Option<SavedSearch> {
-        let Some(Dialog::EditSearch(SearchEdit { name, query, filter, narrow, order, .. })) = self.overlays.dialog() else { return None };
-        Some(SavedSearch {
-            name: name.read(cx).value().trim().to_owned(),
-            query: query.read(cx).value().to_string(),
-            filter: filter.clone(),
-            narrow: narrowing(&narrow.read(cx).value()),
-            order: *order,
-        })
-    }
-
-    /// Why the edited search cannot be saved as it stands, if it cannot.
-    pub fn edit_problem(&self, cx: &App) -> Option<&'static str> {
-        let Some(Dialog::EditSearch(SearchEdit { original, .. })) = self.overlays.dialog() else { return None };
-        let edited = self.edited_search(cx)?;
-        if edited.query.trim().is_empty() {
-            Some("")
-        } else if edited.identity() != original.identity()
-            && self.stored.settings().saved(&edited.query, edited.filter.as_deref(), edited.narrow.as_deref(), edited.order).is_some()
-        {
-            Some(words::home::search_saved_already())
-        } else {
-            None
-        }
-    }
-
-    pub fn submit_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.edit_problem(cx).is_some() {
-            return;
-        }
-        let (Some(Dialog::EditSearch(SearchEdit { original, .. })), Some(edited)) = (self.overlays.dialog(), self.edited_search(cx)) else {
-            return;
-        };
-        let original = original.clone();
-        let was = original.identity();
-        self.update_settings(
-            |s| {
-                if let Some(saved) = s.saved_searches.iter_mut().find(|saved| saved.identity() == was) {
-                    *saved = edited;
-                }
-            },
-            cx,
-        );
-        self.close_dialog(window, cx);
+        let (settings, stops) = (self.stored.shared_settings(), self.stops.clone());
+        let dialog = cx.new(|cx| SavedSearchDialog::new(found, settings, stops, window, cx));
+        self.open_own_dialog(dialog, Dialog::EditSearch, |this, change, _, _, cx| this.keep_home_change(change, cx), window, cx);
     }
 
     /// The favorite `key` names, its name and narrowing to edit.
@@ -493,201 +402,42 @@ impl Colet {
         let Some(found) = self.stored.settings().favorite(&path, narrow.as_deref()).cloned() else { return };
         self.take_menu();
         self.begin_dialog(window, cx);
-        let name = self.edit_field(found.name.clone(), shown(folder_name(&found.path)), Self::submit_favorite_edit, window, cx);
-        let narrow =
-            self.edit_field(found.narrow.clone().unwrap_or_default(), words::none().into(), Self::submit_favorite_edit, window, cx);
-        name.update(cx, |input, cx| input.focus(window, cx));
-        self.show_dialog(Dialog::EditFavorite { original: found, name, narrow }, cx);
-        cx.notify();
+        let settings = self.stored.shared_settings();
+        let dialog = cx.new(|cx| FavoriteDialog::new(found, settings, window, cx));
+        self.open_own_dialog(dialog, Dialog::EditFavorite, |this, change, _, _, cx| this.keep_home_change(change, cx), window, cx);
     }
 
-    /// The favorite as the dialog now has it, its name and narrowing as they are kept.
-    fn edited_favorite(&self, cx: &App) -> Option<Favorite> {
-        let Some(Dialog::EditFavorite { original, name, narrow }) = self.overlays.dialog() else { return None };
-        Some(Favorite {
-            path: original.path.clone(),
-            name: name.read(cx).value().trim().to_owned(),
-            narrow: narrowing(&narrow.read(cx).value()),
-        })
-    }
-
-    /// Why the edited favorite cannot be kept as it stands, if it cannot.
-    pub fn favorite_edit_problem(&self, cx: &App) -> Option<&'static str> {
-        let Some(Dialog::EditFavorite { original, .. }) = self.overlays.dialog() else { return None };
-        let edited = self.edited_favorite(cx)?;
-        let other = edited.narrow != original.narrow && self.stored.settings().favorite(&edited.path, edited.narrow.as_deref()).is_some();
-        other.then_some(words::home::favorite_exists())
-    }
-
-    pub fn submit_favorite_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.favorite_edit_problem(cx).is_some() {
-            return;
-        }
-        let (Some(Dialog::EditFavorite { original, .. }), Some(edited)) = (self.overlays.dialog(), self.edited_favorite(cx)) else {
-            return;
-        };
-        let original = original.clone();
-        self.update_settings(
-            |s| {
-                if let Some(favorite) = s.favorites.iter_mut().find(|f| f.is(&original.path, original.narrow.as_deref())) {
-                    *favorite = edited;
-                }
-            },
-            cx,
-        );
-        self.close_dialog(window, cx);
+    /// Keeps the edit one of home's dialogs asks; home lists it as it is kept.
+    fn keep_home_change(&mut self, change: &HomeChange, cx: &mut Context<Self>) {
+        self.update_settings(|s| change.apply(s), cx);
     }
 }
 
-impl Colet {
-    /// The field for what a favorite or saved search opens narrowed to, and why it cannot be kept, if it
-    /// cannot.
-    fn narrow_field(&self, input: &Entity<InputState>, problem: Option<&'static str>, window: &Window, cx: &mut Context<Self>) -> Div {
-        let p = cx.palette();
-        let radii = metrics::Radii::of(window, cx);
-        div()
-            .flex()
-            .flex_col()
-            .gap_1()
-            .child(label(p, words::narrowing()))
-            .child(field(p, input, self.has_keys(input, window, cx), radii.md, self.right_press_menu(input)))
-            .child(match problem {
-                Some(problem) => field_problem(p, problem),
-                None => div().text_xs().text_color(p.text_faint).child(words::home::narrow_hint()),
-            })
-    }
+/// A change to home's favorites or saved searches, as one of home's dialogs asks it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum HomeChange {
+    /// The favorite found by `original`'s folder and narrowing is `to` now.
+    EditFavorite { original: Favorite, to: Favorite },
+    /// The saved search found by `original`'s query, filter, narrowing and order is `to` now.
+    EditSearch { original: SavedSearch, to: SavedSearch },
+}
 
-    /// The order a saved search lists its results in: what it sorts by, the way it runs, and whether folders
-    /// come first, each a row of choices as the sort order's menu has them.
-    fn order_field(&self, order: Order, window: &Window, cx: &mut Context<Self>) -> Div {
-        let p = cx.palette();
-        let mut row = |id: &'static str, label: &'static str, choices: Vec<(OrderChoice, &'static str)>| {
-            let choices = choices
-                .into_iter()
-                .map(|(choice, text)| {
-                    let pick: Pick = Rc::new(move |this, _, cx| this.change_edit_order(|order| choice.apply(order), cx));
-                    let item = ElementId::NamedChild(std::sync::Arc::new(id.into()), SharedString::from(text));
-                    Choice::new(item, text, Stop::EditSearchOrder(choice), choice.is_in(order), pick)
-                })
-                .collect();
-            self.radio_group(id, label, choices, window, cx)
-        };
-        let by = Sort::ALL.into_iter().map(|by| (OrderChoice::By(by), words::sort_name(by))).collect();
-        let direction = [false, true].into_iter().map(|d| (OrderChoice::Descending(d), words::direction(d))).collect();
-        let folders =
-            vec![(OrderChoice::FoldersFirst(true), words::home::folders_first()), (OrderChoice::FoldersFirst(false), words::home::mixed())];
-        let (by, direction, folders) = (
-            row("edit-search-sort", words::home::sort_by(), by),
-            row("edit-search-direction", words::home::direction(), direction),
-            row("edit-search-folders", words::home::folders(), folders),
-        );
-        div().flex().flex_col().gap_1().child(label(p, words::sort_order())).child(by).child(direction).child(folders)
-    }
-
-    /// A favorite's name and narrowing.
-    pub(crate) fn favorite_dialog(
-        &self,
-        original: &Favorite,
-        name: &Entity<InputState>,
-        narrow: &Entity<InputState>,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> DialogParts {
-        let p = cx.palette();
-        let radii = metrics::Radii::of(window, cx);
-        let problem = self.favorite_edit_problem(cx);
-        let content = div()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .child(div().text_xs().text_color(p.text_faint).child(words::home::folder_of(shown(&original.path))))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .child(label(p, words::name()))
-                    .child(field(p, name, self.has_keys(name, window, cx), radii.md, self.right_press_menu(name)))
-                    .child(div().text_xs().text_color(p.text_faint).child(words::home::favorite_name_hint())),
-            )
-            .child(self.narrow_field(narrow, problem, window, cx));
-        let buttons = vec![
-            (
-                "cancel",
-                push("cancel", words::cancel(), false, true).on_click(cx.listener(|this, _, window, cx| this.close_dialog(window, cx))),
-            ),
-            (
-                "save-favorite",
-                push("save-favorite", words::save(), true, problem.is_none())
-                    .on_click(cx.listener(|this, _, window, cx| this.submit_favorite_edit(window, cx))),
-            ),
-        ];
-        (words::home::edit_favorite(), content, buttons)
-    }
-
-    /// A saved search's name, query, filter, narrowing and order.
-    pub(crate) fn search_dialog(&self, edit: &SearchEdit, window: &Window, cx: &mut Context<Self>) -> DialogParts {
-        let SearchEdit { name, query, filter, narrow, order, .. } = edit;
-        let order = *order;
-        let p = cx.palette();
-        let radii = metrics::Radii::of(window, cx);
-        // The saved search's choice of filter, none first.
-        let choices: Vec<Option<String>> =
-            std::iter::once(None).chain(self.stored.settings().filters.iter().map(|f| Some(f.name.clone()))).collect();
-        let problem = self.edit_problem(cx);
-        let chosen = filter.clone();
-        let filters = choices
-            .into_iter()
-            .map(|choice| {
-                let text = choice.clone().unwrap_or_else(|| words::none().into());
-                let id = match &choice {
-                    Some(name) => filter_tool_id("edit-search-filter", name),
-                    None => "edit-search-filter-none".into(),
-                };
-                let picked = choice.clone();
-                let pick: Pick = Rc::new(move |this, _, cx| this.pick_edit_filter(picked.clone(), cx));
-                let is_chosen = choice == chosen;
-                Choice::new(id, text, Stop::EditSearchFilter(choice), is_chosen, pick)
-            })
-            .collect();
-        let filters = self.radio_group("edit-search-filters", words::search_filter(), filters, window, cx);
-        let content = div()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .child(label(p, words::name()))
-                    .child(field(p, name, self.has_keys(name, window, cx), radii.md, self.right_press_menu(name)))
-                    .child(div().text_xs().text_color(p.text_faint).child(words::home::search_name_hint())),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .child(label(p, words::query()))
-                    .child(field(p, query, self.has_keys(query, window, cx), radii.md, self.right_press_menu(query)))
-                    .when_some(problem.filter(|p| !p.is_empty()), |d, problem| d.child(field_problem(p, problem))),
-            )
-            .child(div().flex().flex_col().gap_1().child(label(p, words::search_filter())).child(filters))
-            .child(self.narrow_field(narrow, None, window, cx))
-            .child(self.order_field(order, window, cx));
-        let buttons = vec![
-            (
-                "cancel",
-                push("cancel", words::cancel(), false, true).on_click(cx.listener(|this, _, window, cx| this.close_dialog(window, cx))),
-            ),
-            (
-                "save-search",
-                push("save-search", words::save(), true, problem.is_none())
-                    .on_click(cx.listener(|this, _, window, cx| this.submit_edit(window, cx))),
-            ),
-        ];
-        (words::home::edit_search(), content, buttons)
+impl HomeChange {
+    /// Makes the change in `settings`; with `original` gone meanwhile, nothing changes.
+    pub fn apply(&self, settings: &mut Settings) {
+        match self {
+            HomeChange::EditFavorite { original, to } => {
+                if let Some(favorite) = settings.favorites.iter_mut().find(|f| f.is(&original.path, original.narrow.as_deref())) {
+                    *favorite = to.clone();
+                }
+            }
+            HomeChange::EditSearch { original, to } => {
+                let was = original.identity();
+                if let Some(saved) = settings.saved_searches.iter_mut().find(|saved| saved.identity() == was) {
+                    *saved = to.clone();
+                }
+            }
+        }
     }
 }
 
@@ -773,8 +523,29 @@ impl Colet {
 
 #[cfg(test)]
 mod tests {
-    use super::{Entry, Order, SavedSearch, Settings, Shelf, home_entries, home_groups, movable, move_before};
+    use super::{Entry, Favorite, HomeChange, Order, SavedSearch, Settings, Shelf, home_entries, home_groups, movable, move_before};
     use std::path::Path;
+
+    #[test]
+    fn an_edit_finds_what_it_edits_by_what_it_was() {
+        let narrowed = Favorite { narrow: Some("pdf".into()), ..Favorite::new(r"D:\work") };
+        let search = |query: &str| SavedSearch { query: query.into(), ..Default::default() };
+        let mut settings = Settings {
+            favorites: vec![Favorite::new(r"D:\work"), narrowed.clone()],
+            saved_searches: vec![search("ext:pdf"), search("dm:today")],
+            ..Default::default()
+        };
+        // The folder's other favorite, narrowed apart, is left as it is.
+        let to = Favorite { name: "PDF".into(), ..narrowed.clone() };
+        HomeChange::EditFavorite { original: narrowed, to: to.clone() }.apply(&mut settings);
+        assert_eq!(settings.favorites, [Favorite::new(r"D:\work"), to]);
+        let to = SavedSearch { name: "today".into(), ..search("dm:today dm:yesterday") };
+        HomeChange::EditSearch { original: search("dm:today"), to: to.clone() }.apply(&mut settings);
+        assert_eq!(settings.saved_searches, [search("ext:pdf"), to.clone()]);
+        // Gone meanwhile, nothing changes.
+        HomeChange::EditSearch { original: search("size:>1gb"), to: search("x") }.apply(&mut settings);
+        assert_eq!(settings.saved_searches, [search("ext:pdf"), to]);
+    }
 
     #[test]
     fn lists_favorites_then_saved_searches_then_drives_each_once() {
