@@ -1,4 +1,11 @@
 //! The trail of folders above the columns, and the address field typed in in its place.
+//!
+//! Colet draws them, not [`AddressBar`](super::AddressBar), which owns only the field and the asking of
+//! the path typed. The trail is a view of the tab in front: its crumbs are its folder columns, the one
+//! worked in stands out, and the bar under them follows the columns on screen. It opens its "…" menu
+//! through Colet's menus, takes its stops among Colet's, and goes to a column as Colet does. Drawn by
+//! the bar, it would be handed nearly all of that each frame and tell back nearly as much, so it stays
+//! with what it shows.
 
 use gpui_kit::base::input::{self, Input};
 use gpui_kit::component::menu::PopupMenuItem;
