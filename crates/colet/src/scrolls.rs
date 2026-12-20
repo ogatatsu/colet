@@ -93,9 +93,12 @@ impl RowScrolls {
 }
 
 impl Front {
-    /// Keeps the focused row of each column in sight, once it is listed; home's rows stand under the
-    /// headings `settings` group them by.
+    /// Each column has its scroll and its note of the rows in sight, for the frame to draw it with, and
+    /// keeps its focused row in sight once it is listed; home's rows stand under the headings `settings`
+    /// group them by. Called as each change to Colet settles, before it is drawn.
     pub fn scroll_rows(&mut self, settings: &Settings) {
+        let ids = self.state.column_ids();
+        self.scrolls.rows.ready(ids);
         for c in &self.state.columns {
             let Some(path) = c.focused.as_ref().or(c.highlight.as_ref()) else { continue };
             if self.scrolls.rows.scrolled_to.get(&c.id) == Some(path) {
