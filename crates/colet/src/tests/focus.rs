@@ -140,9 +140,9 @@ fn closes_the_history_with_esc_wherever_the_keys_are(cx: &mut TestAppContext) {
     ui.press(cx, "escape");
 
     // A column's narrowing.
-    let work = ui.read(cx, |v| v.state.columns[2].id);
+    let work = ui.read(cx, |v| v.front.state.columns[2].id);
     let narrowed = |ui: &Ui, cx: &mut TestAppContext| {
-        ui.view.read_with(cx, |v, cx| v.narrow_fields.get(&work).map(|f| f.input.read(cx).value().to_string()))
+        ui.view.read_with(cx, |v, cx| v.front.narrow_fields.get(&work).map(|f| f.input.read(cx).value().to_string()))
     };
     ui.input(cx, "c");
     open_then_esc(&ui, cx);
@@ -232,7 +232,7 @@ impl Ui {
 #[gpui_kit::test]
 fn a_ring_stays_on_what_has_the_keys_while_the_mouse_moves(cx: &mut TestAppContext) {
     let (_, ui) = in_work(cx);
-    let work = ui.read(cx, |v| v.state.columns[2].id);
+    let work = ui.read(cx, |v| v.front.state.columns[2].id);
     // One of Colet's own buttons, ringed on its edges.
     ui.tab_to(cx, ("column-sort", work));
     let sort = ui.bounds_of(cx, ("column-sort", work));
@@ -281,7 +281,7 @@ fn the_buttons_under_home_leave_the_column_worked_in_and_stand_between_home_and_
 #[gpui_kit::test]
 fn the_mouse_presses_a_button_leaving_the_keys_and_no_ring_on_it(cx: &mut TestAppContext) {
     let (_, ui) = in_work(cx);
-    let work = ui.read(cx, |v| v.state.columns[2].id);
+    let work = ui.read(cx, |v| v.front.state.columns[2].id);
     ui.click(cx, row(r"D:\work\b.txt"));
     ui.click(cx, "refresh");
     ui.click(cx, ("star", work));

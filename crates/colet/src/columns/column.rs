@@ -62,7 +62,7 @@ impl Colet {
             self.step(by, window, cx);
             return;
         }
-        self.state.extend_step(by, add);
+        self.front.state.extend_step(by, add);
         self.changed(cx);
     }
 
@@ -115,7 +115,7 @@ impl Colet {
         let el = Self::on_rows::<FocusFirst>(el, cx, |this, _, cx| this.focus_step(-isize::MAX / 2, cx));
         let el = Self::on_rows::<FocusLast>(el, cx, |this, _, cx| this.focus_step(isize::MAX / 2, cx));
         let el = Self::on_rows::<TogglePicked>(el, cx, |this, window, cx| {
-            this.state.toggle_focused();
+            this.front.state.toggle_focused();
             // A saved search picked alone in home runs, which the field shows.
             this.sync_search_field(window, cx);
             this.changed(cx);
@@ -132,7 +132,7 @@ impl Colet {
             // Home picks one row at a time: Ctrl+A picks nothing there, and Shift moves as the arrows do.
             .on_action(cx.listener(|this, _: &SelectAll, _, cx| {
                 if !this.in_home() {
-                    this.state.select_all(this.state.active);
+                    this.front.state.select_all(this.front.state.active);
                     this.changed(cx);
                 }
             }))
@@ -148,7 +148,7 @@ impl Colet {
                 // Under the focused row, as from the keyboard; or the column's top.
                 // Neither drawn only before the first frame: the window's corner, which the menu is kept in from.
                 let at = this.key_menu.at(this.scale()).unwrap_or_default();
-                this.open_menu(this.state.active_id(), None, at, window, cx);
+                this.open_menu(this.front.state.active_id(), None, at, window, cx);
             }))
             .on_action(cx.listener(|this, _: &OpenItem, window, cx| {
                 // A button among the rows is pressed by it, as by space.
@@ -156,7 +156,7 @@ impl Colet {
                     cx.propagate();
                     return;
                 }
-                let c = &this.state.columns[this.state.active];
+                let c = &this.front.state.columns[this.front.state.active];
                 // Several picked open together, as the menu's 開く does.
                 if c.shown_selected().len() > 1 {
                     this.open_picked(window, cx);
@@ -167,7 +167,7 @@ impl Colet {
             // The row the keys are on opens in a tab of its own, behind this one; with none, the folder
             // column's own folder.
             .on_action(cx.listener(|this, _: &OpenInNewTab, _, cx| {
-                let c = &this.state.columns[this.state.active];
+                let c = &this.front.state.columns[this.front.state.active];
                 let own = (c.kind == Kind::Folder).then(|| c.path.clone());
                 if let Some(path) = c.focused.clone().or_else(|| c.highlight.clone()).or(own) {
                     this.open_in_tab(c.id, &path, cx);
@@ -179,7 +179,7 @@ impl Colet {
                 }
             }))
             .on_action(cx.listener(|this, _: &ClearNarrowing, window, cx| {
-                let c = &this.state.columns[this.state.active];
+                let c = &this.front.state.columns[this.front.state.active];
                 if c.is_narrowed() {
                     this.clear_narrowing(c.id, window, cx);
                 } else {
@@ -228,7 +228,7 @@ impl Colet {
     /// What a column lists, or why it lists nothing.
     /// The column at `index` under its headings: its rows, or why it has none.
     pub(crate) fn column_body(&mut self, index: usize, marked: bool, window: &Window, cx: &mut Context<Self>) -> AnyElement {
-        let c = &self.state.columns[index];
+        let c = &self.front.state.columns[index];
         let (id, kind) = (c.id, c.kind);
         if let Some(error) = c.error.clone() {
             return self.column_error(id, error, window, cx);
@@ -305,8 +305,8 @@ impl Colet {
 
     pub(crate) fn render_column(&mut self, index: usize, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let p = cx.palette();
-        let marked = index == self.state.active && self.columns_marked(window);
-        let c: &Column = &self.state.columns[index];
+        let marked = index == self.front.state.active && self.columns_marked(window);
+        let c: &Column = &self.front.state.columns[index];
         let (id, kind) = (c.id, c.kind);
         let (width, of) = match kind {
             Kind::Search => (self.widths.search, WidthOf::Search),
@@ -317,7 +317,7 @@ impl Colet {
         let count = count_text(c);
         let count_tip = count_said(c);
         let narrowed = c.is_narrowed();
-        let field = self.narrow_fields.input(id);
+        let field = self.front.narrow_fields.input(id);
         let path = shown(&c.path);
         let star = self.star_button(index, window, cx);
         let body = self.column_body(index, marked, window, cx);
@@ -332,8 +332,8 @@ impl Colet {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, _, _, cx| {
-                    if let Some(index) = this.state.index_of(id) {
-                        this.state.set_active(index);
+                    if let Some(index) = this.front.state.index_of(id) {
+                        this.front.state.set_active(index);
                         cx.notify();
                     }
                 }),
@@ -392,7 +392,7 @@ impl Colet {
                     )
                     .child(sort_button)
                     .child(star)
-                    .when(index == self.state.active, |d| {
+                    .when(index == self.front.state.active, |d| {
                         let cell = self.key_menu.heading.clone();
                         d.relative().child(canvas(move |bounds, _, _| cell.set(Some(bounds)), |_, _, _, _| {}).absolute().size_full())
                     })
@@ -423,7 +423,7 @@ impl Colet {
     /// it is narrowed now, or lets go of it.
     fn star_button(&mut self, index: usize, window: &Window, cx: &mut Context<Self>) -> Div {
         let p = cx.palette();
-        let c = &self.state.columns[index];
+        let c = &self.front.state.columns[index];
         let (id, kind) = (c.id, c.kind);
         // What it is narrowed to now is part of what is kept, and so for the results is their order.
         let narrowing = c.narrowing();
@@ -431,7 +431,12 @@ impl Colet {
             Kind::Search => self
                 .stored
                 .settings()
-                .saved(&self.state.query, self.state.search_filter.as_deref(), narrowing.as_deref(), self.state.search_order)
+                .saved(
+                    &self.front.state.query,
+                    self.front.state.search_filter.as_deref(),
+                    narrowing.as_deref(),
+                    self.front.state.search_order,
+                )
                 .is_some(),
             _ => self.stored.settings().favorite(&c.path, narrowing.as_deref()).is_some(),
         };
@@ -461,7 +466,7 @@ impl Colet {
     /// the default, and its menu under it.
     fn sort_button(&mut self, index: usize, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let p = cx.palette();
-        let c = &self.state.columns[index];
+        let c = &self.front.state.columns[index];
         let id = c.id;
         let (order, own) = (self.order_of(c), self.own_order(c).is_some());
         let open = self.column_sort_open() == Some(id);
@@ -502,7 +507,7 @@ impl Colet {
     /// the way it runs. Laid out as a row is, so each stands over its cells.
     pub(crate) fn headings(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
         let p = cx.palette();
-        let c = &self.state.columns[index];
+        let c = &self.front.state.columns[index];
         let id = c.id;
         let order = self.order_of(c);
         let check_all = (c.kind != Kind::Home).then(|| self.check_all(index, cx));
@@ -583,7 +588,7 @@ impl Colet {
     /// then picks none, and otherwise all. Disabled while there are no rows. A Tab stop, as the library's
     /// checkbox is: Space presses it.
     fn check_all(&self, index: usize, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let c = &self.state.columns[index];
+        let c = &self.front.state.columns[index];
         let (id, empty, all) = (c.id, c.entries.is_empty(), c.all_selected());
         div()
             .flex_none()
@@ -597,9 +602,9 @@ impl Colet {
             .justify_center()
             .child(Checkbox::new(("check-all", id)).small().accessibility_label(words::select_all()).checked(all).disabled(empty).on_click(
                 cx.listener(move |this, _, _, cx| {
-                    let Some(index) = this.state.index_of(id) else { return };
-                    this.state.toggle_all(index);
-                    this.state.set_active(index);
+                    let Some(index) = this.front.state.index_of(id) else { return };
+                    this.front.state.toggle_all(index);
+                    this.front.state.set_active(index);
                     this.changed(cx);
                 }),
             ))
@@ -626,7 +631,7 @@ impl Colet {
                 .accessibility_label(words::column::clear_filter())
                 .tooltip(words::column::clear_filter_key())
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    if let Some(field) = this.narrow_fields.get(&id) {
+                    if let Some(field) = this.front.narrow_fields.get(&id) {
                         let input = field.input.clone();
                         input.update(cx, |input, cx| {
                             input.set_value("", window, cx);

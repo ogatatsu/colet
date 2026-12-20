@@ -21,13 +21,13 @@ impl Colet {
     /// The columns' side of the window, which takes the keys for every column but home.
     pub(crate) fn render_columns(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = cx.palette();
-        let beside = self.state.results_beside_home();
-        let away = self.state.folded_away();
+        let beside = self.front.state.results_beside_home();
+        let away = self.front.state.folded_away();
         let first = if beside { 2 } else { 1 } + away;
-        let only_home = self.state.columns.len() == 1;
+        let only_home = self.front.state.columns.len() == 1;
         let results_column = beside.then(|| self.render_column(1, window, cx));
         let strip = (away > 0).then(|| self.unfold_strip(away, window, cx));
-        let columns: Vec<AnyElement> = (first..self.state.columns.len()).map(|i| self.render_column(i, window, cx)).collect();
+        let columns: Vec<AnyElement> = (first..self.front.state.columns.len()).map(|i| self.render_column(i, window, cx)).collect();
         let scrolling = self.scrolling_columns(columns, window, cx);
         let main = div()
             .id("main")

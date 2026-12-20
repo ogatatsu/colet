@@ -238,11 +238,11 @@ impl Colet {
         }
         // The file menu's and home's act in the column it was opened in.
         if let Some(column) = self.menu().map(|menu| menu.column) {
-            let Some(index) = self.state.index_of(column) else {
+            let Some(index) = self.front.state.index_of(column) else {
                 self.close_menus(true, window, cx);
                 return;
             };
-            self.state.set_active(index);
+            self.front.state.set_active(index);
         }
         let close = match command {
             Command::File(command) => self.run_file_command(command, window, cx),

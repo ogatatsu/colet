@@ -34,14 +34,14 @@ impl Colet {
     pub fn own_order(&self, c: &Column) -> Option<Order> {
         match c.kind {
             Kind::Home => None,
-            Kind::Search => (self.state.search_order != Order::default()).then_some(self.state.search_order),
+            Kind::Search => (self.front.state.search_order != Order::default()).then_some(self.front.state.search_order),
             Kind::Folder => self.stored.sorts().folder(&c.path),
         }
     }
 
     /// The order of the column `id`, or the default when it is gone.
     fn order_for(&self, id: ColumnId) -> Order {
-        self.state.index_of(id).map(|index| self.order_of(&self.state.columns[index])).unwrap_or_default()
+        self.front.state.index_of(id).map(|index| self.order_of(&self.front.state.columns[index])).unwrap_or_default()
     }
 
     /// Sorts the column `id` by `by`, keeping the way it runs.
@@ -74,14 +74,14 @@ impl Colet {
             self.overlays.forget_popup();
         }
         let orders = |this: &Self| -> Vec<(ColumnId, Order)> {
-            this.state.columns.iter().filter(|c| c.kind != Kind::Home).map(|c| (c.id, this.order_of(c))).collect()
+            this.front.state.columns.iter().filter(|c| c.kind != Kind::Home).map(|c| (c.id, this.order_of(c))).collect()
         };
         let before = orders(self);
-        if let Some(index) = self.state.index_of(id) {
-            let c = &self.state.columns[index];
+        if let Some(index) = self.front.state.index_of(id) {
+            let c = &self.front.state.columns[index];
             let own = (order != Order::default()).then_some(order);
             if c.kind == Kind::Search {
-                self.state.search_order = order;
+                self.front.state.search_order = order;
                 // The tab keeps it between starts.
                 self.keep_tabs(cx);
             } else if own != self.own_order(c) {
@@ -115,7 +115,7 @@ impl Colet {
     /// The lines of the column `id`'s order's menu: what it sorts by, the way it runs, whether folders come
     /// first, and going back to the default; none once the column is gone.
     pub(crate) fn order_lines(&self, id: ColumnId) -> Vec<Line> {
-        let Some(column) = self.state.index_of(id).map(|i| &self.state.columns[i]) else { return Vec::new() };
+        let Some(column) = self.front.state.index_of(id).map(|i| &self.front.state.columns[i]) else { return Vec::new() };
         let target = column.id;
         let sort = self.order_of(column);
         // By location only the search results, whose items are in all sorts of folders.

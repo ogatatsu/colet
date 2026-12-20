@@ -30,7 +30,7 @@ fn shows_homes_places_in_quick_look_but_not_its_saved_searches(cx: &mut TestAppC
     let (fake, ui) = ordered_home(cx);
     // Home shown, the keys on no row there: ↓ picks the first.
     ui.press(cx, "ctrl-0");
-    assert_eq!(ui.read(cx, |v| v.state.columns[0].focused.clone()), None);
+    assert_eq!(ui.read(cx, |v| v.front.state.columns[0].focused.clone()), None);
     ui.press(cx, "down");
     fake.quick_looked();
     ui.press(cx, "space");
@@ -40,7 +40,7 @@ fn shows_homes_places_in_quick_look_but_not_its_saved_searches(cx: &mut TestAppC
     assert_eq!(fake.quick_looked(), [(Switch, r"D:\b".into()), (Switch, r"D:\c".into())]);
     // A saved search is no file: the preview is left as it is.
     ui.press(cx, "down");
-    assert!(ui.read(cx, |v| crate::state::HomeKey::of(v.state.columns[0].focused.as_ref().unwrap()).is_search()));
+    assert!(ui.read(cx, |v| crate::state::HomeKey::of(v.front.state.columns[0].focused.as_ref().unwrap()).is_search()));
     ui.press(cx, "space");
     assert!(fake.quick_looked().is_empty());
     // Past the saved searches, on to a drive.
@@ -62,7 +62,7 @@ fn says_quick_look_is_not_running_only_from_space(cx: &mut TestAppContext) {
 fn shows_quick_look_from_the_space_an_ime_types(cx: &mut TestAppContext) {
     use QuickLookMessage::Toggle;
     let (fake, ui) = in_work(cx);
-    let id = ui.read(cx, |v| v.state.columns[2].id);
+    let id = ui.read(cx, |v| v.front.state.columns[2].id);
     fake.quick_looked();
     ui.input(cx, "　");
     assert_eq!(fake.quick_looked(), [(Toggle, r"D:\work\a.txt".into())]);
@@ -70,17 +70,17 @@ fn shows_quick_look_from_the_space_an_ime_types(cx: &mut TestAppContext) {
     assert_eq!(fake.quick_looked(), [(Toggle, r"D:\work\a.txt".into())]);
     // Nothing goes on in the field, which the keys are left out of.
     assert!(ui.columns_focused(cx));
-    assert!(ui.view.read_with(cx, |v, cx| v.narrow_fields.get(&id).is_none_or(|f| f.input.read(cx).value().is_empty())));
+    assert!(ui.view.read_with(cx, |v, cx| v.front.narrow_fields.get(&id).is_none_or(|f| f.input.read(cx).value().is_empty())));
 }
 
 #[gpui_kit::test]
 fn leaves_space_to_a_columns_field(cx: &mut TestAppContext) {
     let (fake, ui) = in_work(cx);
-    let id = ui.read(cx, |v| v.state.columns[2].id);
+    let id = ui.read(cx, |v| v.front.state.columns[2].id);
     ui.input(cx, "a");
     assert!(!ui.columns_focused(cx));
     fake.quick_looked();
     ui.press(cx, "space");
-    assert_eq!(ui.view.read_with(cx, |v, cx| v.narrow_fields[&id].input.read(cx).value().to_string()), "a ");
+    assert_eq!(ui.view.read_with(cx, |v, cx| v.front.narrow_fields[&id].input.read(cx).value().to_string()), "a ");
     assert!(fake.quick_looked().iter().all(|(m, _)| *m != QuickLookMessage::Toggle));
 }

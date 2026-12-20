@@ -80,7 +80,7 @@ fn a_tab_behind_takes_the_language_picked_meanwhile_in_its_fields(cx: &mut TestA
     let (_, ui) = in_work(cx);
     let placeholders = |ui: &Ui, cx: &mut TestAppContext| {
         ui.read_app(cx, |v, app| {
-            v.narrow_fields.values().map(|f| f.input.read(app).presentation().placeholder().to_string()).collect::<HashSet<_>>()
+            v.front.narrow_fields.values().map(|f| f.input.read(app).presentation().placeholder().to_string()).collect::<HashSet<_>>()
         })
     };
     assert_eq!(placeholders(&ui, cx), HashSet::from(["絞り込む".to_owned()]));
@@ -88,7 +88,7 @@ fn a_tab_behind_takes_the_language_picked_meanwhile_in_its_fields(cx: &mut TestA
     ui.press(cx, "ctrl-t");
     ui.act(cx, |window, cx| ui.view.update(cx, |v, cx| v.set_language(Language::English, window, cx)));
     ui.press(cx, "ctrl-tab");
-    assert_eq!(ui.read(cx, |v| v.state.columns.len()), 3);
+    assert_eq!(ui.read(cx, |v| v.front.state.columns.len()), 3);
     assert_eq!(placeholders(&ui, cx), HashSet::from(["Filter".to_owned()]));
 }
 

@@ -75,7 +75,7 @@ fn a_waiting_paste_pastes_the_copy_before_it_not_a_cut_asked_after(cx: &mut Test
     ui.view.update(cx, |v, cx| {
         v.copy(false, cx);
         v.paste(cx);
-        v.state.select(2, vec![r"D:\work\b.txt".into()]);
+        v.front.state.select(2, vec![r"D:\work\b.txt".into()]);
         v.copy(true, cx);
     });
     settle(cx);
@@ -102,7 +102,7 @@ fn picks_what_a_waiting_paste_pasted_in_the_tab_it_was_asked_in_not_the_one_in_f
     let asked = fake.operations.lock().unwrap().clone();
     assert_eq!((asked.len(), asked[0].destination.as_path()), (1, Path::new(r"D:\work")));
     // The tab in front is left as it was, and stays in front.
-    assert_eq!(ui.read(cx, |v| (v.current_tab() != asked_in, v.state.columns.len())), (true, 1));
+    assert_eq!(ui.read(cx, |v| (v.current_tab() != asked_in, v.front.state.columns.len())), (true, 1));
     ui.press(cx, "ctrl-tab");
     assert_eq!(ui.read(cx, |v| v.current_tab()), asked_in);
     assert_eq!(ui.selected(cx, 2), [r"D:\work\a.txt - コピー"]);
@@ -153,7 +153,7 @@ fn follows_a_rename_to_the_name_the_shell_gave_not_the_one_asked(cx: &mut TestAp
     assert_eq!(ui.read(cx, |v| v.stored.settings().favorites.clone()), [Favorite::new(r"D:\job (2)")]);
     // It stays picked, and its column open, under that name.
     assert_eq!(ui.selected(cx, 1), [r"D:\job (2)"]);
-    assert_eq!(ui.read(cx, |v| text(&v.state.columns[2].path)), r"D:\job (2)");
+    assert_eq!(ui.read(cx, |v| text(&v.front.state.columns[2].path)), r"D:\job (2)");
     let item = ui.ops(cx, |o| o.history.entries[0].items[0].clone());
     assert_eq!((text(&item.path), item.from.as_deref().map(text)), (r"D:\job (2)".into(), Some(r"D:\work".into())));
 }
@@ -330,7 +330,7 @@ fn makes_a_folder_and_picks_it(cx: &mut TestAppContext) {
     ui.press(cx, "ctrl-shift-n");
     ui.click(cx, "submit-name");
     assert_eq!(ui.selected(cx, 2), [r"D:\work\新しいフォルダー"]);
-    assert_eq!(ui.read(cx, |v| v.state.columns.last().unwrap().path.to_str().unwrap().to_owned()), r"D:\work\新しいフォルダー");
+    assert_eq!(ui.read(cx, |v| v.front.state.columns.last().unwrap().path.to_str().unwrap().to_owned()), r"D:\work\新しいフォルダー");
 }
 
 #[gpui_kit::test]
@@ -355,7 +355,7 @@ fn sends_to_the_bin_the_item_picked_not_another_that_shows_alike(cx: &mut TestAp
     ui.click(cx, row(r"D:\work"));
     // Each row is its own, though both show alike.
     ui.click(cx, row(&odd));
-    assert_eq!(ui.read(cx, |v| v.state.columns[2].selected.clone()), std::slice::from_ref(&odd));
+    assert_eq!(ui.read(cx, |v| v.front.state.columns[2].selected.clone()), std::slice::from_ref(&odd));
     // Its name sent back as shown is no change, not a rename to what stood in for it.
     ui.press(cx, "f2");
     ui.click(cx, "submit-name");
@@ -460,7 +460,7 @@ fn tells_of_a_failed_operation_and_opens_it_in_the_history(cx: &mut TestAppConte
 #[gpui_kit::test]
 fn shows_a_folder_columns_own_folder_in_explorer_from_its_empty_space(cx: &mut TestAppContext) {
     let (fake, ui) = in_work(cx);
-    let work = ui.read(cx, |v| v.state.columns[2].id);
+    let work = ui.read(cx, |v| v.front.state.columns[2].id);
     ui.act(cx, |window, cx| window.right_click(("column", work), cx));
     settle(cx);
     let explorer = |ui: &Ui, cx: &mut TestAppContext| ui.read_app(cx, |v, app| v.menu_lines(app)[2].off);
@@ -470,8 +470,8 @@ fn shows_a_folder_columns_own_folder_in_explorer_from_its_empty_space(cx: &mut T
     // The results stand in no folder: it is off, and says why.
     ui.press(cx, "ctrl-f");
     ui.input(cx, "a");
-    assert_eq!(ui.read(cx, |v| v.state.columns[1].kind), crate::state::Kind::Search);
-    let results = ui.read(cx, |v| v.state.columns[1].id);
+    assert_eq!(ui.read(cx, |v| v.front.state.columns[1].kind), crate::state::Kind::Search);
+    let results = ui.read(cx, |v| v.front.state.columns[1].id);
     ui.act(cx, |window, cx| window.right_click(("column", results), cx));
     settle(cx);
     assert_eq!(explorer(&ui, cx), Some(crate::ops::needs_folder()));

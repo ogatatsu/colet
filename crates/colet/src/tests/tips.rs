@@ -14,7 +14,7 @@ fn long_and_short(cx: &mut TestAppContext) -> Ui {
     ui.click(cx, row(r"D:\"));
     ui.press(cx, "right");
     ui.press(cx, "right");
-    assert_eq!(ui.read(cx, |v| v.state.columns.last().unwrap().path.to_str().unwrap().to_owned()), r"D:\work");
+    assert_eq!(ui.read(cx, |v| v.front.state.columns.last().unwrap().path.to_str().unwrap().to_owned()), r"D:\work");
     ui
 }
 

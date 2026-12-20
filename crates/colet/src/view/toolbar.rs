@@ -11,7 +11,7 @@ impl Colet {
 
     pub(super) fn render_toolbar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = cx.palette();
-        let (back, forward) = (self.state.can_go_back(), self.state.can_go_forward());
+        let (back, forward) = (self.front.state.can_go_back(), self.front.state.can_go_forward());
         let filter_button = self.filter_button(window, cx);
         let search_box = self.render_search_box(window, cx);
         let address = self.render_address(window, cx);

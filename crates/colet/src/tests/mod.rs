@@ -630,11 +630,11 @@ impl Ui {
     }
 
     fn selected(&self, cx: &mut TestAppContext, index: usize) -> Vec<String> {
-        self.read(cx, |v| texts(&v.state.columns[index].selected))
+        self.read(cx, |v| texts(&v.front.state.columns[index].selected))
     }
 
     fn active(&self, cx: &mut TestAppContext) -> usize {
-        self.read(cx, |v| v.state.active)
+        self.read(cx, |v| v.front.state.active)
     }
 
     fn home_focused(&self, cx: &mut TestAppContext) -> bool {
@@ -696,7 +696,7 @@ impl Ui {
 
 /// The crumb of the column at `index` as it stands now: crumbs are known by their column's id.
 fn crumb(ui: &Ui, cx: &mut TestAppContext, index: usize) -> ElementId {
-    ("crumb", ui.read(cx, |v| v.state.columns[index].id)).into()
+    ("crumb", ui.read(cx, |v| v.front.state.columns[index].id)).into()
 }
 
 fn row(path: impl AsRef<Path>) -> ElementId {
@@ -732,7 +732,7 @@ fn rest(ui: &Ui, cx: &mut TestAppContext) {
         std::thread::sleep(Duration::from_millis(16));
         ui.act(cx, |_, _| ());
         settle(cx);
-        if ui.read(cx, |v| v.scrolls.sideways.slide.is_none()) {
+        if ui.read(cx, |v| v.front.scrolls.sideways.slide.is_none()) {
             break;
         }
     }
@@ -741,7 +741,7 @@ fn rest(ui: &Ui, cx: &mut TestAppContext) {
 /// How far the columns' view reaches past the last column, as the frame drawn now shows it: none when
 /// it is flush with the right edge.
 fn room_past_last(ui: &Ui, cx: &mut TestAppContext) -> f32 {
-    let last = ui.read(cx, |v| v.state.columns.last().unwrap().id);
+    let last = ui.read(cx, |v| v.front.state.columns.last().unwrap().id);
     ui.act(cx, |window, _| room_past(window, last))
 }
 
@@ -765,13 +765,13 @@ fn folded_deep(cx: &mut TestAppContext) -> Ui {
     ui.input(cx, "zeta");
     ui.click(cx, row(&deep.path));
     rest(&ui, cx);
-    assert_eq!(ui.read(cx, |v| v.state.folded_away()), 4);
+    assert_eq!(ui.read(cx, |v| v.front.state.folded_away()), 4);
     ui
 }
 
 /// Where column `index` starts and ends on screen.
 fn column_edges(ui: &Ui, cx: &mut TestAppContext, index: usize) -> (f32, f32) {
-    let id = ui.read(cx, |v| v.state.columns[index].id);
+    let id = ui.read(cx, |v| v.front.state.columns[index].id);
     ui.act(cx, |window, _| {
         let bounds = window.find(("column", id)).bounds();
         (f32::from(bounds.left()), f32::from(bounds.right()))
@@ -793,7 +793,7 @@ fn in_work(cx: &mut TestAppContext) -> (Arc<Fake>, Ui) {
     ui.press(cx, "right");
     ui.press(cx, "down");
     ui.press(cx, "right");
-    assert_eq!(ui.read(cx, |v| v.state.columns[2].path.to_str().unwrap().to_owned()), r"D:\work");
+    assert_eq!(ui.read(cx, |v| v.front.state.columns[2].path.to_str().unwrap().to_owned()), r"D:\work");
     assert_eq!(ui.selected(cx, 2), [r"D:\work\a.txt"]);
     (fake, ui)
 }

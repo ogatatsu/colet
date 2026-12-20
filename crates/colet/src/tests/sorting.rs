@@ -6,13 +6,13 @@ fn sorts_the_results_from_their_menu_reloading_them(cx: &mut TestAppContext) {
     let fake = Arc::new(Fake::default().with_results(vec![file(r"D:\x.txt")]));
     let ui = open(cx, fake.clone());
     ui.input(cx, "x");
-    let results = ui.read(cx, |v| v.state.columns[1].id);
+    let results = ui.read(cx, |v| v.front.state.columns[1].id);
     rest(&ui, cx);
     let before = fake.queries().len();
     ui.click(cx, ("column-sort", results));
     ui.click(cx, "サイズ");
     let size = Order { by: Sort::Size, descending: false, ..Order::default() };
-    assert_eq!(ui.read(cx, |v| v.state.search_order), size);
+    assert_eq!(ui.read(cx, |v| v.front.state.search_order), size);
     assert_eq!(fake.queries().len(), before + 1);
     assert_eq!(ui.read(cx, |v| v.column_sort_open()), None);
 }
@@ -23,15 +23,15 @@ fn turns_the_results_round_from_their_menu_and_keeps_it_for_another_sort(cx: &mu
     let ui = open(cx, fake.clone());
     ui.input(cx, "x");
     rest(&ui, cx);
-    let results = ui.read(cx, |v| v.state.columns[1].id);
+    let results = ui.read(cx, |v| v.front.state.columns[1].id);
     let before = fake.queries().len();
     ui.click(cx, ("column-sort", results));
     ui.click(cx, "降順");
-    assert_eq!(ui.read(cx, |v| v.state.search_order), Order { by: Sort::Name, descending: true, ..Order::default() });
+    assert_eq!(ui.read(cx, |v| v.front.state.search_order), Order { by: Sort::Name, descending: true, ..Order::default() });
     assert_eq!(fake.queries().len(), before + 1);
     ui.click(cx, ("column-sort", results));
     ui.click(cx, "更新日時");
-    assert_eq!(ui.read(cx, |v| v.state.search_order), Order { by: Sort::Modified, descending: true, ..Order::default() });
+    assert_eq!(ui.read(cx, |v| v.front.state.search_order), Order { by: Sort::Modified, descending: true, ..Order::default() });
     // Picking the way it already runs loads nothing again.
     ui.click(cx, ("column-sort", results));
     ui.click(cx, "降順");
@@ -41,7 +41,7 @@ fn turns_the_results_round_from_their_menu_and_keeps_it_for_another_sort(cx: &mu
 #[gpui_kit::test]
 fn mixes_one_folders_items_apart_from_the_default_and_keeps_it_by_its_headings(cx: &mut TestAppContext) {
     let (fake, ui) = in_work(cx);
-    let work = ui.read(cx, |v| v.state.columns[2].id);
+    let work = ui.read(cx, |v| v.front.state.columns[2].id);
     ui.click(cx, ("column-sort", work));
     ui.click(cx, "folders-first");
     let mixed = Order { folders_first: false, ..Order::default() };
@@ -61,7 +61,7 @@ fn mixes_one_folders_items_apart_from_the_default_and_keeps_it_by_its_headings(c
 #[gpui_kit::test]
 fn picks_a_columns_order_by_keys(cx: &mut TestAppContext) {
     let (fake, ui) = in_work(cx);
-    let work = ui.read(cx, |v| v.state.columns[2].id);
+    let work = ui.read(cx, |v| v.front.state.columns[2].id);
     ui.click(cx, ("column-sort", work));
     ui.press(cx, "down");
     ui.press(cx, "down");
@@ -74,7 +74,7 @@ fn picks_a_columns_order_by_keys(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn sorts_one_folder_by_its_headings_apart_from_the_default(cx: &mut TestAppContext) {
     let (fake, ui) = in_work(cx);
-    let work = ui.read(cx, |v| v.state.columns[2].id);
+    let work = ui.read(cx, |v| v.front.state.columns[2].id);
     let (root, before) = (listings_of(&fake, r"D:\"), fake.sort_saves.load(Ordering::Relaxed));
     // A size or a time starts from the largest; the same heading again turns it round.
     ui.click(cx, ("sort-by-size", work));
@@ -99,7 +99,7 @@ fn sorts_one_folder_by_its_headings_apart_from_the_default(cx: &mut TestAppConte
 #[gpui_kit::test]
 fn gives_a_folder_its_own_order_from_its_button_and_takes_it_back(cx: &mut TestAppContext) {
     let (fake, ui) = in_work(cx);
-    let work = ui.read(cx, |v| v.state.columns[2].id);
+    let work = ui.read(cx, |v| v.front.state.columns[2].id);
     ui.click(cx, ("column-sort", work));
     assert_eq!(ui.read(cx, |v| v.column_sort_open()), Some(work));
     // Back to the default is off while it follows it.
@@ -141,13 +141,13 @@ fn keeps_the_search_results_order_for_the_next_search_in_the_tab(cx: &mut TestAp
     let fake = Arc::new(Fake::default().with_results(vec![file(r"D:\x.txt")]));
     let ui = open(cx, fake.clone());
     ui.input(cx, "x");
-    let results = ui.read(cx, |v| v.state.columns[1].id);
+    let results = ui.read(cx, |v| v.front.state.columns[1].id);
     let before = fake.queries().len();
     ui.click(cx, ("sort-by-modified", results));
     let modified = Order { by: Sort::Modified, descending: true, ..Order::default() };
     assert_eq!(fake.queries().len(), before + 1);
     assert_eq!(fake.orders.lock().unwrap().last(), Some(&modified));
-    assert_eq!(ui.read(cx, |v| v.state.search_order), modified);
+    assert_eq!(ui.read(cx, |v| v.front.state.search_order), modified);
     // Another search goes the same way.
     ui.input(cx, "y");
     assert_eq!(fake.orders.lock().unwrap().last(), Some(&modified));
@@ -159,12 +159,12 @@ fn sorts_only_the_search_results_by_location_from_a_first_then_turned_round(cx: 
     let ui = open(cx, fake.clone());
     ui.input(cx, "x");
     rest(&ui, cx);
-    let results = ui.read(cx, |v| v.state.columns[1].id);
+    let results = ui.read(cx, |v| v.front.state.columns[1].id);
     // A location starts from A, as a name does; the heading again turns it round.
     ui.click(cx, ("sort-by-location", results));
     let location = Order { by: Sort::Location, ..Order::default() };
     assert_eq!(fake.orders.lock().unwrap().last(), Some(&location));
-    assert_eq!(ui.read(cx, |v| v.state.search_order), location);
+    assert_eq!(ui.read(cx, |v| v.front.state.search_order), location);
     ui.click(cx, ("sort-by-location", results));
     assert_eq!(fake.orders.lock().unwrap().last(), Some(&Order { descending: true, ..location }));
     // Their menu offers it.
@@ -179,7 +179,7 @@ fn sorts_only_the_search_results_by_location_from_a_first_then_turned_round(cx: 
 #[gpui_kit::test]
 fn leaves_location_out_of_a_folders_headings_and_menu(cx: &mut TestAppContext) {
     let (_, ui) = in_work(cx);
-    let work = ui.read(cx, |v| v.state.columns[2].id);
+    let work = ui.read(cx, |v| v.front.state.columns[2].id);
     assert!(ui.act(cx, |window, _| window.try_find(("sort-by-location", work)).is_none()));
     ui.click(cx, ("column-sort", work));
     assert_eq!(ui.read(cx, |v| v.column_sort_open()), Some(work));
@@ -189,7 +189,7 @@ fn leaves_location_out_of_a_folders_headings_and_menu(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn opens_a_columns_order_from_its_button_by_keys(cx: &mut TestAppContext) {
     let (_, ui) = in_work(cx);
-    let work = ui.read(cx, |v| v.state.columns[2].id);
+    let work = ui.read(cx, |v| v.front.state.columns[2].id);
     ui.tab_to(cx, ("column-sort", work));
     ui.press(cx, "enter");
     assert_eq!(ui.read(cx, |v| v.column_sort_open()), Some(work));
@@ -214,7 +214,7 @@ fn never_writes_over_column_orders_it_could_not_read(cx: &mut TestAppContext) {
     };
     assert!(ui.toasts(cx).iter().any(|t| t.contains("カラムの並び順を読み込めません")), "{:?}", ui.toasts(cx));
     ui.click(cx, row(r"D:\"));
-    let root = ui.read(cx, |v| v.state.columns[1].id);
+    let root = ui.read(cx, |v| v.front.state.columns[1].id);
     ui.click(cx, ("sort-by-size", root));
     settle(cx);
     assert_eq!(listed_in(&fake, r"D:\"), Some(Order { by: Sort::Size, descending: true, ..Order::default() }));
@@ -226,16 +226,16 @@ fn keeps_each_tabs_search_results_order_its_own_and_with_the_way_back(cx: &mut T
     let fake = Arc::new(Fake::default().with_results(vec![file(r"D:\x.txt")]));
     let ui = open(cx, fake.clone());
     ui.input(cx, "x");
-    let results = ui.read(cx, |v| v.state.columns[1].id);
+    let results = ui.read(cx, |v| v.front.state.columns[1].id);
     ui.click(cx, ("sort-by-modified", results));
     let modified = Order { by: Sort::Modified, descending: true, ..Order::default() };
     // A new tab searches in the default order, leaving the first tab's be.
     ui.press(cx, "ctrl-t");
     ui.input(cx, "y");
     assert_eq!(fake.orders.lock().unwrap().last(), Some(&Order::default()));
-    assert_eq!(ui.read(cx, |v| v.state.search_order), Order::default());
+    assert_eq!(ui.read(cx, |v| v.front.state.search_order), Order::default());
     ui.press(cx, "ctrl-tab");
-    assert_eq!(ui.read(cx, |v| (v.state.query.clone(), v.state.search_order)), ("x".into(), modified));
+    assert_eq!(ui.read(cx, |v| (v.front.state.query.clone(), v.front.state.search_order)), ("x".into(), modified));
     // Kept with the tab between starts.
     settle(cx);
     let kept = fake.settings.lock().unwrap().tabs.iter().map(|t| t.place.search_order).collect::<Vec<_>>();
@@ -248,19 +248,19 @@ fn saves_a_search_with_its_order_and_runs_it_in_that_order(cx: &mut TestAppConte
     let ui = open(cx, fake.clone());
     ui.input(cx, "x");
     rest(&ui, cx);
-    let results = ui.read(cx, |v| v.state.columns[1].id);
+    let results = ui.read(cx, |v| v.front.state.columns[1].id);
     ui.click(cx, ("sort-by-size", results));
     let size = Order { by: Sort::Size, descending: true, ..Order::default() };
     ui.click(cx, ("star", results));
     assert_eq!(fake.settings.lock().unwrap().saved_searches.iter().map(|s| s.order).collect::<Vec<_>>(), [size]);
     // Sorted another way, it is a search not saved.
     ui.click(cx, ("sort-by-size", results));
-    let kept = ui.read(cx, |v| v.stored.settings().saved("x", None, None, v.state.search_order).is_some());
+    let kept = ui.read(cx, |v| v.stored.settings().saved("x", None, None, v.front.state.search_order).is_some());
     assert!(!kept);
     // Run from home, it lists in its own order again.
     ui.press(cx, "escape");
     ui.click(cx, row(HomeKey::search("x", None, None, size).key()));
-    assert_eq!(ui.read(cx, |v| v.state.search_order), size);
+    assert_eq!(ui.read(cx, |v| v.front.state.search_order), size);
     assert_eq!(fake.orders.lock().unwrap().last(), Some(&size));
 }
 
@@ -280,7 +280,7 @@ fn changes_a_saved_searchs_order_in_its_dialog(cx: &mut TestAppContext) {
     let order = Order { by: Sort::Modified, descending: true, folders_first: false };
     assert_eq!(fake.settings.lock().unwrap().saved_searches.iter().map(|s| s.order).collect::<Vec<_>>(), [order]);
     // The results showing stay as they were.
-    assert_eq!(ui.read(cx, |v| v.state.search_order), Order::default());
+    assert_eq!(ui.read(cx, |v| v.front.state.search_order), Order::default());
 }
 
 /// The sizes stand flush right under their heading, as Explorer has them, so they compare by their length;
@@ -299,7 +299,7 @@ fn lines_the_sizes_up_on_the_right_and_the_dates_on_the_left(cx: &mut TestAppCon
     ui.click(cx, row(r"D:\"));
     ui.press(cx, "right");
     ui.press(cx, "right");
-    let work = ui.read(cx, |v| v.state.columns[2].id);
+    let work = ui.read(cx, |v| v.front.state.columns[2].id);
     // By size, so its heading carries the arrow.
     ui.click(cx, ("sort-by-size", work));
     let drawn = |cx: &mut TestAppContext, id: ElementId| ui.act(cx, |window, _| window.find(id).bounds());

@@ -27,10 +27,10 @@ impl Colet {
     /// A menu keeps the column it opened on even if another column takes its place in the chain.
     pub(super) fn action_column(&self) -> Option<&Column> {
         let index = match self.menu() {
-            Some(menu) => self.state.index_of(menu.column)?,
-            None => self.state.active,
+            Some(menu) => self.front.state.index_of(menu.column)?,
+            None => self.front.state.active,
         };
-        self.state.columns.get(index)
+        self.front.state.columns.get(index)
     }
 
     /// What the file actions work on: the selection shown, or while the menu is open, what it was opened on.

@@ -299,7 +299,7 @@ impl Colet {
     /// The favorite the star and Ctrl+D of the folder column `id` keep: its folder, narrowed as it is now;
     /// none if the column has closed since.
     pub fn favorite_key_of(&self, id: ColumnId) -> Option<PathBuf> {
-        let c = &self.state.columns[self.state.index_of(id)?];
+        let c = &self.front.state.columns[self.front.state.index_of(id)?];
         Some(HomeKey::favorite(&c.path, c.narrowing().as_deref()).key())
     }
 
@@ -317,7 +317,7 @@ impl Colet {
 
     /// The pointer moved in a drag in home, with home's list drawn at `list`.
     pub fn drag_home(&mut self, at: Point<Pixels>, list: Bounds<Pixels>, cx: &mut Context<Self>) {
-        let (scroll, scale) = (self.scrolls.home.clone(), self.scale());
+        let (scroll, scale) = (self.front.scrolls.home.clone(), self.scale());
         self.home_drag.update(cx, |dragging, cx| dragging.drag_to(at, list, &scroll, scale, cx));
     }
 
@@ -370,14 +370,15 @@ impl Colet {
     /// The search showing, as the results' star and Ctrl+D keep it: its query, its filter, what its
     /// results are narrowed to now, and their order.
     pub fn toggle_saved_current(&mut self, cx: &mut Context<Self>) {
-        let (query, filter, narrow) = (self.state.query.clone(), self.state.search_filter.clone(), self.state.search_narrowing());
-        self.toggle_saved(&query, filter, narrow, self.state.search_order, cx);
+        let (query, filter, narrow) =
+            (self.front.state.query.clone(), self.front.state.search_filter.clone(), self.front.state.search_narrowing());
+        self.toggle_saved(&query, filter, narrow, self.front.state.search_order, cx);
     }
 
     /// Ctrl+D saves what the active column shows: the search (from its field too), or the folder, each
     /// narrowed as it is.
     pub fn save_current(&mut self, window: &Window, cx: &mut Context<Self>) {
-        let active = &self.state.columns[self.state.active];
+        let active = &self.front.state.columns[self.front.state.active];
         if self.search_has_keys(window, cx) || active.kind == Kind::Search {
             self.toggle_saved_current(cx);
         } else if active.kind == Kind::Folder

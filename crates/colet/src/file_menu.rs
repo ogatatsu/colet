@@ -102,13 +102,13 @@ impl Colet {
         if self.overlays.has_dialog() {
             return;
         }
-        let Some(index) = self.state.index_of(column) else { return };
-        let c = &self.state.columns[index];
+        let Some(index) = self.front.state.index_of(column) else { return };
+        let c = &self.front.state.columns[index];
         // Home has nothing to offer but on its rows.
         if c.kind == Kind::Home && paths.as_ref().map_or_else(|| c.shown_selected().is_empty(), Vec::is_empty) {
             return;
         }
-        self.state.set_active(index);
+        self.front.state.set_active(index);
         self.active_focus().focus(window, cx);
         let scale = window.scale_factor();
         let mut point = windows::Win32::Foundation::POINT { x: (f32::from(at.x) * scale) as i32, y: (f32::from(at.y) * scale) as i32 };
@@ -127,7 +127,7 @@ impl Colet {
         }
         let reasons = self.reasons(cx);
         let picked = self.picked();
-        if self.menu().and_then(|m| self.state.index_of(m.column)).is_some_and(|i| self.state.columns[i].kind == Kind::Home) {
+        if self.menu().and_then(|m| self.front.state.index_of(m.column)).is_some_and(|i| self.front.state.columns[i].kind == Kind::Home) {
             return self.home_lines(&picked, &reasons);
         }
         let entries = self.picked_entries();
@@ -236,7 +236,7 @@ impl Colet {
         match command {
             FileCommand::Open => self.open_picked(window, cx),
             FileCommand::OpenInTab(path) => {
-                let column = self.state.active_id();
+                let column = self.front.state.active_id();
                 self.open_in_tab(column, &path, cx);
             }
             FileCommand::Explorer => self.reveal_in_explorer(cx),

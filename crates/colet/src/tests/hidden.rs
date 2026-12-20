@@ -10,7 +10,7 @@ fn with_hidden() -> Arc<Fake> {
 }
 
 fn listed(ui: &Ui, cx: &mut TestAppContext) -> Vec<String> {
-    ui.read(cx, |v| v.state.columns[1].entries.iter().map(|e| text(&e.path)).collect())
+    ui.read(cx, |v| v.front.state.columns[1].entries.iter().map(|e| text(&e.path)).collect())
 }
 
 #[gpui_kit::test]

@@ -29,7 +29,7 @@ fn acts_from_the_menu_on_the_row_right_clicked_leaving_the_selection(cx: &mut Te
     assert_eq!(texts(&fake.clipboard.lock().unwrap().paths), [r"D:\work\c.txt"]);
     assert!(ui.read(cx, |v| v.menu().is_none()));
     // The Windows menu for the folder itself, from its empty space.
-    let work = ui.read(cx, |v| v.state.columns[2].id);
+    let work = ui.read(cx, |v| v.front.state.columns[2].id);
     ui.act(cx, |window, cx| window.right_click(("column", work), cx));
     settle(cx);
     ui.click(cx, "menu-windows");
@@ -58,7 +58,7 @@ fn acts_from_the_menu_on_the_row_right_clicked_over_the_selection_or_none(cx: &m
     assert_eq!(ui.selected(cx, 2), [r"D:\work\a.txt"]);
     // Nothing selected in the column: the commands are on all the same.
     ui.view.update(cx, |v, cx| {
-        v.state.columns[2].selected.clear();
+        v.front.state.columns[2].selected.clear();
         cx.notify();
     });
     settle(cx);
@@ -73,7 +73,7 @@ fn acts_from_the_menu_on_the_row_right_clicked_over_the_selection_or_none(cx: &m
 #[gpui_kit::test]
 fn copies_the_path_of_a_folder_column_and_opens_it_in_a_tab_from_its_empty_space(cx: &mut TestAppContext) {
     let (fake, ui) = in_work(cx);
-    let work = ui.read(cx, |v| v.state.columns[2].id);
+    let work = ui.read(cx, |v| v.front.state.columns[2].id);
     let empty_space = |cx: &mut TestAppContext| {
         ui.act(cx, |window, cx| window.right_click(("column", work), cx));
         settle(cx);
@@ -86,7 +86,7 @@ fn copies_the_path_of_a_folder_column_and_opens_it_in_a_tab_from_its_empty_space
     assert_eq!(*fake.text.lock().unwrap(), r"D:\work");
     // Narrowed, it opens so in a tab of its own, behind this one.
     ui.view.update(cx, |v, cx| {
-        v.state.set_narrowing(2, Some("b"));
+        v.front.state.set_narrowing(2, Some("b"));
         cx.notify();
     });
     empty_space(cx);
@@ -94,10 +94,10 @@ fn copies_the_path_of_a_folder_column_and_opens_it_in_a_tab_from_its_empty_space
     assert_eq!(ui.read(cx, |v| (v.tabs.len(), v.tabs.current())), (2, 0));
     ui.press(cx, "ctrl-tab");
     settle(cx);
-    let last = ui.read(cx, |v| v.state.columns.last().map(|c| (text(&c.path), c.narrow.as_ref().map(|f| f.text().to_owned()))));
+    let last = ui.read(cx, |v| v.front.state.columns.last().map(|c| (text(&c.path), c.narrow.as_ref().map(|f| f.text().to_owned()))));
     assert_eq!(last, Some((r"D:\work".to_owned(), Some("b".to_owned()))));
     assert_eq!(
-        ui.read(cx, |v| v.state.columns.last().unwrap().entries.iter().map(|e| text(&e.path)).collect::<Vec<_>>()),
+        ui.read(cx, |v| v.front.state.columns.last().unwrap().entries.iter().map(|e| text(&e.path)).collect::<Vec<_>>()),
         [r"D:\work\b.txt"]
     );
 }
@@ -106,14 +106,14 @@ fn copies_the_path_of_a_folder_column_and_opens_it_in_a_tab_from_its_empty_space
 fn copies_the_path_of_a_folder_column_and_opens_it_in_a_tab_by_keys_with_nothing_picked(cx: &mut TestAppContext) {
     let (fake, ui) = in_work(cx);
     ui.view.update(cx, |v, cx| {
-        let c = &mut v.state.columns[2];
+        let c = &mut v.front.state.columns[2];
         c.selected.clear();
         c.focused = None;
         c.highlight = None;
         cx.notify();
     });
     settle(cx);
-    assert_eq!(ui.read(cx, |v| v.state.active), 2);
+    assert_eq!(ui.read(cx, |v| v.front.state.active), 2);
     assert_eq!(ui.read_app(cx, |v, app| v.reasons(app).copy_path), None);
     ui.press(cx, "ctrl-shift-c");
     settle(cx);
@@ -121,7 +121,7 @@ fn copies_the_path_of_a_folder_column_and_opens_it_in_a_tab_by_keys_with_nothing
     ui.press(cx, "ctrl-enter");
     ui.press(cx, "ctrl-tab");
     settle(cx);
-    assert_eq!(ui.read(cx, |v| v.state.columns.last().map(|c| text(&c.path))), Some(r"D:\work".to_owned()));
+    assert_eq!(ui.read(cx, |v| v.front.state.columns.last().map(|c| text(&c.path))), Some(r"D:\work".to_owned()));
 }
 
 #[gpui_kit::test]
@@ -175,7 +175,7 @@ fn offers_what_send_to_holds_once_read_and_only_for_something_picked(cx: &mut Te
     assert_eq!(send_lines(&ui, cx), (true, vec!["圧縮 (zip 形式) フォルダー".to_owned(), "USB".to_owned()]));
     ui.press(cx, "escape");
     // From the folder's empty space, nothing is sent.
-    let work = ui.read(cx, |v| v.state.columns[2].id);
+    let work = ui.read(cx, |v| v.front.state.columns[2].id);
     ui.act(cx, |window, cx| window.right_click(("column", work), cx));
     settle(cx);
     assert!(!send_lines(&ui, cx).0);
@@ -185,7 +185,7 @@ fn offers_what_send_to_holds_once_read_and_only_for_something_picked(cx: &mut Te
 fn opens_nothing_beside_send_to_pointed_at_while_it_is_off(cx: &mut TestAppContext) {
     let (fake, ui) = in_work(cx);
     send_targets(&fake);
-    let work = ui.read(cx, |v| v.state.columns[2].id);
+    let work = ui.read(cx, |v| v.front.state.columns[2].id);
     ui.act(cx, |window, cx| window.right_click(("column", work), cx));
     settle(cx);
     assert!(!send_lines(&ui, cx).0);
@@ -323,8 +323,8 @@ fn drops_the_menu_keys_menu_from_under_the_focused_row_or_else_the_heading(cx: &
     ui.press(cx, "up");
     ui.press(cx, "right");
     let other = ui.read(cx, |v| {
-        assert_eq!(v.state.columns[v.state.active].path, Path::new(r"D:\other"));
-        v.state.columns[v.state.active].id
+        assert_eq!(v.front.state.columns[v.front.state.active].path, Path::new(r"D:\other"));
+        v.front.state.columns[v.front.state.active].id
     });
     let heading = drawn(cx, ("head", other).into());
     ui.press(cx, "menu");
@@ -341,7 +341,7 @@ fn closes_the_menu_and_returns_the_keys_when_its_column_vanishes(cx: &mut TestAp
     ui.folders_changed(cx, Changes::Paths(HashSet::from([r"D:\".into(), r"D:\work".into()])));
     settle(cx);
     ui.act(cx, |_, _| ());
-    assert_eq!(ui.read(cx, |v| v.state.columns.len()), 2);
+    assert_eq!(ui.read(cx, |v| v.front.state.columns.len()), 2);
     assert!(ui.read(cx, |v| v.menu().is_none()));
     assert!(ui.columns_focused(cx));
     assert!(fake.menus.lock().unwrap().is_empty());
@@ -352,7 +352,7 @@ fn dismisses_a_removed_columns_menu_before_another_frame(cx: &mut TestAppContext
     let (_, ui) = in_work(cx);
     ui.press(cx, "shift-f10");
     ui.view.update(cx, |v, cx| {
-        v.state.select(1, vec![r"D:\other".into()]);
+        v.front.state.select(1, vec![r"D:\other".into()]);
         v.changed(cx);
         assert!(v.menu().is_none());
     });
@@ -365,7 +365,7 @@ fn dismissing_a_removed_columns_menu_keeps_focus_given_to_a_field(cx: &mut TestA
     ui.press(cx, "shift-f10");
     ui.act(cx, |window, cx| {
         ui.view.update(cx, |v, cx| {
-            v.state.select(1, vec![r"D:\other".into()]);
+            v.front.state.select(1, vec![r"D:\other".into()]);
             v.changed(cx);
             v.focus_search(window, cx);
         })
@@ -384,8 +384,8 @@ fn refuses_a_stale_menu_even_when_another_column_takes_its_index(cx: &mut TestAp
     ui.act(cx, |window, cx| {
         ui.view.update(cx, |v, cx| {
             let column = v.menu().unwrap().column;
-            v.state.select(1, vec![r"D:\other".into()]);
-            assert_ne!(v.state.columns[2].id, column);
+            v.front.state.select(1, vec![r"D:\other".into()]);
+            assert_ne!(v.front.state.columns[2].id, column);
             v.show_shell_menu(window, cx);
         })
     });
@@ -522,7 +522,7 @@ fn takes_the_keys_into_a_field_right_clicked_from_elsewhere_with_what_it_had_pic
 #[gpui_kit::test]
 fn keeps_the_keys_in_the_menu_from_a_row_or_the_folder_s_empty_space(cx: &mut TestAppContext) {
     let (_, ui) = in_work(cx);
-    let work = ui.read(cx, |v| v.state.columns[2].id);
+    let work = ui.read(cx, |v| v.front.state.columns[2].id);
     for target in [row(r"D:\work\c.txt"), ElementId::from(("column", work))] {
         ui.act(cx, |window, cx| window.right_click(target.clone(), cx));
         settle(cx);
@@ -530,7 +530,7 @@ fn keeps_the_keys_in_the_menu_from_a_row_or_the_folder_s_empty_space(cx: &mut Te
         assert!(ui.act(cx, |window, cx| view.read(cx).overlays.menu_has_keys(window, cx)));
         // What is typed over the menu goes nowhere, not on in the column's field.
         ui.input(cx, "b");
-        let typed = ui.view.read_with(cx, |v, cx| v.narrow_fields.get(&work).map(|f| f.input.read(cx).value().to_string()));
+        let typed = ui.view.read_with(cx, |v, cx| v.front.narrow_fields.get(&work).map(|f| f.input.read(cx).value().to_string()));
         assert_eq!(typed.unwrap_or_default(), "");
         assert!(ui.read(cx, |v| v.menu().is_some()));
         ui.press(cx, "escape");
@@ -542,7 +542,7 @@ fn keeps_the_keys_in_the_menu_from_a_row_or_the_folder_s_empty_space(cx: &mut Te
 #[gpui_kit::test]
 fn closes_the_menus_from_the_buttons_that_opened_them(cx: &mut TestAppContext) {
     let (_, ui) = in_work(cx);
-    let work = ui.read(cx, |v| v.state.columns[2].id);
+    let work = ui.read(cx, |v| v.front.state.columns[2].id);
     ui.press_and_release(cx, ("column-sort", work));
     assert_eq!(ui.read(cx, |v| v.column_sort_open()), Some(work));
     ui.press_and_release(cx, ("column-sort", work));
@@ -576,7 +576,7 @@ fn drops_each_menu_just_under_its_button(cx: &mut TestAppContext) {
         }
     };
     let (_, ui) = in_work(cx);
-    let work = ui.read(cx, |v| v.state.columns[2].id);
+    let work = ui.read(cx, |v| v.front.state.columns[2].id);
     ui.press_and_release(cx, ("column-sort", work));
     under(&ui, cx, ("column-sort", work).into(), "column-sort-menu", false);
     ui.press(cx, "escape");
@@ -607,7 +607,7 @@ fn drops_each_menu_just_under_its_button(cx: &mut TestAppContext) {
 fn holds_each_menu_s_button_pressed_while_its_menu_is_open(cx: &mut TestAppContext) {
     let expanded = |ui: &Ui, cx: &mut TestAppContext, button: &ElementId| ui.act(cx, |window, _| window.find(button.clone()).expanded());
     let (_, ui) = in_work(cx);
-    let work = ui.read(cx, |v| v.state.columns[2].id);
+    let work = ui.read(cx, |v| v.front.state.columns[2].id);
     for button in [ElementId::from(("column-sort", work)), "search-filter".into(), "history-button".into()] {
         assert_eq!(expanded(&ui, cx, &button), Some(false), "{button:?} shut");
         ui.press_and_release(cx, button.clone());

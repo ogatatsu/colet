@@ -24,13 +24,13 @@ impl Colet {
     /// places are all known once the frame is laid out, so a crumb just added has its bar at once.
     fn crumb_bar(&self, cx: &App) -> Option<AnyElement> {
         let screen = self.on_screen();
-        let out = screen.hidden_left() || screen.hidden_right() || self.state.folded_away() > 0;
+        let out = screen.hidden_left() || screen.hidden_right() || self.front.state.folded_away() > 0;
         let Some(span) = screen.span.filter(|_| out) else {
             self.crumbs.bar.set(None);
             return None;
         };
         // The crumbs' ids by the columns' places on screen, read against their places once painted.
-        let ids: Vec<ColumnId> = self.state.columns.iter().skip(screen.first).map(|c| c.id).collect();
+        let ids: Vec<ColumnId> = self.front.state.columns.iter().skip(screen.first).map(|c| c.id).collect();
         let (bounds, bar) = (self.crumbs.bounds.clone(), self.crumbs.bar.clone());
         let color = cx.palette().border_strong;
         Some(
@@ -71,7 +71,8 @@ impl Colet {
     /// The crumbs of the trail: each folder column's. The search results have none: the search field beside
     /// it stands for them.
     pub(crate) fn trail(&self) -> Vec<Crumb> {
-        self.state
+        self.front
+            .state
             .columns
             .iter()
             .filter(|c| c.kind == Kind::Folder)
@@ -126,7 +127,7 @@ impl Colet {
             self.stop(Stop::Crumb(*id), cx);
         }
         let shown: Vec<Crumb> = crumbs[folded..].to_vec();
-        let active = self.state.columns.get(self.state.active).map(|c| c.id);
+        let active = self.front.state.columns.get(self.front.state.active).map(|c| c.id);
         let menu_current = crumbs[..folded].iter().any(|c| Some(c.column) == active);
         self.crumbs.folded = crumbs[..folded].to_vec();
         let fold = (folded > 0).then(|| self.crumb_fold(menu_current, window, cx));
@@ -267,7 +268,7 @@ impl Colet {
         let p = cx.palette();
         let radii = metrics::Radii::of(window, cx);
         let Crumb { column: id, name: label, path } = crumb;
-        let current = self.state.index_of(id) == Some(self.state.active);
+        let current = self.front.state.index_of(id) == Some(self.front.state.active);
         let stop = self.stops.get(&Stop::Crumb(id));
         // Without a stop of its own it is never ringed, though it stands for the columns' keys.
         let ringed = stop.as_ref().is_some_and(|s| s.is_focused(window));
@@ -323,7 +324,7 @@ impl Colet {
     /// Opens the menu of the folders folded off the trail, as it was last drawn.
     pub fn open_crumb_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.overlays.set_popup(Popup::Crumbs);
-        let active = self.state.columns.get(self.state.active).map(|c| c.id);
+        let active = self.front.state.columns.get(self.front.state.active).map(|c| c.id);
         let colet = cx.weak_entity();
         let items = self
             .crumbs

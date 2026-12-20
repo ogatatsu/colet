@@ -61,8 +61,8 @@ impl Colet {
     /// Carries the selection out if the pressed row is part of it, or else picks the row and carries it.
     fn drag_out(&mut self, press: Press, window: &mut Window, cx: &mut Context<Self>) {
         let Press { column, path, .. } = press;
-        let Some(index) = self.state.index_of(column) else { return };
-        let column = &self.state.columns[index];
+        let Some(index) = self.front.state.index_of(column) else { return };
+        let column = &self.front.state.columns[index];
         let paths: Vec<PathBuf> = if column.selected.holds(&path) {
             column.shown_selected().iter().map(|p| HomeKey::on_disk(p).into_owned()).collect()
         } else {

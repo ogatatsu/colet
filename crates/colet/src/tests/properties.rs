@@ -21,7 +21,7 @@ fn shows_the_properties_of_the_row_right_clicked_or_of_the_folder_from_its_empty
     assert_eq!(shown(&fake), [vec![r"D:\work\c.txt".to_owned()]]);
     assert_eq!(ui.selected(cx, 2), [r"D:\work\a.txt"]);
     assert!(ui.columns_focused(cx));
-    let work = ui.read(cx, |v| v.state.columns[2].id);
+    let work = ui.read(cx, |v| v.front.state.columns[2].id);
     ui.act(cx, |window, cx| window.right_click(("column", work), cx));
     settle(cx);
     ui.click(cx, "menu-properties");
@@ -56,12 +56,12 @@ fn shows_the_properties_of_results_from_several_folders_together(cx: &mut TestAp
     assert_eq!(shown(&fake), [vec![r"D:\a\x.txt".to_owned(), r"D:\b\y.txt".into()]]);
     // The results stand in no folder: with nothing picked it is off, and says why.
     ui.view.update(cx, |v, cx| {
-        v.state.columns[1].selected.clear();
+        v.front.state.columns[1].selected.clear();
         cx.notify();
     });
     settle(cx);
     assert_eq!(ui.read_app(cx, |v, app| v.reasons(app).properties), Some(crate::ops::needs_folder()));
-    let results = ui.read(cx, |v| v.state.columns[1].id);
+    let results = ui.read(cx, |v| v.front.state.columns[1].id);
     ui.act(cx, |window, cx| window.right_click(("column", results), cx));
     settle(cx);
     let line = ui.read_app(cx, |v, app| v.menu_lines(app).into_iter().find(|l| l.text == "プロパティ").map(|l| l.off));

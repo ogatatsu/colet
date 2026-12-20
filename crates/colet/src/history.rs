@@ -392,7 +392,7 @@ impl Colet {
             HistoryEvent::Gone(path) => self.notify(words::history::gone(shown(folder_name(path))), Tone::Info, cx),
             HistoryEvent::Reveal { path, folder } => {
                 self.show_history(false, None, window, cx);
-                self.state.go_to_path(path, *folder);
+                self.front.state.go_to_path(path, *folder);
                 self.sync_search_field(window, cx);
                 self.focus_active(window, cx);
             }

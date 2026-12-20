@@ -7,7 +7,7 @@ impl Ui {
     }
 
     fn paths(&self, cx: &mut TestAppContext) -> Vec<String> {
-        self.read(cx, |v| v.state.columns.iter().skip(1).map(|c| text(&c.path)).collect())
+        self.read(cx, |v| v.front.state.columns.iter().skip(1).map(|c| text(&c.path)).collect())
     }
 }
 
@@ -67,7 +67,7 @@ fn opens_a_tab_of_home_alone_and_goes_back_to_the_one_before_as_it_was(cx: &mut 
     let (_, ui) = in_work(cx);
     ui.press(cx, "ctrl-t");
     assert_eq!(ui.tabs(cx), (2, 1));
-    assert_eq!(ui.read(cx, |v| v.state.columns.len()), 1);
+    assert_eq!(ui.read(cx, |v| v.front.state.columns.len()), 1);
     assert!(ui.search_focused(cx));
     ui.input(cx, "cat");
     assert_eq!(ui.field(cx), "cat");
@@ -80,7 +80,7 @@ fn opens_a_tab_of_home_alone_and_goes_back_to_the_one_before_as_it_was(cx: &mut 
     assert!(ui.columns_focused(cx));
     ui.press(cx, "ctrl-shift-tab");
     assert_eq!(ui.field(cx), "cat");
-    assert!(ui.read(cx, |v| v.state.results_beside_home()));
+    assert!(ui.read(cx, |v| v.front.state.results_beside_home()));
 }
 
 #[gpui_kit::test]
@@ -98,7 +98,7 @@ fn back_in_front_a_column_with_nothing_picked_picks_nothing(cx: &mut TestAppCont
     assert!(ui.columns_focused(cx));
     assert_eq!(ui.active(cx), 1);
     assert!(ui.selected(cx, 1).is_empty());
-    assert_eq!(ui.read(cx, |v| v.state.columns[1].focused.clone()), None);
+    assert_eq!(ui.read(cx, |v| v.front.state.columns[1].focused.clone()), None);
     // ↓ picks the first.
     ui.press(cx, "down");
     assert_eq!(ui.selected(cx, 1), [r"D:\alpha.txt"]);
@@ -116,9 +116,9 @@ fn opens_the_row_the_keys_are_on_in_a_tab_behind_this_one_where_it_lives(cx: &mu
     assert!(opened > first + 1);
     ui.press(cx, "ctrl-tab");
     assert_eq!(ui.paths(cx), [r"D:\", r"D:\work"]);
-    assert_eq!(ui.read(cx, |v| v.state.columns[2].highlight.clone()).as_deref(), Some(Path::new(r"D:\work\a.txt")));
-    assert_eq!(ui.read(cx, |v| v.state.folded_away()), 1);
-    assert!(!ui.read(cx, |v| v.state.can_go_back()));
+    assert_eq!(ui.read(cx, |v| v.front.state.columns[2].highlight.clone()).as_deref(), Some(Path::new(r"D:\work\a.txt")));
+    assert_eq!(ui.read(cx, |v| v.front.state.folded_away()), 1);
+    assert!(!ui.read(cx, |v| v.front.state.can_go_back()));
 }
 
 #[gpui_kit::test]
@@ -197,14 +197,14 @@ fn keeps_the_tabs_in_the_settings(cx: &mut TestAppContext) {
 impl Ui {
     /// The field narrowing the column at `index` has the keys.
     fn filter_focused(&self, cx: &mut TestAppContext, index: usize) -> bool {
-        let id = self.read(cx, |v| v.state.columns[index].id);
-        let input = self.view.read_with(cx, |v, _| v.narrow_fields.get(&id).map(|field| field.input.clone()));
+        let id = self.read(cx, |v| v.front.state.columns[index].id);
+        let input = self.view.read_with(cx, |v, _| v.front.narrow_fields.get(&id).map(|field| field.input.clone()));
         input.is_some_and(|input| self.has_focus(cx, &input))
     }
 
     fn typed(&self, cx: &mut TestAppContext, index: usize) -> String {
-        let id = self.read(cx, |v| v.state.columns[index].id);
-        self.view.read_with(cx, |v, cx| v.narrow_fields[&id].input.read(cx).value().to_string())
+        let id = self.read(cx, |v| v.front.state.columns[index].id);
+        self.view.read_with(cx, |v, cx| v.front.narrow_fields[&id].input.read(cx).value().to_string())
     }
 }
 
@@ -216,7 +216,7 @@ fn opens_a_folder_in_a_tab_with_the_keys_in_its_field_and_keeps_them_there(cx: &
     // In front, the folder opened takes the keys in its field.
     ui.press(cx, "ctrl-tab");
     assert_eq!(ui.paths(cx), [r"D:\", r"D:\work"]);
-    assert_eq!(ui.read(cx, |v| v.state.active), 2);
+    assert_eq!(ui.read(cx, |v| v.front.state.active), 2);
     assert!(ui.filter_focused(cx, 2));
     ui.input(cx, "b");
     assert_eq!(ui.typed(cx, 2), "b");
@@ -249,7 +249,7 @@ fn opens_a_favorite_narrowed_in_a_tab_with_the_caret_after_its_narrowing(cx: &mu
     fake.settings.lock().unwrap().favorites = vec![Favorite { narrow: Some("pdf".into()), ..Favorite::new(r"D:\work") }];
     let ui = open(cx, fake);
     let key = HomeKey::favorite(Path::new(r"D:\work"), Some("pdf")).key();
-    ui.view.update(cx, |v, cx| v.open_in_tab(v.state.columns[0].id, &key, cx));
+    ui.view.update(cx, |v, cx| v.open_in_tab(v.front.state.columns[0].id, &key, cx));
     settle(cx);
     // Named for the favorite it opened while still behind, not for home.
     let (glyph, name) = ui.read(cx, |v| {
@@ -258,7 +258,7 @@ fn opens_a_favorite_narrowed_in_a_tab_with_the_caret_after_its_narrowing(cx: &mu
     });
     assert_eq!((glyph, name.as_str()), ("star-fill", "work"));
     ui.press(cx, "ctrl-tab");
-    let last = ui.read(cx, |v| v.state.columns.len() - 1);
+    let last = ui.read(cx, |v| v.front.state.columns.len() - 1);
     assert!(ui.filter_focused(cx, last));
     ui.input(cx, " a");
     assert_eq!(ui.typed(cx, last), "pdf a");
@@ -270,7 +270,7 @@ impl Ui {
     /// The front tab's icon, name and tip.
     fn title(&self, cx: &mut TestAppContext) -> (&'static str, String, String) {
         self.read(cx, |v| {
-            let title = crate::tabs::title(&v.state, v.stored.settings());
+            let title = crate::tabs::title(&v.front.state, v.stored.settings());
             (title.glyph, title.name, title.tip)
         })
     }

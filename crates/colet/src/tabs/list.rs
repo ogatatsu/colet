@@ -1,5 +1,5 @@
 //! The tabs on the strip, in order: which is in front, the others parked as they were, and the ones
-//! closed to bring back. Colet swaps a tab's state in and out of its own fields; this keeps the list, the
+//! closed to bring back. Colet swaps a tab's [`Front`] in and out of its own; this keeps the list, the
 //! front and the closed ones in step as it does.
 use crate::{
     narrow_fields::NarrowFields,
@@ -15,6 +15,8 @@ const CLOSED: usize = 10;
 /// A tab out of sight, kept as it was.
 pub struct Parked {
     pub front: Front,
+    /// The filter its next search is narrowed by, which the search bar holds while it is in front.
+    pub filter: Option<String>,
     /// Where the keys were as it went, and go again as it comes back.
     pub keys: Keys,
 }
@@ -34,28 +36,32 @@ pub enum Keys {
     },
 }
 
-/// What a tab in front holds in the window's own fields, handed over as it is parked or taken back as it
-/// comes to the front.
+/// What a tab holds of its own: its columns and the way back and forth, the fields narrowing them and
+/// where they are scrolled. The tab in front's is the window's; the others' are parked with them.
+#[derive(Default)]
 pub struct Front {
     pub state: State,
-    /// The filter its next search is narrowed by.
-    pub filter: Option<String>,
     pub narrow_fields: NarrowFields,
     pub scrolls: Scrolls,
 }
 
-impl Parked {
+impl Front {
     /// A tab never in front yet: its fields and scrolls are made as it first comes there.
+    pub fn new(state: State) -> Self {
+        Self { state, narrow_fields: NarrowFields::default(), scrolls: Scrolls::default() }
+    }
+}
+
+impl Parked {
     pub fn new(state: State, filter: Option<String>, keys: Keys) -> Self {
-        Self { front: Front { state, filter, narrow_fields: NarrowFields::default(), scrolls: Scrolls::default() }, keys }
+        Self { front: Front::new(state), filter, keys }
     }
 
     /// The search filter `from` is named `to` now, or is gone.
     fn rename_filter(&mut self, from: &str, to: Option<&str>) {
-        let front = &mut self.front;
-        front.state.rename_search_filter(from, to);
-        if front.filter.as_deref() == Some(from) {
-            front.filter = to.map(Into::into);
+        self.front.state.rename_search_filter(from, to);
+        if self.filter.as_deref() == Some(from) {
+            self.filter = to.map(Into::into);
         }
     }
 }

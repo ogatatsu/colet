@@ -21,10 +21,10 @@ impl Colet {
     /// worked in.
     pub(crate) fn render_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = cx.palette();
-        let home = &self.state.columns[0];
+        let home = &self.front.state.columns[0];
         let (id, narrowed) = (home.id, home.narrow.is_some());
-        let field = self.narrow_fields.input(id);
-        let marked = self.state.active == 0 && self.columns_marked(window);
+        let field = self.front.narrow_fields.input(id);
+        let marked = self.front.state.active == 0 && self.columns_marked(window);
         let body = self.column_body(0, marked, window, cx);
         let width = self.sidebar_width(window);
         let keys = div()
@@ -58,8 +58,8 @@ impl Colet {
                         this.home_focus.focus(window, cx);
                         window.prevent_default();
                     }
-                    if this.state.active != 0 {
-                        this.state.set_active(0);
+                    if this.front.state.active != 0 {
+                        this.front.state.set_active(0);
                         this.changed(cx);
                     }
                 }),
@@ -164,7 +164,7 @@ impl Colet {
     /// don't read as one list; a drag among them shows where it would land.
     pub(crate) fn home_rows(&mut self, marked: bool, keys: bool, cx: &mut Context<Self>) -> AnyElement {
         let p = cx.palette();
-        let entries = self.state.columns[0].entries.clone();
+        let entries = self.front.state.columns[0].entries.clone();
         let groups = crate::home::home_groups(self.stored.settings(), &entries);
         // Drawn afresh below, for a drag to find its place.
         let dragging = self.home_drag.read(cx);
@@ -179,7 +179,7 @@ impl Colet {
             .aria_label(words::home())
             .size_full()
             .overflow_y_scroll()
-            .track_scroll(&self.scrolls.home)
+            .track_scroll(&self.front.scrolls.home)
             .on_drag_move(
                 cx.listener(|this, event: &DragMoveEvent<HomeDrag>, _, cx| this.drag_home(event.event.position, event.bounds, cx)),
             )
@@ -228,7 +228,11 @@ impl Colet {
             .min_h_0()
             .relative()
             .child(rows)
-            .child(div().absolute().inset_0().child(scrollbar(gpui_kit::base::Scrollbar::vertical(&self.scrolls.home), p, self.scale())))
+            .child(div().absolute().inset_0().child(scrollbar(
+                gpui_kit::base::Scrollbar::vertical(&self.front.scrolls.home),
+                p,
+                self.scale(),
+            )))
             .into_any_element()
     }
 }

@@ -83,7 +83,7 @@ fn leaves_the_window_keys_alone_in_a_dialog(cx: &mut TestAppContext) {
     ui.press(cx, "ctrl-shift-n");
     let unchanged = |ui: &Ui, cx: &mut TestAppContext| {
         ui.read(cx, |v| {
-            (v.overlays.has_dialog(), v.overlays.has_menu(), v.stored.settings().show_hidden, v.tabs.len(), v.state.columns.len())
+            (v.overlays.has_dialog(), v.overlays.has_menu(), v.stored.settings().show_hidden, v.tabs.len(), v.front.state.columns.len())
         })
     };
     let before = unchanged(&ui, cx);

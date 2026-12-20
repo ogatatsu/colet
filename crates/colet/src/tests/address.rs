@@ -11,7 +11,7 @@ impl Ui {
     }
 
     fn last_folder(&self, cx: &mut TestAppContext) -> String {
-        self.read(cx, |v| v.state.columns.last().unwrap().path.to_string_lossy().into_owned())
+        self.read(cx, |v| v.front.state.columns.last().unwrap().path.to_string_lossy().into_owned())
     }
 }
 
@@ -25,7 +25,7 @@ fn ctrl_l_types_a_folder_over_the_deepest_one_and_enter_opens_it_worked_in(cx: &
     ui.press(cx, "enter");
     assert_eq!(ui.address(cx), None);
     assert_eq!(ui.last_folder(cx), r"D:\other");
-    assert_eq!(ui.active(cx), ui.read(cx, |v| v.state.columns.len() - 1));
+    assert_eq!(ui.active(cx), ui.read(cx, |v| v.front.state.columns.len() - 1));
     assert_eq!(ui.selected(cx, 1), [r"D:\other"]);
     assert!(ui.columns_focused(cx));
     // Back where it came from.
@@ -55,7 +55,7 @@ fn a_file_typed_opens_where_it_lives_picked(cx: &mut TestAppContext) {
     assert_eq!(ui.address(cx), None);
     assert_eq!(ui.last_folder(cx), r"D:\work");
     assert_eq!(ui.active(cx), 2);
-    assert_eq!(ui.read(cx, |v| v.state.columns[2].focused.clone()), Some(PathBuf::from(r"D:\work\c.txt")));
+    assert_eq!(ui.read(cx, |v| v.front.state.columns[2].focused.clone()), Some(PathBuf::from(r"D:\work\c.txt")));
     assert!(ui.columns_focused(cx));
 }
 
@@ -111,7 +111,7 @@ fn esc_back_to_rows_the_keys_were_on_none_of_lands_on_none(cx: &mut TestAppConte
     let fake = Arc::new(Fake::default().with_results(vec![file(r"D:\alpha.txt"), file(r"D:\beta.txt")]));
     let ui = open(cx, fake);
     ui.input(cx, "a");
-    let focused = |ui: &Ui, cx: &mut TestAppContext| ui.read(cx, |v| v.state.columns[1].focused.clone());
+    let focused = |ui: &Ui, cx: &mut TestAppContext| ui.read(cx, |v| v.front.state.columns[1].focused.clone());
     ui.press(cx, "ctrl-l");
     ui.press(cx, "escape");
     assert!(ui.columns_focused(cx));
@@ -137,7 +137,7 @@ fn down_into_home_standing_alone_picks_its_row_where_esc_does_not(cx: &mut TestA
     ui.press(cx, "escape");
     assert!(ui.home_focused(cx));
     assert!(ui.selected(cx, 0).is_empty());
-    assert_eq!(ui.read(cx, |v| v.state.columns[0].focused.clone()), None);
+    assert_eq!(ui.read(cx, |v| v.front.state.columns[0].focused.clone()), None);
     ui.press(cx, "ctrl-l");
     ui.press(cx, "down");
     assert_eq!(ui.address(cx), None);
@@ -155,7 +155,7 @@ fn alt_enter_opens_the_path_in_a_new_tab_in_front(cx: &mut TestAppContext) {
     assert_eq!(ui.address(cx), None);
     assert_eq!(ui.read(cx, |v| (v.tabs.len(), v.tabs.current())), (2, 1));
     assert_eq!(ui.last_folder(cx), r"D:\other");
-    assert_eq!(ui.active(cx), ui.read(cx, |v| v.state.columns.len() - 1));
+    assert_eq!(ui.active(cx), ui.read(cx, |v| v.front.state.columns.len() - 1));
     // The tab it came from is as it was.
     ui.press(cx, "ctrl-shift-tab");
     assert_eq!(ui.last_folder(cx), r"D:\work");
@@ -202,11 +202,11 @@ fn on_a_server(cx: &mut TestAppContext) -> (Arc<Fake>, Ui) {
 
 impl Ui {
     fn folders(&self, cx: &mut TestAppContext) -> Vec<String> {
-        self.read(cx, |v| v.state.columns.iter().skip(1).map(|c| text(&c.path)).collect())
+        self.read(cx, |v| v.front.state.columns.iter().skip(1).map(|c| text(&c.path)).collect())
     }
 
     fn names(&self, cx: &mut TestAppContext, index: usize) -> Vec<String> {
-        self.read(cx, |v| v.state.columns[index].entries.iter().map(|e| e.name.clone()).collect())
+        self.read(cx, |v| v.front.state.columns[index].entries.iter().map(|e| e.name.clone()).collect())
     }
 }
 
@@ -218,7 +218,7 @@ fn a_shared_folder_opens_below_its_server_which_lists_its_shares(cx: &mut TestAp
     ui.press(cx, "enter");
     assert_eq!(ui.folders(cx), [r"\\nas", r"\\nas\share", r"\\nas\share\a"]);
     assert_eq!(ui.selected(cx, 1), [r"\\nas\share"]);
-    assert_eq!(ui.read(cx, |v| v.state.columns[1].title().into_owned()), "nas");
+    assert_eq!(ui.read(cx, |v| v.front.state.columns[1].title().into_owned()), "nas");
     // The hidden share stays out while the hidden items do.
     assert_eq!(ui.names(cx, 1), ["share"]);
     ui.press(cx, "ctrl-h");

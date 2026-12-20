@@ -11,13 +11,13 @@ fn reloads_only_the_folders_a_change_names(cx: &mut TestAppContext) {
     let ui = open(cx, fake.clone());
     ui.click(cx, row(r"D:\"));
     ui.press(cx, "right");
-    assert_eq!(ui.read(cx, |v| v.state.columns.len()), 3);
+    assert_eq!(ui.read(cx, |v| v.front.state.columns.len()), 3);
     fake.lists.lock().unwrap().clear();
     fake.folders.lock().unwrap().get_mut(r"D:\a").unwrap().push(file(r"D:\a\new.txt"));
     ui.folders_changed(cx, Changes::Paths(HashSet::from([PathBuf::from(r"D:\a")])));
     settle(cx);
     assert_eq!(*fake.lists.lock().unwrap(), [r"D:\a"]);
-    assert_eq!(ui.read(cx, |v| v.state.columns[2].entries.len()), 2);
+    assert_eq!(ui.read(cx, |v| v.front.state.columns[2].entries.len()), 2);
     // Any change, unnamed, reloads them all.
     ui.folders_changed(cx, Changes::All);
     settle(cx);
@@ -73,11 +73,11 @@ fn shows_a_folder_read_again_before_its_first_listing_came_as_loading_not_empty(
     let ui = open(cx, fake.clone());
     // Opened, and read again as the watch on it begins, before the first listing answers.
     ui.act(cx, |window, cx| window.click(row(r"D:\"), cx));
-    let id = ui.read(cx, |v| v.state.columns[1].id);
+    let id = ui.read(cx, |v| v.front.state.columns[1].id);
     ui.view.update(cx, |v, cx| v.load(id, 0, true, cx));
-    assert!(ui.read(cx, |v| v.state.columns[1].unread()));
+    assert!(ui.read(cx, |v| v.front.state.columns[1].unread()));
     settle(cx);
-    assert_eq!(ui.read(cx, |v| (v.state.columns[1].loading, v.state.columns[1].entries.len())), (false, 1));
+    assert_eq!(ui.read(cx, |v| (v.front.state.columns[1].loading, v.front.state.columns[1].entries.len())), (false, 1));
 }
 
 #[gpui_kit::test]
@@ -85,13 +85,13 @@ fn keeps_saying_why_a_folder_could_not_be_listed_while_it_is_read_again(cx: &mut
     let fake = Arc::new(Fake { roots: vec![Entry::folder(r"Q:\", "Q:")], ..Fake::default() });
     let ui = open(cx, fake.clone());
     ui.click(cx, row(r"Q:\"));
-    assert!(ui.read(cx, |v| v.state.columns[1].error.is_some()));
+    assert!(ui.read(cx, |v| v.front.state.columns[1].error.is_some()));
     // F5 keeps what it shows until the answer comes: the error, not an empty folder.
     ui.view.update(cx, |v, cx| v.refresh(cx));
-    assert!(ui.read(cx, |v| v.state.columns[1].error.is_some()));
+    assert!(ui.read(cx, |v| v.front.state.columns[1].error.is_some()));
     fake.add(Path::new(r"Q:\"), file(r"Q:\a.txt"));
     settle(cx);
-    assert_eq!(ui.read(cx, |v| (v.state.columns[1].error.is_some(), v.state.columns[1].entries.len())), (false, 1));
+    assert_eq!(ui.read(cx, |v| (v.front.state.columns[1].error.is_some(), v.front.state.columns[1].entries.len())), (false, 1));
 }
 
 #[gpui_kit::test]
@@ -106,7 +106,7 @@ fn reloads_the_results_when_everything_says_they_changed(cx: &mut TestAppContext
         settle(cx);
     }
     assert_eq!(fake.queries().len(), before + 1);
-    assert_eq!(ui.read(cx, |v| v.state.columns[1].entries.len()), 2);
+    assert_eq!(ui.read(cx, |v| v.front.state.columns[1].entries.len()), 2);
 }
 
 #[test]
@@ -129,9 +129,9 @@ fn refreshes_the_pages_in_sight_and_picked_after_a_change_overtaken_by_paginatio
     let fake = Arc::new(Fake::default().with_results((0..1211).map(|i| file(&format!(r"D:\{i:04}.txt"))).collect()));
     let ui = open(cx, fake.clone());
     ui.input(cx, "fixture");
-    let id = ui.read(cx, |v| v.state.columns[1].id);
+    let id = ui.read(cx, |v| v.front.state.columns[1].id);
     ui.view.update(cx, |v, _| {
-        let c = &mut v.state.columns[1];
+        let c = &mut v.front.state.columns[1];
         c.selected = vec![r"D:\0400.txt".into()].into();
         c.focused = c.selected.first().cloned();
     });
@@ -141,19 +141,19 @@ fn refreshes_the_pages_in_sight_and_picked_after_a_change_overtaken_by_paginatio
     for _ in 0..4 {
         settle(cx);
     }
-    let paths = ui.read(cx, |v| v.state.columns[1].entries.iter().map(|e| text(&e.path)).collect::<Vec<_>>());
+    let paths = ui.read(cx, |v| v.front.state.columns[1].entries.iter().map(|e| text(&e.path)).collect::<Vec<_>>());
     assert!(!paths.contains(&r"D:\0000.txt".into()));
     assert_eq!(ui.selected(cx, 1), [r"D:\0400.txt"]);
     // The page the pick is on is read again, not the one loaded past it, which loads as the list nears it.
     assert_eq!(paths.len(), PAGE);
-    assert_eq!(ui.read(cx, |v| v.state.columns[1].total), 1210);
+    assert_eq!(ui.read(cx, |v| v.front.state.columns[1].total), 1210);
     // A pick further down keeps every page up to it.
     ui.view.update(cx, |v, cx| {
         v.more(id, cx);
     });
     settle(cx);
     ui.view.update(cx, |v, _| {
-        let c = &mut v.state.columns[1];
+        let c = &mut v.front.state.columns[1];
         c.selected = vec![r"D:\0700.txt".into()].into();
         c.focused = c.selected.first().cloned();
     });
@@ -161,7 +161,7 @@ fn refreshes_the_pages_in_sight_and_picked_after_a_change_overtaken_by_paginatio
     for _ in 0..4 {
         settle(cx);
     }
-    assert_eq!(ui.read(cx, |v| v.state.columns[1].entries.len()), PAGE * 2);
+    assert_eq!(ui.read(cx, |v| v.front.state.columns[1].entries.len()), PAGE * 2);
     assert_eq!(ui.selected(cx, 1), [r"D:\0700.txt"]);
 }
 

@@ -12,7 +12,7 @@ fn widens_home_by_its_edge_within_its_bounds(cx: &mut TestAppContext) {
     ui.act(cx, |window, cx| window.drag(edge, point(px(0.), edge.y), cx));
     settle(cx);
     assert_eq!(ui.read(cx, |v| v.widths.sidebar), 160.);
-    assert_eq!(ui.read(cx, |v| v.state.columns[0].kind), Kind::Home);
+    assert_eq!(ui.read(cx, |v| v.front.state.columns[0].kind), Kind::Home);
 }
 
 #[gpui_kit::test]
@@ -69,8 +69,8 @@ fn widens_a_column_by_an_edge_astride_its_border_even_past_it(cx: &mut TestAppCo
     ui.press(cx, "right");
     ui.press(cx, "right");
     rest(&ui, cx);
-    let drive = ui.read(cx, |v| v.state.columns[1].id);
-    assert_eq!(ui.read(cx, |v| v.state.columns.len()), 3, "a column past the drive's");
+    let drive = ui.read(cx, |v| v.front.state.columns[1].id);
+    assert_eq!(ui.read(cx, |v| v.front.state.columns.len()), 3, "a column past the drive's");
     let before = ui.read(cx, |v| v.widths.column);
     let (column, edge) =
         ui.act(cx, |window, _| (window.find(("column", drive)).bounds(), window.within(("column", drive)).find("column-resizer").bounds()));
@@ -96,7 +96,7 @@ fn leaves_the_edge_of_a_column_scrolled_out_of_view_unpressable(cx: &mut TestApp
     }
     rest(&ui, cx);
     let before = ui.read(cx, |v| v.widths.column);
-    let ids: Vec<_> = ui.read(cx, |v| v.state.columns.iter().map(|c| c.id).collect());
+    let ids: Vec<_> = ui.read(cx, |v| v.front.state.columns.iter().map(|c| c.id).collect());
     // The edge of a column the view has scrolled past, now under what lies left of the columns.
     let hidden = ui.act(cx, |window, _| {
         let view = window.find("columns-scroll").bounds();
@@ -129,7 +129,7 @@ fn leaves_no_room_to_scroll_once_the_columns_slide_back(cx: &mut TestAppContext)
             std::thread::sleep(Duration::from_millis(16));
             ui.act(cx, |_, _| ());
             settle(cx);
-            if ui.read(cx, |v| v.scrolls.sideways.slide.is_none()) {
+            if ui.read(cx, |v| v.front.scrolls.sideways.slide.is_none()) {
                 break;
             }
         }
@@ -139,12 +139,12 @@ fn leaves_no_room_to_scroll_once_the_columns_slide_back(cx: &mut TestAppContext)
         ui.press(cx, "right");
     }
     rest(&ui, cx);
-    assert!(ui.read(cx, |v| v.scrolls.sideways.scroll.offset().x) < px(0.), "the chain scrolls the columns");
+    assert!(ui.read(cx, |v| v.front.scrolls.sideways.scroll.offset().x) < px(0.), "the chain scrolls the columns");
     ui.click_in(cx, "home", row(r"D:\fav"));
     rest(&ui, cx);
     ui.act(cx, |_, _| ());
-    assert_eq!(ui.read(cx, |v| v.scrolls.sideways.scroll.offset().x), px(0.));
-    assert_eq!(ui.read(cx, |v| v.scrolls.sideways.scroll.max_offset().x), px(0.));
+    assert_eq!(ui.read(cx, |v| v.front.scrolls.sideways.scroll.offset().x), px(0.));
+    assert_eq!(ui.read(cx, |v| v.front.scrolls.sideways.scroll.max_offset().x), px(0.));
     assert!(!ui.read(cx, |v| v.on_screen().hidden_left()));
 }
 
@@ -162,7 +162,7 @@ fn turns_the_wheel_down_a_column_without_moving_the_columns_or_shading_their_edg
             std::thread::sleep(Duration::from_millis(16));
             ui.act(cx, |_, _| ());
             settle(cx);
-            if ui.read(cx, |v| v.scrolls.sideways.slide.is_none()) {
+            if ui.read(cx, |v| v.front.scrolls.sideways.slide.is_none()) {
                 break;
             }
         }
@@ -172,21 +172,21 @@ fn turns_the_wheel_down_a_column_without_moving_the_columns_or_shading_their_edg
         ui.press(cx, "right");
     }
     rest(&ui, cx);
-    let at = ui.read(cx, |v| v.scrolls.sideways.scroll.offset().x);
+    let at = ui.read(cx, |v| v.front.scrolls.sideways.scroll.offset().x);
     assert!(at < px(0.), "the chain scrolls the columns");
     // Down and up over a column scroll its rows; the columns stay where they rest.
-    let column = ui.read(cx, |v| v.state.columns[v.state.active].id);
+    let column = ui.read(cx, |v| v.front.state.columns[v.front.state.active].id);
     for dy in [-120., 120.] {
         ui.act(cx, |window, cx| window.scroll(("column", column), ScrollDelta::Pixels(point(px(0.), px(dy))), cx));
         settle(cx);
-        assert_eq!(ui.read(cx, |v| v.scrolls.sideways.scroll.offset().x), at);
+        assert_eq!(ui.read(cx, |v| v.front.scrolls.sideways.scroll.offset().x), at);
     }
     // An offset past the bounds, as a wheel leaves it until the next layout, reads as where it will be drawn.
     ui.click_in(cx, "home", row(r"D:\"));
     rest(&ui, cx);
     ui.act(cx, |_, _| ());
-    assert_eq!(ui.read(cx, |v| v.scrolls.sideways.scroll.max_offset().x), px(0.));
-    ui.read(cx, |v| v.scrolls.sideways.scroll.set_offset(point(px(-300.), px(0.))));
+    assert_eq!(ui.read(cx, |v| v.front.scrolls.sideways.scroll.max_offset().x), px(0.));
+    ui.read(cx, |v| v.front.scrolls.sideways.scroll.set_offset(point(px(-300.), px(0.))));
     assert!(!ui.read(cx, |v| v.on_screen().hidden_left()));
 }
 
@@ -203,16 +203,16 @@ fn leaves_the_columns_where_they_are_once_left_brings_the_keys_back_home(cx: &mu
         ui.press(cx, "left");
     }
     rest(&ui, cx);
-    assert_eq!(ui.read(cx, |v| v.state.active), 1, "the keys are on the first column");
+    assert_eq!(ui.read(cx, |v| v.front.state.active), 1, "the keys are on the first column");
     // Scrolled by hand short of the last column: going home would once have slid them to it.
-    ui.read(cx, |v| v.scrolls.sideways.scroll.set_offset(point(px(-100.), px(0.))));
+    ui.read(cx, |v| v.front.scrolls.sideways.scroll.set_offset(point(px(-100.), px(0.))));
     ui.act(cx, |_, _| ());
-    let at = ui.read(cx, |v| v.scrolls.sideways.scroll.offset().x);
-    assert!(at < px(0.) && ui.read(cx, |v| v.scrolls.sideways.scroll.max_offset().x) > -at, "short of the last column");
+    let at = ui.read(cx, |v| v.front.scrolls.sideways.scroll.offset().x);
+    assert!(at < px(0.) && ui.read(cx, |v| v.front.scrolls.sideways.scroll.max_offset().x) > -at, "short of the last column");
     ui.press(cx, "left");
-    assert_eq!(ui.read(cx, |v| v.state.active), 0, "the keys are home");
+    assert_eq!(ui.read(cx, |v| v.front.state.active), 0, "the keys are home");
     rest(&ui, cx);
-    assert_eq!(ui.read(cx, |v| v.scrolls.sideways.scroll.offset().x), at);
+    assert_eq!(ui.read(cx, |v| v.front.scrolls.sideways.scroll.offset().x), at);
 }
 
 #[gpui_kit::test]
@@ -229,26 +229,26 @@ fn leaves_the_columns_where_they_were_scrolled_as_a_change_reloads_them(cx: &mut
         ui.press(cx, "left");
     }
     rest(&ui, cx);
-    assert_eq!(ui.read(cx, |v| v.state.active), 1, "the keys are on the first column");
+    assert_eq!(ui.read(cx, |v| v.front.state.active), 1, "the keys are on the first column");
     // Scrolled by hand to the last column, the one worked in out on the left.
-    let end = ui.read(cx, |v| v.scrolls.sideways.scroll.max_offset().x);
-    ui.read(cx, |v| v.scrolls.sideways.scroll.set_offset(point(-end, px(0.))));
+    let end = ui.read(cx, |v| v.front.scrolls.sideways.scroll.max_offset().x);
+    ui.read(cx, |v| v.front.scrolls.sideways.scroll.set_offset(point(-end, px(0.))));
     ui.act(cx, |_, _| ());
-    let at = ui.read(cx, |v| v.scrolls.sideways.scroll.offset().x);
+    let at = ui.read(cx, |v| v.front.scrolls.sideways.scroll.offset().x);
     assert!(at < px(0.));
     // Changes reload every column, as Everything's do the results: the columns stay where they were brought.
     for changes in [Changes::Paths(HashSet::from([PathBuf::from(&chain[0])])), Changes::All] {
         ui.folders_changed(cx, changes);
         settle(cx);
         rest(&ui, cx);
-        assert_eq!(ui.read(cx, |v| v.scrolls.sideways.scroll.offset().x), at);
+        assert_eq!(ui.read(cx, |v| v.front.scrolls.sideways.scroll.offset().x), at);
     }
     // A change that closes a column brings the one worked in back on screen.
     fake.folders.lock().unwrap().get_mut(chain[chain.len() - 2].as_str()).unwrap().clear();
     ui.folders_changed(cx, Changes::Paths(HashSet::from([PathBuf::from(&chain[chain.len() - 2])])));
     settle(cx);
     rest(&ui, cx);
-    let active = ui.read(cx, |v| v.state.columns[v.state.active].id);
+    let active = ui.read(cx, |v| v.front.state.columns[v.front.state.active].id);
     let (column, view) = ui.act(cx, |window, _| (window.find(("column", active)).bounds(), window.find("columns-scroll").bounds()));
     assert!(column.left() >= view.left() - px(1.), "the column worked in slid back on screen");
 }
@@ -266,9 +266,9 @@ fn slides_a_column_on_screen_once_a_press_in_its_header_or_its_empty_room_is_let
     rest(&ui, cx);
     // Brought back to the start by hand: the column cut by the right edge, and how far it reaches past it.
     let cut = |ui: &Ui, cx: &mut TestAppContext| {
-        ui.read(cx, |v| v.scrolls.sideways.scroll.set_offset(point(px(0.), px(0.))));
+        ui.read(cx, |v| v.front.scrolls.sideways.scroll.set_offset(point(px(0.), px(0.))));
         ui.act(cx, |_, _| ());
-        let ids: Vec<ColumnId> = ui.read(cx, |v| v.state.columns.iter().map(|c| c.id).collect());
+        let ids: Vec<ColumnId> = ui.read(cx, |v| v.front.state.columns.iter().map(|c| c.id).collect());
         ui.act(cx, |window, _| {
             let edge = window.find("columns-scroll").bounds().right();
             ids.into_iter().find_map(|id| {
@@ -280,7 +280,7 @@ fn slides_a_column_on_screen_once_a_press_in_its_header_or_its_empty_room_is_let
     };
     for target in ["head", "column"] {
         let id = cut(&ui, cx);
-        let index = ui.read(cx, |v| v.state.index_of(id).unwrap());
+        let index = ui.read(cx, |v| v.front.state.index_of(id).unwrap());
         let selected = ui.selected(cx, index);
         let at = if target == "head" { point(px(20.), px(10.)) } else { point(px(20.), px(300.)) };
         ui.act(cx, |window, cx| window.click_at((target, id), at, cx));
@@ -311,14 +311,14 @@ fn keeps_the_last_column_at_the_right_edge_as_the_window_is_resized(cx: &mut Tes
         assert!(room.abs() < 1., "{width}: {room}");
         settle(cx);
         assert!(room_past_last(&ui, cx).abs() < 1.);
-        assert!(ui.read(cx, |v| v.scrolls.sideways.scroll.offset().x) < px(0.), "{width}: the columns still scroll");
+        assert!(ui.read(cx, |v| v.front.scrolls.sideways.scroll.offset().x) < px(0.), "{width}: the columns still scroll");
     }
     // Brought short of the end by hand, the left edge stays as the window narrows.
-    ui.read(cx, |v| v.scrolls.sideways.scroll.set_offset(point(px(-100.), px(0.))));
+    ui.read(cx, |v| v.front.scrolls.sideways.scroll.set_offset(point(px(-100.), px(0.))));
     ui.act(cx, |_, _| ());
     cx.simulate_window_resize(ui.window, size(px(1100.), px(800.)));
     ui.act(cx, |_, _| ());
-    assert_eq!(ui.read(cx, |v| v.scrolls.sideways.scroll.offset().x), px(-100.));
+    assert_eq!(ui.read(cx, |v| v.front.scrolls.sideways.scroll.offset().x), px(-100.));
 }
 
 #[gpui_kit::test]
@@ -330,7 +330,7 @@ fn keeps_the_last_column_at_the_right_edge_as_a_width_is_dragged(cx: &mut TestAp
         ui.press(cx, "right");
     }
     rest(&ui, cx);
-    let last = ui.read(cx, |v| v.state.columns.last().unwrap().id);
+    let last = ui.read(cx, |v| v.front.state.columns.last().unwrap().id);
     // The columns' width, both ways. Home's edge is there only while it is out, pushing the columns aside.
     for by in [60., -60.] {
         let edge = ui.act(cx, |window, _| window.within(("column", last)).find("column-resizer").bounds().center());
@@ -355,11 +355,11 @@ fn leaves_no_room_past_the_last_column_once_the_folders_folded_away_come_out(cx:
     ui.input(cx, "zeta");
     ui.click(cx, row(&deep.path));
     rest(&ui, cx);
-    assert_eq!(ui.read(cx, |v| v.state.folded_away()), 4);
+    assert_eq!(ui.read(cx, |v| v.front.state.folded_away()), 4);
     ui.click(cx, "unfold");
     rest(&ui, cx);
-    assert_eq!(ui.read(cx, |v| v.state.folded_away()), 0);
-    assert!(ui.read(cx, |v| v.scrolls.sideways.scroll.offset().x) < px(0.), "the folders that came out scroll the columns");
+    assert_eq!(ui.read(cx, |v| v.front.state.folded_away()), 0);
+    assert!(ui.read(cx, |v| v.front.scrolls.sideways.scroll.offset().x) < px(0.), "the folders that came out scroll the columns");
     let room = room_past_last(&ui, cx);
     assert!(room.abs() < 1., "{room}");
 }
@@ -368,13 +368,13 @@ fn leaves_no_room_past_the_last_column_once_the_folders_folded_away_come_out(cx:
 fn slides_the_folders_brought_out_by_their_strip_in_from_the_left_as_far_as_the_anchor_allows(cx: &mut TestAppContext) {
     let ui = folded_deep(cx);
     allow_motion(cx);
-    let anchor = ui.read(cx, |v| v.state.columns.len() - 1);
+    let anchor = ui.read(cx, |v| v.front.state.columns.len() - 1);
     let (before, _) = column_edges(&ui, cx, anchor);
     ui.click(cx, "unfold");
     // The anchor stays where it was drawn rather than leap aside for the folders: it has moved only as
     // far as the slide has gone.
     let (moved, _) = column_edges(&ui, cx, anchor);
-    let gone = ui.read(cx, |v| v.scrolls.sideways.slide.as_ref().map(|s| s.origin - s.position)).expect("they slide");
+    let gone = ui.read(cx, |v| v.front.scrolls.sideways.slide.as_ref().map(|s| s.origin - s.position)).expect("they slide");
     assert!((moved - before - gone).abs() < 1., "{before} {moved} {gone}");
     rest(&ui, cx);
     let (after, right) = column_edges(&ui, cx, anchor);
@@ -382,7 +382,7 @@ fn slides_the_folders_brought_out_by_their_strip_in_from_the_left_as_far_as_the_
     // At rest the anchor ends at the right edge, with the folders above it in the room on its left.
     let edge = ui.act(cx, |window, _| f32::from(window.find("columns-scroll").bounds().right()));
     assert!((edge - right).abs() < 1., "{edge} {right}");
-    assert!(ui.read(cx, |v| v.scrolls.sideways.scroll.offset().x) < px(0.), "they do not all fit");
+    assert!(ui.read(cx, |v| v.front.scrolls.sideways.scroll.offset().x) < px(0.), "they do not all fit");
 }
 
 #[gpui_kit::test]
@@ -392,11 +392,11 @@ fn leaves_the_columns_put_and_the_folders_out_on_the_left_with_no_room_past_the_
     cx.simulate_window_resize(ui.window, size(px(688.), px(800.)));
     rest(&ui, cx);
     assert!(room_past_last(&ui, cx) < -1., "the anchor is cut on the right");
-    let anchor = ui.read(cx, |v| v.state.columns.len() - 1);
+    let anchor = ui.read(cx, |v| v.front.state.columns.len() - 1);
     let before = column_edges(&ui, cx, anchor);
     ui.press(cx, "ctrl-u");
-    assert_eq!(ui.read(cx, |v| v.state.folded_away()), 0);
-    assert!(ui.read(cx, |v| v.scrolls.sideways.slide.is_none()), "nothing slides");
+    assert_eq!(ui.read(cx, |v| v.front.state.folded_away()), 0);
+    assert!(ui.read(cx, |v| v.front.scrolls.sideways.slide.is_none()), "nothing slides");
     let after = column_edges(&ui, cx, anchor);
     assert!((after.0 - before.0).abs() < 1. && (after.1 - before.1).abs() < 1., "{before:?} {after:?}");
     rest(&ui, cx);
@@ -423,10 +423,10 @@ fn leaves_the_columns_put_to_the_pixel_at_a_zoom_that_draws_them_a_fraction_wide
     ui.click(cx, row(&deep.path));
     rest(&ui, cx);
     assert!(room_past_last(&ui, cx) < -1., "the anchor is cut on the right");
-    let anchor = ui.read(cx, |v| v.state.columns.len() - 1);
+    let anchor = ui.read(cx, |v| v.front.state.columns.len() - 1);
     let before = column_edges(&ui, cx, anchor);
     ui.press(cx, "ctrl-u");
-    assert_eq!(ui.read(cx, |v| v.state.folded_away()), 0);
+    assert_eq!(ui.read(cx, |v| v.front.state.folded_away()), 0);
     assert_eq!(column_edges(&ui, cx, anchor), before);
     rest(&ui, cx);
     assert_eq!(column_edges(&ui, cx, anchor), before);
@@ -452,7 +452,7 @@ fn slides_the_folders_in_exactly_the_room_at_a_zoom_that_draws_the_columns_a_fra
     rest(&ui, cx);
     let room = room_past_last(&ui, cx);
     assert!(room > 1., "{room}");
-    let anchor = ui.read(cx, |v| v.state.columns.len() - 1);
+    let anchor = ui.read(cx, |v| v.front.state.columns.len() - 1);
     let (before, _) = column_edges(&ui, cx, anchor);
     ui.press(cx, "ctrl-u");
     rest(&ui, cx);
@@ -467,17 +467,17 @@ fn stops_a_slide_under_way_once_the_folders_come_out_with_no_room_past_the_last(
     cx.simulate_window_resize(ui.window, size(px(688.), px(800.)));
     rest(&ui, cx);
     assert!(room_past_last(&ui, cx) < -1., "the anchor is cut on the right");
-    let anchor = ui.read(cx, |v| v.state.columns.len() - 1);
+    let anchor = ui.read(cx, |v| v.front.state.columns.len() - 1);
     let before = column_edges(&ui, cx, anchor);
     // The columns set sliding right, and the folders brought out before a frame of it is drawn.
     ui.view.update(cx, |v, cx| {
-        let at = v.scrolls.sideways.offset();
-        v.scrolls.sideways.slide = Some(crate::reveal::Slide::new(at, at, at - 60., None));
-        v.state.unfold();
+        let at = v.front.scrolls.sideways.offset();
+        v.front.scrolls.sideways.slide = Some(crate::reveal::Slide::new(at, at, at - 60., None));
+        v.front.state.unfold();
         cx.notify();
     });
     ui.act(cx, |_, _| ());
-    assert!(ui.read(cx, |v| v.scrolls.sideways.slide.is_none()), "the slide stops");
+    assert!(ui.read(cx, |v| v.front.scrolls.sideways.slide.is_none()), "the slide stops");
     rest(&ui, cx);
     assert_eq!(column_edges(&ui, cx, anchor), before);
 }
@@ -521,7 +521,7 @@ fn shades_no_right_edge_as_the_folders_come_out_beside_a_last_column_flush_with_
     let first = cx
         .update_window(ui.window, |_, window, cx| {
             ui.view.update(cx, |v, cx| {
-                v.state.unfold();
+                v.front.state.unfold();
                 v.reveal(window, cx);
                 v.on_screen().hidden_right()
             })
@@ -530,7 +530,7 @@ fn shades_no_right_edge_as_the_folders_come_out_beside_a_last_column_flush_with_
     assert!(!first, "shaded in the frame the folders came out in");
     settle(cx);
     rest(&ui, cx);
-    assert_eq!(ui.read(cx, |v| v.state.folded_away()), 0);
+    assert_eq!(ui.read(cx, |v| v.front.state.folded_away()), 0);
     assert!(!shaded(&ui, cx));
     assert!(room_past_last(&ui, cx).abs() < 1.);
 }
@@ -538,7 +538,7 @@ fn shades_no_right_edge_as_the_folders_come_out_beside_a_last_column_flush_with_
 #[gpui_kit::test]
 fn slides_the_folders_in_only_as_far_as_the_room_past_the_last_column(cx: &mut TestAppContext) {
     let ui = folded_deep(cx);
-    let anchor = ui.read(cx, |v| v.state.columns.len() - 1);
+    let anchor = ui.read(cx, |v| v.front.state.columns.len() - 1);
     let room = room_past_last(&ui, cx);
     let column = ui.read(cx, |v| v.widths.column);
     // Room for some of the four folders, not all of them.
@@ -555,13 +555,13 @@ fn slides_the_folders_in_only_as_far_as_the_room_past_the_last_column(cx: &mut T
 fn slides_a_folded_crumb_picked_in_from_the_left_until_it_is_on_screen(cx: &mut TestAppContext) {
     let ui = folded_deep(cx);
     allow_motion(cx);
-    let anchor = ui.read(cx, |v| v.state.columns.len() - 1);
+    let anchor = ui.read(cx, |v| v.front.state.columns.len() - 1);
     let (before, _) = column_edges(&ui, cx, anchor);
     let third = crumb(&ui, cx, 3);
     ui.click(cx, third);
     assert_eq!(ui.active(cx), 3);
     let (moved, _) = column_edges(&ui, cx, anchor);
-    let gone = ui.read(cx, |v| v.scrolls.sideways.slide.as_ref().map(|s| s.origin - s.position)).expect("they slide");
+    let gone = ui.read(cx, |v| v.front.scrolls.sideways.slide.as_ref().map(|s| s.origin - s.position)).expect("they slide");
     assert!((moved - before - gone).abs() < 1., "{before} {moved} {gone}");
     rest(&ui, cx);
     // Only as far as shows the column gone into, whole; the drive's stays out on the left.
@@ -591,14 +591,15 @@ fn turns_the_wheel_with_shift_to_send_the_columns_sideways_leaving_the_rows_unde
         std::thread::sleep(Duration::from_millis(16));
         ui.act(cx, |_, _| ());
         settle(cx);
-        if ui.read(cx, |v| v.scrolls.sideways.slide.is_none()) {
+        if ui.read(cx, |v| v.front.scrolls.sideways.slide.is_none()) {
             break;
         }
     }
-    let column = ui.read(cx, |v| v.state.columns.iter().find(|c| c.path == chain[7]).unwrap().id);
-    let rows =
-        |ui: &Ui, cx: &mut TestAppContext| ui.read(cx, |v| gpui_kit::base::ScrollbarHandle::offset(&v.scrolls.rows.handles[&column]).y);
-    let columns = |ui: &Ui, cx: &mut TestAppContext| ui.read(cx, |v| v.scrolls.sideways.scroll.offset().x);
+    let column = ui.read(cx, |v| v.front.state.columns.iter().find(|c| c.path == chain[7]).unwrap().id);
+    let rows = |ui: &Ui, cx: &mut TestAppContext| {
+        ui.read(cx, |v| gpui_kit::base::ScrollbarHandle::offset(&v.front.scrolls.rows.handles[&column]).y)
+    };
+    let columns = |ui: &Ui, cx: &mut TestAppContext| ui.read(cx, |v| v.front.scrolls.sideways.scroll.offset().x);
     let wheel = |ui: &Ui, cx: &mut TestAppContext, x: f32, y: f32| {
         ui.act(cx, |window, cx| window.scroll(("column", column), ScrollDelta::Lines(point(x, y)), cx));
         settle(cx);
@@ -636,7 +637,7 @@ fn scrolls_a_column_s_last_row_clear_of_the_columns_scrollbar(cx: &mut TestAppCo
     assert_eq!(ui.selected(cx, active), std::slice::from_ref(&last));
     let (view, bottom) = ui.act(cx, |window, _| (window.find("columns-scroll").bounds(), window.find(row(&last)).bounds().bottom()));
     // The columns scroll sideways, so their scrollbar lies over the bottom.
-    assert!(ui.read(cx, |v| v.scrolls.sideways.scroll.max_offset().x) > px(0.));
+    assert!(ui.read(cx, |v| v.front.scrolls.sideways.scroll.max_offset().x) > px(0.));
     assert!(bottom <= view.bottom() - px(crate::view::SCROLLBAR_WIDTH), "{bottom:?} against {view:?}");
 }
 
@@ -677,7 +678,7 @@ fn keeps_the_last_column_at_the_right_edge_as_the_size_changes(cx: &mut TestAppC
     }
     rest(&ui, cx);
     assert!(room_past_last(&ui, cx).abs() < 1.);
-    let last = ui.read(cx, |v| v.state.columns.last().unwrap().id);
+    let last = ui.read(cx, |v| v.front.state.columns.last().unwrap().id);
     for zoom in [150, 90, 200, 100] {
         ui.view.update(cx, |v, cx| v.set_zoom(zoom, cx));
         rest(&ui, cx);
@@ -708,20 +709,20 @@ fn leaves_the_columns_alike_as_the_keys_go_home_whether_they_still_slide_or_rest
     ui.press(cx, "left");
     assert!(ui.home_focused(cx));
     rest(&ui, cx);
-    let after = ui.read(cx, |v| v.scrolls.sideways.scroll.offset().x);
+    let after = ui.read(cx, |v| v.front.scrolls.sideways.scroll.offset().x);
     // Out to the far column again, then back and home with the columns still sliding.
     for _ in 0..chain.len() {
         ui.press(cx, "right");
     }
     rest(&ui, cx);
-    assert_ne!(ui.read(cx, |v| v.scrolls.sideways.scroll.offset().x), after);
+    assert_ne!(ui.read(cx, |v| v.front.scrolls.sideways.scroll.offset().x), after);
     for _ in 1..chain.len() {
         ui.press(cx, "left");
     }
-    assert!(ui.read(cx, |v| v.scrolls.sideways.slide.is_some()), "still sliding");
+    assert!(ui.read(cx, |v| v.front.scrolls.sideways.slide.is_some()), "still sliding");
     ui.press(cx, "left");
     assert!(ui.home_focused(cx));
     rest(&ui, cx);
     // Where they stand the slide, not the keys going home, decides.
-    assert_eq!(ui.read(cx, |v| v.scrolls.sideways.scroll.offset().x), after);
+    assert_eq!(ui.read(cx, |v| v.front.scrolls.sideways.scroll.offset().x), after);
 }

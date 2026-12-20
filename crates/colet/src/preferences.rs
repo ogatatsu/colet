@@ -37,7 +37,7 @@ impl Colet {
         search.update(cx, |field, cx| field.set_placeholder(words::search::placeholder(), window, cx));
         let address = self.address.read(cx).field().clone();
         address.update(cx, |field, cx| field.set_placeholder(words::address::placeholder(), window, cx));
-        for field in self.narrow_fields.values().map(|field| field.input.clone()).collect::<Vec<_>>() {
+        for field in self.front.narrow_fields.values().map(|field| field.input.clone()).collect::<Vec<_>>() {
             field.update(cx, |field, cx| field.set_placeholder(words::column::narrow_placeholder(), window, cx));
         }
         cx.notify();

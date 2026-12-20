@@ -128,7 +128,7 @@ impl Colet {
         let saved = self.stored.change_settings(change);
         if before != listed(self.stored.settings()) {
             // Home lists them.
-            let home = self.state.columns[0].id;
+            let home = self.front.state.columns[0].id;
             self.load(home, 0, true, cx);
         }
         cx.notify();

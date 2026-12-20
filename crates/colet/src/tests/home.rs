@@ -8,11 +8,11 @@ fn makes_a_folder_a_favorite_with_its_star_and_ctrl_d_and_lists_it_at_home(cx: &
     ui.click(cx, row(r"D:\"));
     ui.press(cx, "right");
     ui.press(cx, "right");
-    let work = ui.read(cx, |v| v.state.columns[2].id);
+    let work = ui.read(cx, |v| v.front.state.columns[2].id);
     ui.click(cx, ("star", work));
     assert_eq!(favorite_texts(&fake.settings.lock().unwrap().favorites), [r"D:\work"]);
     // Home lists it first, under its own heading.
-    assert_eq!(ui.read(cx, |v| v.state.columns[0].entries[0].path.to_str().unwrap().to_owned()), r"D:\work");
+    assert_eq!(ui.read(cx, |v| v.front.state.columns[0].entries[0].path.to_str().unwrap().to_owned()), r"D:\work");
     ui.press(cx, "ctrl-d");
     assert!(fake.settings.lock().unwrap().favorites.is_empty());
     ui.press(cx, "ctrl-d");
@@ -38,7 +38,7 @@ fn keeps_a_folder_narrowed_as_a_favorite_of_its_own_and_opens_it_narrowed(cx: &m
     ui.click(cx, row(r"D:\"));
     ui.press(cx, "right");
     ui.press(cx, "right");
-    let work = ui.read(cx, |v| v.state.columns[2].id);
+    let work = ui.read(cx, |v| v.front.state.columns[2].id);
     ui.click(cx, ("star", work));
     // Narrowed, the star is another favorite's, kept with the narrowing as it would be typed again.
     ui.input(cx, "  pdf  ");
@@ -49,15 +49,15 @@ fn keeps_a_folder_narrowed_as_a_favorite_of_its_own_and_opens_it_narrowed(cx: &m
     let narrowed = Favorite { narrow: Some("pdf".into()), ..Favorite::new(r"D:\work") };
     assert_eq!(fake.settings.lock().unwrap().favorites, [Favorite::new(r"D:\work"), narrowed.clone()]);
     let key = HomeKey::favorite(Path::new(r"D:\work"), Some("pdf")).key();
-    let homes = ui.read(cx, |v| v.state.columns[0].entries.iter().map(|e| e.path.clone()).collect::<Vec<_>>());
+    let homes = ui.read(cx, |v| v.front.state.columns[0].entries.iter().map(|e| e.path.clone()).collect::<Vec<_>>());
     assert!(homes.contains(&key) && homes.contains(&PathBuf::from(r"D:\work")), "{homes:?}");
     // Opened from home, it lists what the narrowing lets through, its field showing it; the other, all.
     let opened = |ui: &Ui, cx: &mut TestAppContext| {
         let (id, shown) = ui.read(cx, |v| {
-            let c = v.state.columns.last().unwrap();
+            let c = v.front.state.columns.last().unwrap();
             (c.id, c.entries.iter().map(|e| text(&e.path)).collect::<Vec<_>>())
         });
-        (shown, ui.view.read_with(cx, |v, cx| v.narrow_fields[&id].input.read(cx).value().to_string()))
+        (shown, ui.view.read_with(cx, |v, cx| v.front.narrow_fields[&id].input.read(cx).value().to_string()))
     };
     ui.click_in(cx, "home", row(r"D:\work"));
     assert_eq!(opened(&ui, cx), (vec![r"D:\work\a.pdf".to_owned(), r"D:\work\b.txt".to_owned()], String::new()));
@@ -99,7 +99,7 @@ fn saves_a_search_narrowed_apart_and_runs_it_narrowed(cx: &mut TestAppContext) {
     ui.input(cx, "ext:pdf");
     rest(&ui, cx);
     ui.press(cx, "down");
-    let results = ui.read(cx, |v| v.state.columns[1].id);
+    let results = ui.read(cx, |v| v.front.state.columns[1].id);
     ui.input(cx, "a");
     ui.click(cx, ("star", results));
     let saved = fake.settings.lock().unwrap().saved_searches.clone();
@@ -110,9 +110,9 @@ fn saves_a_search_narrowed_apart_and_runs_it_narrowed(cx: &mut TestAppContext) {
     // Run from home, the results are narrowed as they were kept.
     ui.press(cx, "escape");
     ui.click_in(cx, "home", row(HomeKey::search("ext:pdf", None, Some("a"), Order::default()).key()));
-    let (narrowing, id) = ui.read(cx, |v| (v.state.search_narrowing(), v.state.columns[1].id));
+    let (narrowing, id) = ui.read(cx, |v| (v.front.state.search_narrowing(), v.front.state.columns[1].id));
     assert_eq!(narrowing.as_deref(), Some("a"));
-    assert_eq!(ui.view.read_with(cx, |v, cx| v.narrow_fields[&id].input.read(cx).value().to_string()), "a");
+    assert_eq!(ui.view.read_with(cx, |v, cx| v.front.narrow_fields[&id].input.read(cx).value().to_string()), "a");
 }
 
 #[gpui_kit::test]
@@ -121,7 +121,7 @@ fn saves_a_search_and_runs_it_from_home_keeping_the_keys_there(cx: &mut TestAppC
     let ui = open(cx, fake.clone());
     ui.input(cx, "ext:pdf");
     rest(&ui, cx);
-    let results = ui.read(cx, |v| v.state.columns[1].id);
+    let results = ui.read(cx, |v| v.front.state.columns[1].id);
     ui.click(cx, ("star", results));
     assert_eq!(
         fake.settings.lock().unwrap().saved_searches,
@@ -131,13 +131,13 @@ fn saves_a_search_and_runs_it_from_home_keeping_the_keys_there(cx: &mut TestAppC
     ui.press(cx, "escape");
     assert_eq!(ui.field(cx), "");
     ui.click(cx, row(HomeKey::search("ext:pdf", None, None, Order::default()).key()));
-    assert_eq!(ui.read(cx, |v| v.state.query.clone()), "ext:pdf");
+    assert_eq!(ui.read(cx, |v| v.front.state.query.clone()), "ext:pdf");
     assert_eq!(ui.field(cx), "ext:pdf");
     assert!(ui.home_focused(cx));
-    assert_eq!(ui.read(cx, |v| v.state.columns[1].entries.len()), 1);
+    assert_eq!(ui.read(cx, |v| v.front.state.columns[1].entries.len()), 1);
     // ↓ in home moves on to the next place, leaving the search.
     ui.press(cx, "down");
-    assert_eq!(ui.read(cx, |v| v.state.query.clone()), "");
+    assert_eq!(ui.read(cx, |v| v.front.state.query.clone()), "");
     assert_eq!(ui.field(cx), "");
 }
 
@@ -186,9 +186,9 @@ fn edits_a_saved_searchs_name_and_query_with_f2(cx: &mut TestAppContext) {
         SavedSearch { name: "PDF".into(), query: "ext:pdf dm:thisweek".into(), filter: None, narrow: None, order: Order::default() }
     );
     // The search showing stays as it was, and home picks nothing, the row it picked gone.
-    assert_eq!(ui.read(cx, |v| v.state.query.clone()), "ext:pdf");
+    assert_eq!(ui.read(cx, |v| v.front.state.query.clone()), "ext:pdf");
     assert_eq!(ui.field(cx), "ext:pdf");
-    assert!(ui.read(cx, |v| v.state.columns[0].selected.is_empty()));
+    assert!(ui.read(cx, |v| v.front.state.columns[0].selected.is_empty()));
     // Escape closes the dialog without a change.
     ui.click(cx, row(HomeKey::search("ext:pdf dm:thisweek", None, None, Order::default()).key()));
     ui.press(cx, "f2");
@@ -212,14 +212,14 @@ fn runs_a_saved_search_from_enter_and_double_click_without_sending_it_to_the_she
     ui.input(cx, "a");
     ui.press(cx, "down");
     ui.press(cx, "left");
-    assert_eq!(ui.read(cx, |v| v.state.query.clone()), "a");
+    assert_eq!(ui.read(cx, |v| v.front.state.query.clone()), "a");
     ui.press(cx, "ctrl-f");
     ui.press(cx, "down");
     assert!(ui.home_focused(cx));
-    assert_eq!(ui.read(cx, |v| v.state.query.clone()), "a");
-    assert_eq!(ui.read(cx, |v| v.state.columns[0].focused.clone()), None);
+    assert_eq!(ui.read(cx, |v| v.front.state.query.clone()), "a");
+    assert_eq!(ui.read(cx, |v| v.front.state.columns[0].focused.clone()), None);
     ui.press(cx, "down");
-    assert_eq!(ui.read(cx, |v| v.state.query.clone()), "ext:pdf");
+    assert_eq!(ui.read(cx, |v| v.front.state.query.clone()), "ext:pdf");
     assert_eq!(ui.field(cx), "ext:pdf");
     assert!(ui.home_focused(cx));
     assert!(fake.opened.lock().unwrap().is_empty());
@@ -248,7 +248,7 @@ fn brings_homes_focused_row_into_view_across_all_three_headings(cx: &mut TestApp
     assert_eq!(ui.selected(cx, 0), [r"D:\"]);
     // The scroll asked for as the row was focused is taken at the next frame, which finding it draws.
     assert!(ui.act(cx, |window, _| window.within("home-rows").find(row(r"D:\")).visible()));
-    assert!(ui.read(cx, |v| v.scrolls.home.offset().y < px(0.)));
+    assert!(ui.read(cx, |v| v.front.scrolls.home.offset().y < px(0.)));
     ui.press(cx, "home");
     assert_eq!(ui.selected(cx, 0), [r"D:\favorite"]);
     assert!(ui.act(cx, |window, _| window.within("home-rows").find(row(r"D:\favorite")).visible()));
@@ -274,11 +274,11 @@ fn opens_a_favorite_renamed_elsewhere_to_another_case_and_keeps_it_in_the_disks_
     settle(cx);
     // It opens, each folder on the way picked in the disk's case.
     assert!(ui.toasts(cx).is_empty(), "{:?}", ui.toasts(cx));
-    let columns: Vec<String> = ui.read(cx, |v| v.state.columns.iter().skip(1).map(|c| text(&c.path)).collect());
+    let columns: Vec<String> = ui.read(cx, |v| v.front.state.columns.iter().skip(1).map(|c| text(&c.path)).collect());
     assert_eq!(columns, [r"D:\", r"D:\work", r"D:\work\sub"]);
     assert_eq!(ui.selected(cx, 1), [r"D:\work"]);
     assert_eq!(ui.selected(cx, 2), [r"D:\work\sub"]);
-    assert_eq!(ui.read(cx, |v| v.state.columns[3].entries.len()), 1);
+    assert_eq!(ui.read(cx, |v| v.front.state.columns[3].entries.len()), 1);
     // Kept so from now on, with the other favorite, the folder above it, whatever its case.
     assert_eq!(favorite_texts(&fake.settings.lock().unwrap().favorites), [r"D:\work\sub", r"D:\work"]);
     assert_eq!(ui.selected(cx, 0), [r"D:\work\sub"]);
@@ -293,11 +293,11 @@ fn drags_a_favorite_to_a_new_place_among_the_favorites(cx: &mut TestAppContext) 
     assert_eq!(ui.read_app(cx, |v, cx| v.home_drag.read(cx).landing().and_then(|l| l.before.clone())).as_deref(), Some(Path::new(r"D:\a")));
     ui.let_go(cx, upper(a));
     assert_eq!(favorite_texts(&fake.settings.lock().unwrap().favorites), [r"D:\c", r"D:\a", r"D:\b"]);
-    let home: Vec<String> = ui.read(cx, |v| v.state.columns[0].entries.iter().take(3).map(|e| text(&e.path)).collect());
+    let home: Vec<String> = ui.read(cx, |v| v.front.state.columns[0].entries.iter().take(3).map(|e| text(&e.path)).collect());
     assert_eq!(home, [r"D:\c", r"D:\a", r"D:\b"]);
     // Neither picked nor opened.
     assert!(ui.selected(cx, 0).is_empty());
-    assert_eq!(ui.read(cx, |v| v.state.columns.len()), 1);
+    assert_eq!(ui.read(cx, |v| v.front.state.columns.len()), 1);
     assert!(ui.read_app(cx, |v, cx| v.home_drag.read(cx).carried().is_none() && v.home_drag.read(cx).landing().is_none()));
 }
 
@@ -426,7 +426,7 @@ fn scrolls_home_while_a_drag_is_held_at_its_bottom_edge(cx: &mut TestAppContext)
     ui.hold_drag(cx, first.center(), edge);
     cx.executor().advance_clock(Duration::from_millis(500));
     cx.run_until_parked();
-    assert!(ui.read(cx, |v| v.scrolls.home.offset().y < px(0.)));
+    assert!(ui.read(cx, |v| v.front.scrolls.home.offset().y < px(0.)));
     // Let go there, it lands among the rows scrolled to.
     ui.let_go(cx, edge);
     assert_ne!(fake.settings.lock().unwrap().saved_searches[0].query, "query0");
@@ -452,7 +452,7 @@ fn saves_a_search_with_its_filter_and_runs_it_within_it(cx: &mut TestAppContext)
     // The same query with no filter is another search, saved apart.
     ui.click(cx, "search-filter");
     ui.click(cx, "filter-none");
-    assert_eq!(ui.read(cx, |v| (v.state.query.clone(), v.state.search_filter.clone())), ("cat".into(), None));
+    assert_eq!(ui.read(cx, |v| (v.front.state.query.clone(), v.front.state.search_filter.clone())), ("cat".into(), None));
     ui.press(cx, "ctrl-f");
     ui.press(cx, "ctrl-d");
     assert_eq!(fake.settings.lock().unwrap().saved_searches, [saved(Some("画像")), saved(None)]);
@@ -462,7 +462,7 @@ fn saves_a_search_with_its_filter_and_runs_it_within_it(cx: &mut TestAppContext)
     assert_eq!(last_query(&fake), "<ext:jpg;png> <cat>");
     // Back, the filter of the search before comes back with it.
     ui.press(cx, "alt-left");
-    assert_eq!(ui.read(cx, |v| v.state.search_filter.clone()), None);
+    assert_eq!(ui.read(cx, |v| v.front.state.search_filter.clone()), None);
     assert_eq!(fake.settings.lock().unwrap().tabs[0].filter, None);
     // Its query alone is copied.
     ui.click(cx, row(HomeKey::search("cat", Some("画像"), None, Order::default()).key()));
@@ -618,15 +618,15 @@ fn lets_go_of_the_favorite_it_opened_once_the_columns_leave_it(cx: &mut TestAppC
     fake.settings.lock().unwrap().favorites = vec![r"D:\work".into()];
     let ui = open(cx, fake);
     ui.click(cx, row(r"D:\work"));
-    assert_eq!(ui.read(cx, |v| v.state.folded_away()), 1);
+    assert_eq!(ui.read(cx, |v| v.front.state.folded_away()), 1);
     // Open still, deeper or not, home stands by its pick.
-    assert_eq!(ui.read(cx, |v| v.state.opened_from_home()), Some(2));
+    assert_eq!(ui.read(cx, |v| v.front.state.opened_from_home()), Some(2));
     // Another folder picked in the drive folded above it: home's pick is kept, but leads nowhere open now,
     // so it is not lit as what the columns came from, and the tab is named for the column worked in.
     ui.click(cx, "unfold");
     ui.click(cx, row(r"D:\other"));
     assert_eq!(ui.selected(cx, 0), [r"D:\work"]);
-    assert_eq!(ui.read(cx, |v| v.state.opened_from_home()), None);
-    let name = ui.read(cx, |v| crate::tabs::title(&v.state, v.stored.settings()).name);
+    assert_eq!(ui.read(cx, |v| v.front.state.opened_from_home()), None);
+    let name = ui.read(cx, |v| crate::tabs::title(&v.front.state, v.stored.settings()).name);
     assert_eq!(name, "D:");
 }

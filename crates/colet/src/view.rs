@@ -282,13 +282,13 @@ impl Colet {
     fn begin_frame(&mut self, window: &mut Window, cx: &App) {
         self.stops.begin_frame(window);
         self.key_menu.begin_frame();
-        self.scrolls.sideways.rescale(Scale::of(window), window.scale_factor());
+        self.front.scrolls.sideways.rescale(Scale::of(window), window.scale_factor());
         self.reveal(window, cx);
     }
 
     /// The zoom this frame is drawn at, as [`Render::render`] reads it before anything is drawn.
     pub(crate) fn scale(&self) -> Scale {
-        self.scrolls.sideways.scale
+        self.front.scrolls.sideways.scale
     }
 
     /// The theme's corners at the zoom this frame is drawn at.
@@ -298,7 +298,7 @@ impl Colet {
 
     /// The keys are in home's pane.
     pub(crate) fn in_home(&self) -> bool {
-        self.state.columns.get(self.state.active).is_some_and(|c| c.kind == Kind::Home)
+        self.front.state.columns.get(self.front.state.active).is_some_and(|c| c.kind == Kind::Home)
     }
 }
 
@@ -362,8 +362,8 @@ impl Render for Colet {
             .on_action(cx.listener(|this, _: &GoForward, window, cx| this.step_by_keys(false, window, cx)))
             // As the strip's button does: the keys stay where they are.
             .on_action(cx.listener(|this, _: &Unfold, _, cx| {
-                if this.state.folded_away() > 0 {
-                    this.state.unfold();
+                if this.front.state.folded_away() > 0 {
+                    this.front.state.unfold();
                     this.changed(cx);
                 }
             }))

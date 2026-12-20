@@ -99,7 +99,7 @@ impl Colet {
         for (i, KeptTab { place, filter }) in kept.into_iter().enumerate() {
             let state = State::from_kept(place);
             if i == front {
-                self.state = state;
+                self.front.state = state;
                 chosen = filter;
                 self.tabs.push(None);
             } else {
@@ -110,9 +110,9 @@ impl Colet {
             chosen = self.default_filter();
             self.tabs.push(None);
         }
-        self.state.set_showing(self.showing());
+        self.front.state.set_showing(self.showing());
         self.tabs.set_front(front);
-        let query = self.state.query.clone();
+        let query = self.front.state.query.clone();
         self.search.update(cx, |search, cx| {
             search.set_filter(chosen, cx);
             search.show(&query, window, cx);
@@ -130,8 +130,8 @@ impl Colet {
             .tabs
             .iter()
             .map(|tab| match tab.parked() {
-                Some(Parked { front, .. }) => KeptTab { place: front.state.kept(), filter: front.filter.clone() },
-                None => KeptTab { place: self.state.kept(), filter: chosen.clone() },
+                Some(Parked { front, filter, .. }) => KeptTab { place: front.state.kept(), filter: filter.clone() },
+                None => KeptTab { place: self.front.state.kept(), filter: chosen.clone() },
             })
             .collect();
         let current = self.tabs.current();
@@ -149,7 +149,7 @@ impl Colet {
     /// The state of the tab `id`, in front or parked; none once it is closed.
     pub fn state_in(&mut self, id: TabId) -> Option<&mut State> {
         if self.tabs.is_front(id) {
-            return Some(&mut self.state);
+            return Some(&mut self.front.state);
         }
         self.tabs.parked_mut(id).map(|parked| &mut parked.front.state)
     }
@@ -166,25 +166,22 @@ impl Colet {
             let text = field.value().to_string();
             return Keys::Address { text, picked: field.selected_range(), reversed: field.is_selection_reversed() };
         }
-        match self.narrow_fields.iter().find(|(_, field)| self.has_keys(&field.input, window, cx)) {
+        match self.front.narrow_fields.iter().find(|(_, field)| self.has_keys(&field.input, window, cx)) {
             Some((id, _)) => Keys::NarrowField(*id),
             None => Keys::Column,
         }
     }
 
-    /// Puts `incoming` in front, handing back what was there.
-    fn swap_in(&mut self, mut incoming: Front, cx: &mut Context<Self>) -> Front {
+    /// Puts `incoming` in front, with the filter its search goes with, handing back what was there and its
+    /// filter.
+    fn swap_in(&mut self, mut incoming: Front, filter: Option<String>, cx: &mut Context<Self>) -> (Front, Option<String>) {
         // Shown or not while it was parked, the hidden items follow the setting now.
         incoming.state.set_showing(self.showing());
         // A row pressed in the tab going out drags nothing out of the one coming in: each tab numbers its
         // columns afresh, so the press's column may name one of the incoming tab's.
         self.press = None;
-        Front {
-            state: std::mem::replace(&mut self.state, incoming.state),
-            filter: self.search.update(cx, |search, cx| search.set_filter(incoming.filter, cx)),
-            narrow_fields: std::mem::replace(&mut self.narrow_fields, incoming.narrow_fields),
-            scrolls: std::mem::replace(&mut self.scrolls, incoming.scrolls),
-        }
+        let filter = self.search.update(cx, |search, cx| search.set_filter(filter, cx));
+        (std::mem::replace(&mut self.front, incoming), filter)
     }
 
     /// Brings the tab at `index` to the front, listed afresh and keeping what it picked and where it was
@@ -193,12 +190,12 @@ impl Colet {
         if index == self.tabs.current() || self.tabs_held() {
             return;
         }
-        let Some(Parked { front: incoming, keys }) = self.tabs.take_parked(index) else { return };
+        let Some(Parked { front: incoming, filter, keys }) = self.tabs.take_parked(index) else { return };
         let left = self.keys(window, cx);
-        let outgoing = self.swap_in(incoming, cx);
+        let (outgoing, filter) = self.swap_in(incoming, filter, cx);
         self.redress_narrow_fields(window, cx);
-        self.tabs.bring_to_front(index, Parked { front: outgoing, keys: left });
-        let query = self.state.query.clone();
+        self.tabs.bring_to_front(index, Parked { front: outgoing, filter, keys: left });
+        let query = self.front.state.query.clone();
         self.search.update(cx, |search, cx| search.show(&query, window, cx));
         self.relist(cx);
         match keys {
@@ -219,12 +216,12 @@ impl Colet {
     /// now, for a tab never in front before, has the caret after what it holds. With the column gone, they
     /// go to the active one.
     fn focus_narrow_field(&mut self, id: ColumnId, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(index) = self.state.index_of(id) else { return self.come_back_to_active(window, cx) };
-        let fresh = !self.narrow_fields.contains_key(&id);
+        let Some(index) = self.front.state.index_of(id) else { return self.come_back_to_active(window, cx) };
+        let fresh = !self.front.narrow_fields.contains_key(&id);
         self.sync_narrow_fields(window, cx);
-        let Some(field) = self.narrow_fields.get(&id) else { return self.come_back_to_active(window, cx) };
+        let Some(field) = self.front.narrow_fields.get(&id) else { return self.come_back_to_active(window, cx) };
         let input = field.input.clone();
-        self.state.set_active(index);
+        self.front.state.set_active(index);
         input.update(cx, |input, cx| {
             if fresh {
                 input.set_cursor_position(gpui_kit::base::input::Position::new(0, u32::MAX), window, cx);
@@ -257,7 +254,7 @@ impl Colet {
     /// has the keys in the field narrowing its column once the tab comes to the front, and is worked in, and
     /// so named, from the start; a file, on its row. A folder column's own folder opens narrowed as it is.
     pub fn open_in_tab(&mut self, column: ColumnId, path: &Path, cx: &mut Context<Self>) {
-        let Some(c) = self.state.index_of(column).map(|index| &self.state.columns[index]) else { return };
+        let Some(c) = self.front.state.index_of(column).map(|index| &self.front.state.columns[index]) else { return };
         let (mut state, directory) = if c.kind == Kind::Folder && c.path == path {
             let mut state = State::opening(path, true);
             let last = state.columns.len() - 1;
@@ -353,8 +350,8 @@ impl Colet {
     pub fn duplicate_tab(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some(tab) = self.tabs.get(index) else { return };
         let (state, filter) = match tab.parked() {
-            Some(Parked { front, .. }) => (front.state.clone(), front.filter.clone()),
-            None => (self.state.clone(), self.chosen_filter(cx)),
+            Some(Parked { front, filter, .. }) => (front.state.clone(), filter.clone()),
+            None => (self.front.state.clone(), self.chosen_filter(cx)),
         };
         let at = self.tabs.insert(index + 1, Parked::new(state, filter, Keys::Column));
         self.switch_tab(at, window, cx);
@@ -370,7 +367,7 @@ impl Colet {
 
     /// The search filter `from` is named `to` now, or is gone: every tab follows it, closed ones too.
     pub fn rename_filter_in_tabs(&mut self, from: &str, to: Option<&str>, cx: &mut Context<Self>) {
-        self.state.rename_search_filter(from, to);
+        self.front.state.rename_search_filter(from, to);
         self.search.update(cx, |search, cx| search.rename_filter(from, to, cx));
         self.tabs.rename_filter(from, to);
     }
@@ -438,7 +435,10 @@ impl Colet {
         let tabs = self
             .tabs
             .iter()
-            .map(|tab| TabLook { id: tab.id(), title: title(tab.parked().map_or(&self.state, |parked| &parked.front.state), settings) })
+            .map(|tab| TabLook {
+                id: tab.id(),
+                title: title(tab.parked().map_or(&self.front.state, |parked| &parked.front.state), settings),
+            })
             .collect();
         TabBar::new(&self.tab_strip, tabs, self.tabs.current())
     }

@@ -54,9 +54,9 @@ impl Colet {
         // Read while the menu is open: its column and paths are what the reasons are for.
         let refused = self.reasons(cx).shell;
         let Some(menu) = self.take_menu() else { return };
-        let index = self.state.index_of(menu.column);
+        let index = self.front.state.index_of(menu.column);
         if let Some(index) = index {
-            self.state.set_active(index);
+            self.front.state.set_active(index);
         }
         let to_column = !self.overlays.has_dialog() && self.overlays.menu_has_keys(window, cx);
         self.close_menus(to_column, window, cx);
@@ -67,10 +67,10 @@ impl Colet {
         }
         let paths = match &menu.paths {
             Some(paths) => paths.clone(),
-            None => self.state.columns[index].shown_selected().into_owned(),
+            None => self.front.state.columns[index].shown_selected().into_owned(),
         };
         let paths: Vec<PathBuf> = paths.iter().map(|p| HomeKey::on_disk(p).into_owned()).collect();
-        let background = if paths.is_empty() { self.state.columns[index].path.clone() } else { PathBuf::new() };
+        let background = if paths.is_empty() { self.front.state.columns[index].path.clone() } else { PathBuf::new() };
         let (backend, owner, at) = (self.backend.clone(), self.owner, menu.screen);
         let task = cx.background_executor().spawn(async move { backend.shell_menu(paths, background, at, owner) });
         cx.spawn(async move |this, cx| {

@@ -12,7 +12,7 @@ fn searches_only_for_what_is_typed_once_typing_pauses(cx: &mut TestAppContext) {
     }
     settle(cx);
     assert_eq!(fake.queries(), ["abc"]);
-    assert_eq!(ui.read(cx, |v| v.state.columns[1].entries.len()), 1);
+    assert_eq!(ui.read(cx, |v| v.front.state.columns[1].entries.len()), 1);
 }
 
 #[gpui_kit::test]
@@ -25,7 +25,7 @@ fn moves_from_the_search_field_into_the_results_with_down(cx: &mut TestAppContex
     assert!(ui.columns_focused(cx));
     assert_eq!(ui.selected(cx, 1), [r"D:\alpha.txt"]);
     // Picked, the file shows in its folder.
-    assert_eq!(ui.read(cx, |v| v.state.columns.last().unwrap().highlight.clone()).as_deref(), Some(Path::new(r"D:\alpha.txt")));
+    assert_eq!(ui.read(cx, |v| v.front.state.columns.last().unwrap().highlight.clone()).as_deref(), Some(Path::new(r"D:\alpha.txt")));
 }
 
 #[gpui_kit::test]
@@ -77,12 +77,12 @@ fn reports_a_failed_search_as_one_and_retries(cx: &mut TestAppContext) {
     *fake.failing.lock().unwrap() = Some(SearchError::CannotConnect);
     let ui = open(cx, fake.clone());
     ui.input(cx, "x");
-    assert!(ui.read(cx, |v| v.state.columns[1].error.is_some()));
+    assert!(ui.read(cx, |v| v.front.state.columns[1].error.is_some()));
     assert!(ui.read_app(cx, |v, app| matches!(v.loading.read(app).engine(), Engine::Failed(_))));
     *fake.failing.lock().unwrap() = None;
-    let id = ui.read(cx, |v| v.state.columns[1].id);
+    let id = ui.read(cx, |v| v.front.state.columns[1].id);
     ui.click(cx, ("retry", id));
-    assert_eq!(ui.read(cx, |v| v.state.columns[1].entries.len()), 1);
+    assert_eq!(ui.read(cx, |v| v.front.state.columns[1].entries.len()), 1);
     assert!(ui.read_app(cx, |v, app| matches!(v.loading.read(app).engine(), Engine::Connected(_))));
 }
 
@@ -95,9 +95,9 @@ fn acts_on_none_of_the_results_a_search_that_failed_since_no_longer_shows(cx: &m
     assert_eq!((ui.active(cx), ui.selected(cx, 1)), (1, vec![r"D:\x.txt".to_owned()]));
     *fake.failing.lock().unwrap() = Some(SearchError::CannotConnect);
     ui.press(cx, "f5");
-    assert!(ui.read(cx, |v| v.state.columns[1].error.is_some()));
+    assert!(ui.read(cx, |v| v.front.state.columns[1].error.is_some()));
     // The keys still in the results, which list nothing now: no key reaches the result out of sight.
-    ui.view.update(cx, |v, _| v.state.set_active(1));
+    ui.view.update(cx, |v, _| v.front.state.set_active(1));
     for key in ["delete", "shift-delete", "ctrl-x", "ctrl-a"] {
         ui.press(cx, key);
     }
@@ -106,7 +106,7 @@ fn acts_on_none_of_the_results_a_search_that_failed_since_no_longer_shows(cx: &m
     assert!(fake.clipboard.lock().unwrap().paths.is_empty());
     // Searched again, it is picked as it was.
     *fake.failing.lock().unwrap() = None;
-    let id = ui.read(cx, |v| v.state.columns[1].id);
+    let id = ui.read(cx, |v| v.front.state.columns[1].id);
     ui.click(cx, ("retry", id));
     assert_eq!(ui.selected(cx, 1), [r"D:\x.txt"]);
 }
@@ -118,7 +118,7 @@ fn warns_once_a_connection_of_what_everything_does_not_index_and_keeps_the_warni
     let ui = open(cx, fake.clone());
     ui.input(cx, "x");
     // The results come all the same, the size and date asked for as ever.
-    assert_eq!(ui.read(cx, |v| v.state.columns[1].entries.len()), 2);
+    assert_eq!(ui.read(cx, |v| v.front.state.columns[1].entries.len()), 2);
     let warned = [
         "Everything がサイズを索引していないため、検索が遅くなることがあります。Everything のオプションの「インデックス」で有効にしてください。",
     ];
@@ -167,8 +167,8 @@ fn loads_the_next_page_of_results_as_the_list_nears_its_end(cx: &mut TestAppCont
     let fake = Arc::new(Fake::default().with_results(results));
     let ui = open(cx, fake.clone());
     ui.input(cx, "file");
-    assert_eq!(ui.read(cx, |v| (v.state.columns[1].entries.len(), v.state.columns[1].total)), (500, 1200));
-    let id = ui.read(cx, |v| v.state.columns[1].id);
+    assert_eq!(ui.read(cx, |v| (v.front.state.columns[1].entries.len(), v.front.state.columns[1].total)), (500, 1200));
+    let id = ui.read(cx, |v| v.front.state.columns[1].id);
     let pages = |offset: usize| fake.searches.lock().unwrap().iter().filter(|(_, o)| *o == offset).count();
     // Drawn with its first rows in sight, far from the end: nothing more is asked for.
     ui.act(cx, |_, _| ());
@@ -179,7 +179,7 @@ fn loads_the_next_page_of_results_as_the_list_nears_its_end(cx: &mut TestAppCont
     settle(cx);
     ui.act(cx, |_, _| ());
     settle(cx);
-    assert_eq!(ui.read(cx, |v| v.state.columns[1].entries.len()), 1000);
+    assert_eq!(ui.read(cx, |v| v.front.state.columns[1].entries.len()), 1000);
     // Asked for once, though every frame drawn near the end asks.
     assert_eq!(pages(500), 1);
 }
@@ -190,13 +190,13 @@ fn reads_again_on_a_refresh_the_pages_of_the_results_in_sight(cx: &mut TestAppCo
     let fake = Arc::new(Fake::default().with_results(results));
     let ui = open(cx, fake.clone());
     ui.input(cx, "file");
-    let id = ui.read(cx, |v| v.state.columns[1].id);
+    let id = ui.read(cx, |v| v.front.state.columns[1].id);
     let handle = ui.view.update(cx, |v, _| v.list_handle(id));
     handle.scroll_to_item(499, ScrollStrategy::Bottom);
     settle(cx);
     ui.act(cx, |_, _| ());
     settle(cx);
-    assert_eq!(ui.read(cx, |v| v.state.columns[1].entries.len()), 1000);
+    assert_eq!(ui.read(cx, |v| v.front.state.columns[1].entries.len()), 1000);
     // Far into the second page, picking nothing there: the first two pages hold the rows in sight.
     handle.scroll_to_item(900, ScrollStrategy::Center);
     ui.act(cx, |_, _| ());
@@ -207,7 +207,7 @@ fn reads_again_on_a_refresh_the_pages_of_the_results_in_sight(cx: &mut TestAppCo
     // Read again from the first in one search reaching past them, not a page that leaves them to be
     // read in again after it.
     assert_eq!((pages(0), pages(500)), (first + 1, second));
-    assert_eq!(ui.read(cx, |v| v.state.columns[1].entries.len()), 1000);
+    assert_eq!(ui.read(cx, |v| v.front.state.columns[1].entries.len()), 1000);
 }
 
 #[gpui_kit::test]
@@ -217,7 +217,7 @@ fn narrows_the_results_by_name_through_everything_keeping_the_one_picked(cx: &mu
     ui.input(cx, "a");
     ui.press(cx, "down");
     assert_eq!(ui.selected(cx, 1), [r"D:\alpha.txt"]);
-    let id = ui.read(cx, |v| v.state.columns[1].id);
+    let id = ui.read(cx, |v| v.front.state.columns[1].id);
     // The results have their field, as a folder has; a key in its rows goes there.
     assert!(ui.act(cx, |window, _| window.try_find(("filter", id)).is_some()));
     assert!(ui.toasts(cx).is_empty());
@@ -229,26 +229,27 @@ fn narrows_the_results_by_name_through_everything_keeping_the_one_picked(cx: &mu
     settle(cx);
     let narrowed: Vec<String> = fake.queries().into_iter().filter(|q| q.contains("nopath:")).collect();
     assert_eq!(narrowed, ["<a> nopath:nowildcards:\"bet\""]);
-    let shown =
-        |ui: &Ui, cx: &mut TestAppContext| ui.read(cx, |v| v.state.columns[1].entries.iter().map(|e| text(&e.path)).collect::<Vec<_>>());
+    let shown = |ui: &Ui, cx: &mut TestAppContext| {
+        ui.read(cx, |v| v.front.state.columns[1].entries.iter().map(|e| text(&e.path)).collect::<Vec<_>>())
+    };
     assert_eq!(shown(&ui, cx), [r"D:\beta.txt", r"D:\alphabet.txt"]);
     // Counted against all the search finds; the one picked, hidden, stays picked with its folder open.
-    let header = ui.read(cx, |v| (v.state.columns[1].total, v.state.columns[1].narrow.as_ref().map(|f| f.whole)));
+    let header = ui.read(cx, |v| (v.front.state.columns[1].total, v.front.state.columns[1].narrow.as_ref().map(|f| f.whole)));
     assert_eq!(header, (2, Some(3)));
     assert_eq!(ui.selected(cx, 1), [r"D:\alpha.txt"]);
-    assert!(ui.read(cx, |v| v.state.columns.len()) > 2);
+    assert!(ui.read(cx, |v| v.front.state.columns.len()) > 2);
     // ↓ goes into the rows; Esc there lists all again and empties the field.
     ui.press(cx, "down");
     assert!(ui.columns_focused(cx));
     assert_eq!(ui.active(cx), 1);
     ui.press(cx, "escape");
     assert_eq!(shown(&ui, cx).len(), 3);
-    assert_eq!(ui.view.read_with(cx, |v, cx| v.narrow_fields[&id].input.read(cx).value().to_string()), "");
+    assert_eq!(ui.view.read_with(cx, |v, cx| v.front.narrow_fields[&id].input.read(cx).value().to_string()), "");
     // Another search starts with nothing narrowed.
     ui.input(cx, "x");
     ui.act(cx, |window, cx| ui.view.update(cx, |v, cx| v.search_for("b", None, window, cx)));
     settle(cx);
-    assert!(ui.read(cx, |v| v.state.columns[1].narrow.is_none()));
+    assert!(ui.read(cx, |v| v.front.state.columns[1].narrow.is_none()));
     assert_eq!(shown(&ui, cx).len(), 3);
 }
 
@@ -264,17 +265,17 @@ fn searches_within_the_filter_chosen_only_once_something_is_typed(cx: &mut TestA
     assert_eq!(fake.settings.lock().unwrap().tabs[0].filter.as_deref(), Some("画像"));
     // Chosen with nothing typed, it asks nothing, and home stays alone.
     assert_eq!(fake.queries().len(), asked);
-    assert_eq!(ui.read(cx, |v| v.state.columns.len()), 1);
-    assert!(!ui.read(cx, |v| v.state.can_go_back()));
+    assert_eq!(ui.read(cx, |v| v.front.state.columns.len()), 1);
+    assert!(!ui.read(cx, |v| v.front.state.can_go_back()));
     // What is typed is searched within it.
     ui.press(cx, "ctrl-f");
     ui.input(cx, "cat");
     assert_eq!(last_query(&fake), "<ext:jpg;png> <cat>");
-    assert_eq!(ui.read(cx, |v| v.state.columns[1].entries.len()), 1);
+    assert_eq!(ui.read(cx, |v| v.front.state.columns[1].entries.len()), 1);
     // Esc empties the field and home shows alone; again, the filter still stays chosen.
     ui.press(cx, "escape");
     assert_eq!(ui.field(cx), "");
-    assert_eq!(ui.read(cx, |v| v.state.columns.len()), 1);
+    assert_eq!(ui.read(cx, |v| v.front.state.columns.len()), 1);
     ui.press(cx, "escape");
     assert_eq!(fake.settings.lock().unwrap().tabs[0].filter.as_deref(), Some("画像"));
     ui.input(cx, "dog");
@@ -396,7 +397,7 @@ fn adds_edits_and_deletes_filters_with_what_names_them_following(cx: &mut TestAp
     assert_eq!(names(&fake), ["写真", "動画"]);
     assert_eq!(fake.settings.lock().unwrap().tabs[0].filter.as_deref(), Some("写真"));
     assert_eq!(fake.settings.lock().unwrap().saved_searches[0].filter.as_deref(), Some("写真"));
-    assert_eq!(ui.read(cx, |v| v.state.search_filter.clone()).as_deref(), Some("写真"));
+    assert_eq!(ui.read(cx, |v| v.front.state.search_filter.clone()).as_deref(), Some("写真"));
     assert_eq!(last_query(&fake), "<ext:jpg> <cat>");
     // Put in another order.
     ui.click(cx, filter_tool_id("filter-down", "写真"));

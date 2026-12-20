@@ -12,7 +12,7 @@ fn goes_back_to_the_row_a_filter_hid_once_it_shows_again(cx: &mut TestAppContext
     ui.press(cx, "right");
     ui.press(cx, "down");
     ui.press(cx, "down");
-    let focused = |ui: &Ui, cx: &mut TestAppContext| ui.read(cx, |v| v.state.columns[1].focused.as_deref().map(text));
+    let focused = |ui: &Ui, cx: &mut TestAppContext| ui.read(cx, |v| v.front.state.columns[1].focused.as_deref().map(text));
     // Hidden, then shown again by Esc in the field: ↓ goes to it, still picked on its own.
     ui.input(cx, "ap");
     assert_eq!(focused(&ui, cx), None);
@@ -45,10 +45,12 @@ fn types_from_the_rows_into_their_field_each_time_as_another_word(cx: &mut TestA
     let ui = open(cx, fake);
     ui.click(cx, row(r"D:\"));
     ui.press(cx, "right");
-    let id = ui.read(cx, |v| v.state.columns[1].id);
-    let typed = |ui: &Ui, cx: &mut TestAppContext| ui.view.read_with(cx, |v, cx| v.narrow_fields[&id].input.read(cx).value().to_string());
-    let shown =
-        |ui: &Ui, cx: &mut TestAppContext| ui.read(cx, |v| v.state.columns[1].entries.iter().map(|e| text(&e.path)).collect::<Vec<_>>());
+    let id = ui.read(cx, |v| v.front.state.columns[1].id);
+    let typed =
+        |ui: &Ui, cx: &mut TestAppContext| ui.view.read_with(cx, |v, cx| v.front.narrow_fields[&id].input.read(cx).value().to_string());
+    let shown = |ui: &Ui, cx: &mut TestAppContext| {
+        ui.read(cx, |v| v.front.state.columns[1].entries.iter().map(|e| text(&e.path)).collect::<Vec<_>>())
+    };
     // A key in the rows goes on in the field, which takes the keys.
     ui.input(cx, "ap");
     assert_eq!(typed(&ui, cx), "ap");
@@ -100,7 +102,7 @@ fn hands_what_an_ime_composes_in_the_rows_on_to_their_field(cx: &mut TestAppCont
     let ui = open(cx, fake);
     ui.click(cx, row(r"D:\"));
     ui.press(cx, "right");
-    let id = ui.read(cx, |v| v.state.columns[1].id);
+    let id = ui.read(cx, |v| v.front.state.columns[1].id);
     let view = ui.view.clone();
     // The IME shows its panel at the column's own field, not home's beside it.
     let at = ui.act(cx, |window, cx| view.update(cx, |v, cx| v.bounds_for_range(0..0, Bounds::default(), window, cx)));
@@ -109,14 +111,14 @@ fn hands_what_an_ime_composes_in_the_rows_on_to_their_field(cx: &mut TestAppCont
     ui.act(cx, |window, cx| view.update(cx, |v, cx| v.replace_and_mark_text_in_range(None, "しゃ", Some(2..2), window, cx)));
     settle(cx);
     assert!(!ui.columns_focused(cx));
-    let input = ui.view.read_with(cx, |v, _| v.narrow_fields[&id].input.clone());
+    let input = ui.view.read_with(cx, |v, _| v.front.narrow_fields[&id].input.clone());
     // The field goes on composing it, and takes what the IME settles on in its place.
     let marked = ui.act(cx, |window, cx| input.update(cx, |input, cx| input.marked_text_range(window, cx)));
     assert_eq!(marked, Some(0..2));
     ui.act(cx, |window, cx| input.update(cx, |input, cx| input.replace_text_in_range(None, "写", window, cx)));
     settle(cx);
     assert_eq!(ui.view.read_with(cx, |_, cx| input.read(cx).value().to_string()), "写");
-    assert_eq!(ui.read(cx, |v| v.state.columns[1].entries.iter().map(|e| text(&e.path)).collect::<Vec<_>>()), [r"D:\写真"]);
+    assert_eq!(ui.read(cx, |v| v.front.state.columns[1].entries.iter().map(|e| text(&e.path)).collect::<Vec<_>>()), [r"D:\写真"]);
 }
 
 #[gpui_kit::test]
@@ -125,12 +127,12 @@ fn keeps_what_a_filter_hides_picked_acting_only_on_what_shows(cx: &mut TestAppCo
     ui.press(cx, "ctrl-a");
     ui.input(cx, "b");
     assert_eq!(ui.selected(cx, 2).len(), 3);
-    assert_eq!(ui.read(cx, |v| v.state.columns[2].shown_selected().len()), 1);
+    assert_eq!(ui.read(cx, |v| v.front.state.columns[2].shown_selected().len()), 1);
     // ↓ lands on the row it lets through, picked already: the others stay picked.
     ui.press(cx, "down");
     assert!(ui.columns_focused(cx));
     assert_eq!(ui.selected(cx, 2).len(), 3);
-    assert_eq!(ui.read(cx, |v| v.state.columns[2].focused.clone()), Some(PathBuf::from(r"D:\work\b.txt")));
+    assert_eq!(ui.read(cx, |v| v.front.state.columns[2].focused.clone()), Some(PathBuf::from(r"D:\work\b.txt")));
     // What is acted on is only what shows.
     ui.press(cx, "delete");
     let asked = fake.operations.lock().unwrap()[0].clone();
@@ -158,20 +160,22 @@ fn narrows_a_folder_by_name_typed_in_its_rows_and_lists_all_again_on_escape(cx: 
     let ui = open(cx, fake);
     ui.click(cx, row(r"D:\"));
     ui.press(cx, "right");
-    assert_eq!(ui.read(cx, |v| v.state.columns.len()), 3);
-    let (id, alpha) = ui.read(cx, |v| (v.state.columns[1].id, v.state.columns[2].id));
+    assert_eq!(ui.read(cx, |v| v.front.state.columns.len()), 3);
+    let (id, alpha) = ui.read(cx, |v| (v.front.state.columns[1].id, v.front.state.columns[2].id));
     // Each folder has its field from the start, an empty one too.
     assert!(ui.act(cx, |window, _| window.try_find(("filter", id)).is_some()));
     assert!(ui.act(cx, |window, _| window.try_find(("filter", alpha)).is_some()));
-    let typed = |ui: &Ui, cx: &mut TestAppContext| ui.view.read_with(cx, |v, cx| v.narrow_fields[&id].input.read(cx).value().to_string());
+    let typed =
+        |ui: &Ui, cx: &mut TestAppContext| ui.view.read_with(cx, |v, cx| v.front.narrow_fields[&id].input.read(cx).value().to_string());
     // What is typed narrows the rows rather than jumping through them; the folder it hides stays picked,
     // and open, as home's place does.
     ui.input(cx, "TA");
-    let shown =
-        |ui: &Ui, cx: &mut TestAppContext| ui.read(cx, |v| v.state.columns[1].entries.iter().map(|e| text(&e.path)).collect::<Vec<_>>());
+    let shown = |ui: &Ui, cx: &mut TestAppContext| {
+        ui.read(cx, |v| v.front.state.columns[1].entries.iter().map(|e| text(&e.path)).collect::<Vec<_>>())
+    };
     assert_eq!(shown(&ui, cx), [r"D:\beta.txt"]);
     assert_eq!(ui.selected(cx, 1), [r"D:\alpha"]);
-    assert_eq!(ui.read(cx, |v| v.state.columns.len()), 3);
+    assert_eq!(ui.read(cx, |v| v.front.state.columns.len()), 3);
     // ↓ picks the first it lets through, as a click does, the keys on it.
     ui.press(cx, "down");
     assert!(ui.columns_focused(cx));
@@ -211,7 +215,7 @@ fn narrows_a_folder_by_name_typed_in_its_rows_and_lists_all_again_on_escape(cx: 
     // Lifted for what was made or pasted, the field empties too.
     ui.input(cx, "be");
     ui.view.update(cx, |v, cx| {
-        v.state.set_narrowing(1, None);
+        v.front.state.set_narrowing(1, None);
         cx.notify();
     });
     settle(cx);
@@ -227,27 +231,28 @@ fn narrows_home_from_its_field_keeping_the_place_open(cx: &mut TestAppContext) {
         ..Fake::default().with_folders(&[(r"C:\", vec![]), (r"D:\", vec![folder(r"D:\alpha")])])
     });
     let ui = open(cx, fake);
-    let home = ui.read(cx, |v| v.state.columns[0].id);
+    let home = ui.read(cx, |v| v.front.state.columns[0].id);
     // Home has its field from the start, where back and forward were: those are beside the search.
     assert!(ui.act(cx, |window, _| window.try_find(("filter", home)).is_some()));
     let (back, field) = ui.act(cx, |window, _| (window.find("back").bounds(), window.find("search-box").bounds()));
     assert!(back.right() <= field.left(), "{back:?} {field:?}");
     ui.click(cx, row(r"D:\"));
-    assert_eq!(ui.read(cx, |v| v.state.columns.len()), 2);
+    assert_eq!(ui.read(cx, |v| v.front.state.columns.len()), 2);
     // / in home goes to its field; what is typed narrows its rows, and the place hidden stays open.
     assert!(ui.toasts(cx).is_empty());
     ui.input(cx, "os");
-    let shown =
-        |ui: &Ui, cx: &mut TestAppContext| ui.read(cx, |v| v.state.columns[0].entries.iter().map(|e| text(&e.path)).collect::<Vec<_>>());
+    let shown = |ui: &Ui, cx: &mut TestAppContext| {
+        ui.read(cx, |v| v.front.state.columns[0].entries.iter().map(|e| text(&e.path)).collect::<Vec<_>>())
+    };
     assert_eq!(shown(&ui, cx), [r"C:\"]);
     assert_eq!(ui.selected(cx, 0), [r"D:\"]);
-    assert_eq!(ui.read(cx, |v| v.state.columns.len()), 2);
+    assert_eq!(ui.read(cx, |v| v.front.state.columns.len()), 2);
     // ↓ opens the first it lets through, the keys on it in home's rows.
     ui.press(cx, "down");
     assert_eq!(ui.selected(cx, 0), [r"C:\"]);
-    assert_eq!(ui.read(cx, |v| v.state.columns[1].path.clone()), PathBuf::from(r"C:\"));
+    assert_eq!(ui.read(cx, |v| v.front.state.columns[1].path.clone()), PathBuf::from(r"C:\"));
     assert!(ui.home_focused(cx));
-    assert_eq!(ui.read(cx, |v| v.state.columns[0].focused.clone()), Some(PathBuf::from(r"C:\")));
+    assert_eq!(ui.read(cx, |v| v.front.state.columns[0].focused.clone()), Some(PathBuf::from(r"C:\")));
     // Enter opens the row the keys were on while it shows, rather than the first.
     ui.press(cx, "escape");
     ui.press(cx, "down");
@@ -282,8 +287,8 @@ fn keeps_the_arrows_and_enter_in_a_filter_field_to_itself(cx: &mut TestAppContex
     ui.click(cx, row(r"D:\"));
     ui.press(cx, "right");
     assert_eq!(ui.selected(cx, 1), [r"D:\alpha"]);
-    assert_eq!(ui.read(cx, |v| v.state.columns.len()), 3);
-    let active = |ui: &Ui, cx: &mut TestAppContext| ui.read(cx, |v| v.state.active);
+    assert_eq!(ui.read(cx, |v| v.front.state.columns.len()), 3);
+    let active = |ui: &Ui, cx: &mut TestAppContext| ui.read(cx, |v| v.front.state.active);
     ui.input(cx, "al");
     // Past either end of the text, ← and → stay in the field rather than going to the next column.
     ui.press(cx, "right");
@@ -310,8 +315,8 @@ fn keeps_the_arrows_and_enter_in_a_filter_field_to_itself(cx: &mut TestAppContex
 fn the_keys_that_move_through_the_rows_move_nothing_from_its_field_or_a_button(cx: &mut TestAppContext) {
     let (_, ui) = in_work(cx);
     ui.click(cx, row(r"D:\work\b.txt"));
-    let id = ui.read(cx, |v| v.state.columns[2].id);
-    let field = ui.read(cx, |v| v.narrow_fields[&id].input.clone());
+    let id = ui.read(cx, |v| v.front.state.columns[2].id);
+    let field = ui.read(cx, |v| v.front.narrow_fields[&id].input.clone());
     let moves = [
         "up",
         "pageup",
@@ -326,7 +331,7 @@ fn the_keys_that_move_through_the_rows_move_nothing_from_its_field_or_a_button(c
         "ctrl-shift-down",
         "ctrl-space",
     ];
-    let focused = |ui: &Ui, cx: &mut TestAppContext| ui.read(cx, |v| v.state.columns[2].focused.as_deref().map(text));
+    let focused = |ui: &Ui, cx: &mut TestAppContext| ui.read(cx, |v| v.front.state.columns[2].focused.as_deref().map(text));
     // In the field, the rows stay as they were and the keys stay there.
     ui.act(cx, |window, cx| field.update(cx, |input, cx| input.focus(window, cx)));
     for key in moves {
@@ -376,7 +381,7 @@ fn tells_how_many_the_column_holds_in_the_status_bar_and_narrowed_of_how_many(cx
     ui.input(cx, "ap");
     assert_eq!(status_count(&ui, cx), Some(crate::words::status::items_of("1", "3")));
     // The heading's count says the same in full.
-    let id = ui.read(cx, |v| v.state.columns[1].id);
+    let id = ui.read(cx, |v| v.front.state.columns[1].id);
     let heading = ui.act(cx, |window, _| window.try_find(("count", id)).and_then(|count| count.label().map(str::to_owned)));
     assert_eq!(heading, Some(crate::words::status::items_of("1", "3")));
 }
