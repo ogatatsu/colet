@@ -47,6 +47,7 @@ mod reasons;
 mod run;
 
 pub use history::{History, ItemStatus, Status};
+pub use name::NameDialog;
 pub use reasons::{Reasons, needs_file, needs_folder, one_item};
 #[cfg(test)]
 pub use {

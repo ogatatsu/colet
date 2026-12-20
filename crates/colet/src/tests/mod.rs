@@ -666,6 +666,19 @@ impl Ui {
         self.view.read_with(cx, |view, app| f(&Seen::of(view, app), app))
     }
 
+    /// The name dialog open, of a rename or a new folder.
+    fn name_dialog(&self, cx: &mut TestAppContext) -> Entity<crate::ops::NameDialog> {
+        self.read(cx, |v| match v.overlays.dialog() {
+            Some(crate::dialogs::Dialog::Name(dialog)) => dialog.clone(),
+            _ => panic!("no name dialog"),
+        })
+    }
+
+    /// What is wrong with the name in the name dialog open, as it says.
+    fn name_problem(&self, cx: &mut TestAppContext) -> Option<&'static str> {
+        self.name_dialog(cx).read_with(cx, |dialog, app| dialog.problem(app))
+    }
+
     /// The file operations, the history and the clipboard.
     fn ops<R>(&self, cx: &mut TestAppContext, f: impl FnOnce(&crate::ops::Operations) -> R) -> R {
         let operations = self.read(cx, |v| v.operations.clone());

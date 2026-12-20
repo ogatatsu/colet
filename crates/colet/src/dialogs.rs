@@ -4,7 +4,6 @@
 //! theirs, and the preferences by theirs.
 use std::rc::Rc;
 
-use colet_core::operations::Request;
 use gpui_kit::base::input::{Input, InputEvent, InputState};
 use gpui_kit::component::{
     Disableable, Selectable, WindowExt,
@@ -18,6 +17,7 @@ use crate::{
     app::Colet,
     home::{FavoriteDialog, SavedSearchDialog},
     metrics::{self, Scale, scaled},
+    ops::NameDialog,
     search_filters::FiltersDialog,
     stops::{Stop, Stops},
     theme::{ActivePalette, Palette},
@@ -26,10 +26,8 @@ use crate::{
 
 /// The dialog open over the window, with what it is editing.
 pub enum Dialog {
-    /// A rename's new name, or a new folder's: the request it sends, its name taken from `input`. `taken`: the
-    /// name tried last that the rename's folder already has. `checking`: the name tried whose folder is being
-    /// asked, off the UI thread, whether it has it already; typing lets go of it.
-    Name { request: Request, input: Entity<InputState>, tried: bool, taken: Option<String>, checking: Option<String> },
+    /// A rename's new name, or a new folder's: the file operations'.
+    Name(Entity<NameDialog>),
     /// A saved search being edited: home's.
     EditSearch(Entity<SavedSearchDialog>),
     /// A favorite's name and narrowing being edited: home's.
@@ -48,7 +46,7 @@ impl Dialog {
     /// Its text fields, in their order.
     pub fn fields(&self, cx: &App) -> Vec<Entity<InputState>> {
         match self {
-            Dialog::Name { input, .. } => vec![input.clone()],
+            Dialog::Name(dialog) => vec![dialog.read(cx).input().clone()],
             Dialog::EditSearch(dialog) => dialog.read(cx).fields(),
             Dialog::EditFavorite(dialog) => dialog.read(cx).fields(),
             Dialog::Filters(dialog) => dialog.read(cx).fields(),
@@ -370,7 +368,7 @@ impl Colet {
         // A dialog of its own is drawn by its entity, with what Colet holds that it is drawn with.
         let look = DialogLook { text_menu: self.text_menu().map(|menu| menu.input.clone()) };
         let parts = match self.overlays.dialog()? {
-            Dialog::Name { request, input, checking, .. } => self.name_dialog(request, input, checking.is_some(), window, cx),
+            Dialog::Name(dialog) => dialog.update(cx, |dialog, cx| dialog.parts(&look, window, cx)),
             Dialog::EditFavorite(dialog) => dialog.update(cx, |dialog, cx| dialog.parts(&look, window, cx)),
             Dialog::EditSearch(dialog) => dialog.update(cx, |dialog, cx| dialog.parts(&look, window, cx)),
             Dialog::Filters(dialog) => dialog.update(cx, |dialog, cx| dialog.parts(&look, window, cx)),

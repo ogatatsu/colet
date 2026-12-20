@@ -41,8 +41,8 @@ fn acts_from_the_menu_on_the_row_right_clicked_leaving_the_selection(cx: &mut Te
 fn acts_from_the_menu_on_the_row_right_clicked_over_the_selection_or_none(cx: &mut TestAppContext) {
     let (fake, ui) = in_work(cx);
     let dialog_paths = |ui: &Ui, cx: &mut TestAppContext| {
-        ui.read(cx, |v| match v.overlays.dialog() {
-            Some(crate::dialogs::Dialog::Name { request: Request { paths, .. }, .. }) => texts(paths),
+        ui.read_app(cx, |v, app| match v.overlays.dialog() {
+            Some(crate::dialogs::Dialog::Name(dialog)) => texts(&dialog.read(app).request().paths),
             _ => Vec::new(),
         })
     };
@@ -464,10 +464,7 @@ fn opens_a_fields_menu_from_the_keys(cx: &mut TestAppContext) {
 fn copies_from_a_dialogs_field_with_its_menu_over_the_dialog(cx: &mut TestAppContext) {
     let (_, ui) = in_work(cx);
     ui.press(cx, "f2");
-    let input = ui.read(cx, |v| match v.overlays.dialog() {
-        Some(Dialog::Name { input, .. }) => input.clone(),
-        _ => panic!("no dialog"),
-    });
+    let input = ui.name_dialog(cx).read_with(cx, |dialog, _| dialog.input().clone());
     ui.press(cx, "ctrl-a");
     ui.right_click_field(cx, &input);
     assert!(ui.read(cx, |v| v.text_menu().is_some_and(|menu| menu.input == input)));

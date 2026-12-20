@@ -1,6 +1,11 @@
 //! Naming a new folder, or an item renamed: the dialog that asks, and whether the folder has the name
 //! already, asked off the UI thread.
+//!
+//! [`NameDialog`] owns the field, what is wrong with the name in it, and the asking of the folder. The name
+//! it settles on is told as the request to send through [`DialogEvent::Keep`]; Colet closes the dialog and
+//! runs it.
 use super::*;
+use crate::dialogs::{DialogEvent, DialogLook, right_press_menu};
 use crate::words;
 
 impl Colet {
@@ -45,57 +50,110 @@ impl Colet {
         self.ask_name(Request { kind: Kind::NewFolder, paths: Vec::new(), destination, name }, end, window, cx);
     }
 
-    /// The name dialog for `request`, starting from its name with the first `select_end` bytes selected.
+    /// The name dialog for `request`, starting from its name with the first `select_end` bytes selected. The
+    /// name settled on closes it, and is sent.
     pub(super) fn ask_name(&mut self, request: Request, select_end: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.begin_dialog(window, cx);
+        let backend = self.backend.clone();
+        let dialog = cx.new(|cx| NameDialog::new(request, select_end, backend, window, cx));
+        self.open_own_dialog(
+            dialog,
+            Dialog::Name,
+            |this, request, _, window, cx| {
+                let request = request.clone();
+                this.close_dialog(window, cx);
+                this.run(request, cx);
+            },
+            window,
+            cx,
+        );
+    }
+}
+
+/// A new folder's name, or an item's new name.
+pub struct NameDialog {
+    /// What is sent, by the name the dialog settles on.
+    request: Request,
+    input: Entity<InputState>,
+    /// The name was pressed to be sent while it still lacked something; typing lets go of it.
+    tried: bool,
+    /// The name tried last that the rename's folder already has.
+    taken: Option<String>,
+    /// The name tried whose folder is being asked, off the UI thread, whether it has it already; typing lets
+    /// go of it.
+    checking: Option<String>,
+    backend: backend::Shared,
+    _field: Subscription,
+}
+
+impl EventEmitter<DialogEvent<Request>> for NameDialog {}
+
+impl NameDialog {
+    /// Asks the name for `request`, starting from its name with the first `select_end` bytes selected; the
+    /// keys go to the field.
+    pub fn new(request: Request, select_end: usize, backend: backend::Shared, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let input = cx.new(|cx| InputState::new(window, cx).default_value(request.name.clone()));
-        let subscription = cx.subscribe_in(&input, window, |this: &mut Self, _, event, window, cx| match event {
-            InputEvent::PressEnter { .. } => this.submit_name(window, cx),
+        let field = cx.subscribe_in(&input, window, |this: &mut Self, _, event, window, cx| match event {
+            InputEvent::PressEnter { .. } => this.submit(window, cx),
             InputEvent::Change => {
-                if let Some(Dialog::Name { tried, checking, .. }) = this.overlays.dialog_mut() {
-                    *tried = false;
-                    // The answer on its way is about a name no longer there.
-                    *checking = None;
-                }
+                this.tried = false;
+                // The answer on its way is about a name no longer there.
+                this.checking = None;
                 cx.notify();
             }
             InputEvent::Focus | InputEvent::Blur => cx.notify(),
         });
         cx.palette().style_input(&input, cx);
-        self.overlays.listen_in_dialog(subscription);
         input.update(cx, |input, cx| {
             input.focus(window, cx);
             input.set_selected_range(0..select_end, cx);
         });
-        self.show_dialog(Dialog::Name { request, input, tried: false, taken: None, checking: None }, cx);
-        cx.notify();
+        Self { request, input, tried: false, taken: None, checking: None, backend, _field: field }
+    }
+
+    /// What is sent, by the name the dialog settles on.
+    #[cfg(test)]
+    pub fn request(&self) -> &Request {
+        &self.request
+    }
+
+    pub fn input(&self) -> &Entity<InputState> {
+        &self.input
+    }
+
+    /// The name the folder is being asked about, if one is.
+    #[cfg(test)]
+    pub fn checking(&self) -> Option<&str> {
+        self.checking.as_deref()
     }
 
     /// Why the name in the dialog cannot be used, as it stands.
-    pub fn name_problem(&self, cx: &App) -> Option<&'static str> {
-        let Some(Dialog::Name { input, tried, taken, .. }) = self.overlays.dialog() else { return None };
-        let name = input.read(cx).value();
-        colet_core::operations::name_problem(&name, *tried)
-            .map(words::ops::name_problem)
-            .or(taken.as_deref().filter(|&taken| taken == name.as_ref()).map(|_| words::ops::name_taken()))
+    pub fn problem(&self, cx: &App) -> Option<&'static str> {
+        let name = self.input.read(cx).value();
+        colet_core::operations::name_problem(&name, self.tried).map(words::ops::name_problem).or(self
+            .taken
+            .as_deref()
+            .filter(|&taken| taken == name.as_ref())
+            .map(|_| words::ops::name_taken()))
     }
 
-    pub fn submit_name(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(Dialog::Name { request, input, tried, checking, .. }) = self.overlays.dialog_mut() else { return };
-        let name = input.read(cx).value().to_string();
+    /// Enter, or the dialog's button: sends the name, unless it is wrong or the folder has it already.
+    pub fn submit(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        let name = self.input.read(cx).value().to_string();
         // Pressed again while the folder is asked about this very name: the answer sends it.
-        if name.trim().is_empty() || checking.as_deref() == Some(name.as_str()) {
+        if name.trim().is_empty() || self.checking.as_deref() == Some(name.as_str()) {
             return;
         }
+        let request = &self.request;
         // Like Explorer, an unchanged name just closes the dialog: one that is not all text, as it was
         // shown, too, rather than renamed to what stood in for what is not.
         if request.kind == Kind::Rename && request.paths.first().is_some_and(|p| shown(folder_name(p)) == name) {
-            self.close_dialog(window, cx);
+            cx.emit(DialogEvent::Close);
             return;
         }
         // Say what the name still lacks rather than send it.
         if colet_core::operations::name_problem(&name, true).is_some() {
-            *tried = true;
+            self.tried = true;
             cx.notify();
             return;
         }
@@ -107,59 +165,51 @@ impl Colet {
             && let Some(parent) = parent_folder(path)
         {
             let target = child(parent, &name);
-            *checking = Some(name.clone());
-            let (backend, dialog) = (self.backend.clone(), input.entity_id());
+            self.checking = Some(name.clone());
+            let backend = self.backend.clone();
             // Taken only when found: one that could not be told is sent, and the shell says what it finds.
             let asked =
                 cx.background_executor().spawn(async move { matches!(backend.path_kind(&target), PathKind::Folder | PathKind::File) });
-            cx.spawn_in(window, async move |this, cx| {
+            // Closed before it answers, the dialog hears nothing.
+            cx.spawn(async move |this, cx| {
                 let exists = asked.await;
-                this.update_in(cx, |this, window, cx| this.name_checked(dialog, name, exists, window, cx)).ok();
+                this.update(cx, |this, cx| this.checked(name, exists, cx)).ok();
             })
             .detach();
             cx.notify();
             return;
         }
-        self.send_name(name, window, cx);
+        self.send(name, cx);
     }
 
     /// The folder answered whether it has `name`: taken, the dialog says so; free, it is sent. Only while the
-    /// same dialog still waits on that name: closed, or typed on since, the answer is about nothing shown.
-    pub(super) fn name_checked(&mut self, dialog: EntityId, name: String, exists: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(Dialog::Name { input, taken, checking, .. }) = self.overlays.dialog_mut() else { return };
-        if input.entity_id() != dialog || checking.as_deref() != Some(name.as_str()) {
+    /// dialog still waits on that name: typed on since, the answer is about nothing shown.
+    fn checked(&mut self, name: String, exists: bool, cx: &mut Context<Self>) {
+        if self.checking.as_deref() != Some(name.as_str()) {
             return;
         }
-        *checking = None;
+        self.checking = None;
         if exists {
-            *taken = Some(name);
+            self.taken = Some(name);
             cx.notify();
             return;
         }
-        self.send_name(name, window, cx);
+        self.send(name, cx);
     }
 
-    pub(super) fn send_name(&mut self, name: String, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(Dialog::Name { request, .. }) = self.overlays.dialog() else { return };
-        let request = Request { name, ..request.clone() };
-        self.close_dialog(window, cx);
-        self.run(request, cx);
+    fn send(&mut self, name: String, cx: &mut Context<Self>) {
+        cx.emit(DialogEvent::Keep(Request { name, ..self.request.clone() }));
     }
 
-    /// A new folder's name, or a rename's.
-    pub(crate) fn name_dialog(
-        &self,
-        request: &Request,
-        input: &Entity<InputState>,
-        checking: bool,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> DialogParts {
+    /// Its title, contents and buttons.
+    pub fn parts(&self, look: &DialogLook, window: &Window, cx: &mut Context<Self>) -> DialogParts {
         let p = cx.palette();
         let radii = metrics::Radii::of(window, cx);
-        let Request { kind, paths, destination, .. } = request;
-        let problem = self.name_problem(cx);
+        let Request { kind, paths, destination, .. } = &self.request;
+        let input = &self.input;
+        let problem = self.problem(cx);
         let empty = input.read(cx).value().trim().is_empty();
+        let checking = self.checking.is_some();
         // Where the name goes: a rename may come from the results, far from its folder.
         let (place, submit) = match kind {
             Kind::NewFolder => (words::ops::created_in(shown(destination)), words::ops::create()),
@@ -174,19 +224,16 @@ impl Colet {
                 .flex_col()
                 .gap_1()
                 .child(label(p, words::name()))
-                .child(field(p, input, self.has_keys(input, window, cx), radii.md, self.right_press_menu(input)))
+                .child(field(p, input, look.has_keys(input, window, cx), radii.md, right_press_menu(input, cx)))
                 .when_some(problem, |d, problem| d.child(field_problem(p, problem))),
         );
         let buttons = vec![
-            (
-                "cancel",
-                push("cancel", words::cancel(), false, true).on_click(cx.listener(|this, _, window, cx| this.close_dialog(window, cx))),
-            ),
+            ("cancel", push("cancel", words::cancel(), false, true).on_click(cx.listener(|_, _, _, cx| cx.emit(DialogEvent::Close)))),
             // While the folder is asked whether the name is free, the press is in and waits.
             (
                 "submit-name",
                 push("submit-name", if checking { words::ops::checking() } else { submit }, true, !empty && problem.is_none() && !checking)
-                    .on_click(cx.listener(|this, _, window, cx| this.submit_name(window, cx))),
+                    .on_click(cx.listener(|this, _, window, cx| this.submit(window, cx))),
             ),
         ];
         (if matches!(kind, Kind::NewFolder) { words::new_folder() } else { words::rename() }, content, buttons)

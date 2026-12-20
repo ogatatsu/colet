@@ -172,12 +172,9 @@ fn a_favorite_kept_in_another_case_follows_a_rename(cx: &mut TestAppContext) {
 fn renames_from_f2_refusing_a_name_windows_would_reject(cx: &mut TestAppContext) {
     let (fake, ui) = in_work(cx);
     ui.press(cx, "f2");
-    let input = ui.read(cx, |v| match v.overlays.dialog() {
-        Some(crate::dialogs::Dialog::Name { input, .. }) => input.clone(),
-        _ => panic!("no dialog"),
-    });
+    let input = ui.name_dialog(cx).read_with(cx, |dialog, _| dialog.input().clone());
     ui.act(cx, |window, cx| input.update(cx, |input, cx| input.set_value("a:b", window, cx)));
-    assert!(ui.view.read_with(cx, |v, cx| v.name_problem(cx)).is_some());
+    assert!(ui.name_problem(cx).is_some());
     ui.click(cx, "submit-name");
     assert!(ui.read(cx, |v| v.overlays.has_dialog()));
     assert!(fake.operations.lock().unwrap().is_empty());
@@ -192,19 +189,16 @@ fn renames_from_f2_refusing_a_name_windows_would_reject(cx: &mut TestAppContext)
 fn refuses_a_rename_to_a_name_its_folder_has_but_not_its_own_in_another_case(cx: &mut TestAppContext) {
     let (fake, ui) = in_work(cx);
     ui.press(cx, "f2");
-    let input = ui.read(cx, |v| match v.overlays.dialog() {
-        Some(crate::dialogs::Dialog::Name { input, .. }) => input.clone(),
-        _ => panic!("no dialog"),
-    });
+    let input = ui.name_dialog(cx).read_with(cx, |dialog, _| dialog.input().clone());
     ui.act(cx, |window, cx| input.update(cx, |input, cx| input.set_value("b.txt", window, cx)));
-    assert_eq!(ui.view.read_with(cx, |v, cx| v.name_problem(cx)), None);
+    assert_eq!(ui.name_problem(cx), None);
     ui.click(cx, "submit-name");
     assert!(ui.read(cx, |v| v.overlays.has_dialog()));
-    assert_eq!(ui.view.read_with(cx, |v, cx| v.name_problem(cx)), Some("同じ名前の項目があります"));
+    assert_eq!(ui.name_problem(cx), Some("同じ名前の項目があります"));
     assert!(fake.operations.lock().unwrap().is_empty());
     // Typing again lifts it until the next try.
     ui.act(cx, |window, cx| input.update(cx, |input, cx| input.set_value("A.txt", window, cx)));
-    assert_eq!(ui.view.read_with(cx, |v, cx| v.name_problem(cx)), None);
+    assert_eq!(ui.name_problem(cx), None);
     ui.click(cx, "submit-name");
     assert!(ui.read(cx, |v| !v.overlays.has_dialog()));
     assert_eq!(fake.operations.lock().unwrap()[0].name, "A.txt");
@@ -214,32 +208,27 @@ fn refuses_a_rename_to_a_name_its_folder_has_but_not_its_own_in_another_case(cx:
 fn asks_the_folder_about_a_new_name_off_the_ui_thread_and_lets_go_of_an_answer_overtaken(cx: &mut TestAppContext) {
     let (fake, ui) = in_work(cx);
     ui.press(cx, "f2");
-    let input = ui.read(cx, |v| match v.overlays.dialog() {
-        Some(Dialog::Name { input, .. }) => input.clone(),
-        _ => panic!("no dialog"),
-    });
+    let dialog = ui.name_dialog(cx);
+    let input = dialog.read_with(cx, |dialog, _| dialog.input().clone());
     ui.act(cx, |window, cx| input.update(cx, |input, cx| input.set_value("e.txt", window, cx)));
     settle(cx);
-    let checking = |v: &Colet| match v.overlays.dialog() {
-        Some(Dialog::Name { checking, .. }) => checking.clone(),
-        _ => None,
-    };
     ui.act(cx, |window, cx| {
-        ui.view.update(cx, |v, cx| v.submit_name(window, cx));
+        dialog.update(cx, |dialog, cx| dialog.submit(window, cx));
         // Pressed, the dialog waits for the folder to answer rather than the window for the disk.
-        assert_eq!(checking(ui.view.read(cx)).as_deref(), Some("e.txt"));
+        assert_eq!(dialog.read(cx).checking(), Some("e.txt"));
         // Typed on before it answers, as the user types: setting the value says nothing of a change.
         window.input("d", cx);
     });
     settle(cx);
     // The answer, that "e.txt" is free, was about a name no longer there: nothing is sent.
-    assert_eq!(ui.view.read_with(cx, |v, cx| v.name_problem(cx)), None);
-    assert!(ui.read(cx, |v| v.overlays.has_dialog() && checking(v).is_none()));
+    assert_eq!(ui.name_problem(cx), None);
+    assert!(ui.read(cx, |v| v.overlays.has_dialog()));
+    assert_eq!(dialog.read_with(cx, |dialog, _| dialog.checking().map(str::to_owned)), None);
     assert!(fake.operations.lock().unwrap().is_empty());
     // Pressed again while the folder is asked, it is sent once, once the folder answers.
     ui.act(cx, |window, cx| {
-        ui.view.update(cx, |v, cx| v.submit_name(window, cx));
-        ui.view.update(cx, |v, cx| v.submit_name(window, cx));
+        dialog.update(cx, |dialog, cx| dialog.submit(window, cx));
+        dialog.update(cx, |dialog, cx| dialog.submit(window, cx));
     });
     settle(cx);
     assert!(ui.read(cx, |v| !v.overlays.has_dialog()));

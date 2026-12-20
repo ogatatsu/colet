@@ -52,10 +52,6 @@ impl Overlays {
         self.dialog.as_ref()
     }
 
-    pub fn dialog_mut(&mut self) -> Option<&mut Dialog> {
-        self.dialog.as_mut()
-    }
-
     pub fn has_dialog(&self) -> bool {
         self.dialog.is_some()
     }
