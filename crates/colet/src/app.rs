@@ -903,10 +903,6 @@ impl Colet {
             self.front.scrolls.rows.scrolled_to.insert(c.id, path.clone());
         }
     }
-
-    pub fn list_handle(&mut self, id: ColumnId) -> UniformListScrollHandle {
-        self.front.scrolls.rows.handle(id).clone()
-    }
 }
 
 /// The rows take text as a field does, though they hold none: what is typed there, and what an IME

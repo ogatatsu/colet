@@ -32,7 +32,7 @@ use crate::{
     ops::Reasons,
     search_filters::filter_tool_id,
     settings::{Favorite, SavedSearch, Settings},
-    state::{ColumnId, HomeKey, Kind, narrowing},
+    state::{HomeKey, Kind, narrowing},
     stops::{OrderChoice, Stop},
     theme::ActivePalette,
 };
@@ -296,13 +296,6 @@ impl Colet {
         }
     }
 
-    /// The favorite the star and Ctrl+D of the folder column `id` keep: its folder, narrowed as it is now;
-    /// none if the column has closed since.
-    pub fn favorite_key_of(&self, id: ColumnId) -> Option<PathBuf> {
-        let c = &self.front.state.columns[self.front.state.index_of(id)?];
-        Some(HomeKey::favorite(&c.path, c.narrowing().as_deref()).key())
-    }
-
     // ---- The drag in home ----
 
     /// The drag in home, while one is under way: what it carries.
@@ -382,7 +375,7 @@ impl Colet {
         if self.search_has_keys(window, cx) || active.kind == Kind::Search {
             self.toggle_saved_current(cx);
         } else if active.kind == Kind::Folder
-            && let Some(key) = self.favorite_key_of(active.id)
+            && let Some(key) = self.front.state.favorite_key_of(active.id)
         {
             self.toggle_favorite(&key, cx);
         } else {

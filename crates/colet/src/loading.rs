@@ -454,7 +454,7 @@ impl Colet {
     /// The answer to `asked` came.
     fn listed(&mut self, asked: Asked, listing: Listing, cx: &mut Context<Self>) {
         let Asked { id, request, offset, .. } = asked;
-        let columns = self.column_ids();
+        let columns = self.front.state.column_ids();
         match listing {
             Ok(Listed { entries, total, warning, whole, .. }) => {
                 // Told even of a search gone stale: it is the connection's, said once.
@@ -475,11 +475,7 @@ impl Colet {
         }
         // An answer comes in its own time, often to a reload no one asked for: the columns stay where they
         // are scrolled, unless it opened or closed one of them.
-        if self.column_ids() == columns { self.changed_in_place(cx) } else { self.changed(cx) }
-    }
-
-    fn column_ids(&self) -> Vec<ColumnId> {
-        self.front.state.columns.iter().map(|c| c.id).collect()
+        if self.front.state.column_ids() == columns { self.changed_in_place(cx) } else { self.changed(cx) }
     }
 
     /// The tab come to the front lists all its columns again: what it showed stays meanwhile, and what it
@@ -610,15 +606,10 @@ impl Colet {
     /// The tab in front searches no more, as another without a search came to the front, or its search
     /// was cleared or closed: Everything stops watching the last search. It comes back with the next.
     pub(crate) fn stop_search_out_of_sight(&mut self, cx: &mut Context<Self>) {
-        if self.searches() {
+        if self.front.state.searches() {
             return;
         }
         self.loading.update(cx, |loading, cx| loading.stop_searching(cx));
-    }
-
-    /// The tab in front has a search.
-    fn searches(&self) -> bool {
-        self.front.state.columns.iter().any(|c| c.kind == Kind::Search)
     }
 
     /// Says which folders the watcher could list but not watch, each once.
@@ -664,7 +655,7 @@ impl Colet {
                         // Heard of a search no longer in front, as it was let go of, or of one another was
                         // sent after while it was asked: the next search connects afresh if it must, and
                         // says itself what failed.
-                        Err(_) if !this.searches() || this.loading.read(cx).search_request() != asked => {}
+                        Err(_) if !this.front.state.searches() || this.loading.read(cx).search_request() != asked => {}
                         Err(error) => {
                             let error = words::search::error(&error);
                             this.loading.update(cx, |loading, cx| {

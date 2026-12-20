@@ -7,9 +7,10 @@ use std::{
     rc::Rc,
 };
 
+use colet_core::paths::{folder_name, shown};
 use gpui_kit::{Bounds, Pixels};
 
-use crate::state::ColumnId;
+use crate::state::{ColumnId, Kind, State};
 
 /// A crumb on the trail: the column it goes to, its name, and the path its tip shows. It is known by the
 /// column's id, not its place: folding and unfolding move the columns, and its stop and its id go with it.
@@ -44,6 +45,19 @@ pub const SEPARATOR: f32 = 13. + GAP;
 pub const MORE: f32 = 24.;
 /// The room the crumbs always leave past them, to press to type a path.
 pub const TYPING_ROOM: f32 = 32.;
+
+/// The trail from the search or the drive down to the deepest folder, of `state`'s columns: each folder
+/// column's crumb. The search results have none: the search field beside it stands for them. When it
+/// outgrows the bar, the crumbs furthest from the deepest fold into a menu (see [`folded`]) so the
+/// nearest stay readable.
+pub fn trail(state: &State) -> Vec<Crumb> {
+    state
+        .columns
+        .iter()
+        .filter(|c| c.kind == Kind::Folder)
+        .map(|c| Crumb { column: c.id, name: shown(folder_name(&c.path)), path: shown(&c.path) })
+        .collect()
+}
 
 /// The leading crumbs to fold, given each crumb's whole width (its separator and gap counted) and the
 /// bar's `room`.

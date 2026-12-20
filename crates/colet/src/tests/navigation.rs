@@ -517,7 +517,7 @@ fn marks_under_the_crumbs_what_is_on_screen_while_some_are_folded(cx: &mut TestA
     // Out for good, the bar stays only while some column is out of sight past an edge.
     ui.click(cx, "unfold");
     ui.act(cx, |_, _| ());
-    let hidden = ui.read(cx, |v| v.on_screen().hidden_left() || v.on_screen().hidden_right());
+    let hidden = ui.read(cx, |v| v.front.on_screen(v.widths.column).hidden_left() || v.front.on_screen(v.widths.column).hidden_right());
     assert_eq!(ui.act(cx, |window, _| window.try_find("crumb-bar").is_some()), hidden);
 }
 
@@ -636,7 +636,7 @@ fn what_is_asked_of_a_column_that_has_closed_does_nothing_in_the_one_standing_in
             v.open_menu(work, None, point(px(0.), px(0.)), window, cx);
             v.open_in_tab(work, &b, cx);
             assert_eq!(v.front.state.active, active);
-            assert_eq!(v.favorite_key_of(work), None);
+            assert_eq!(v.front.state.favorite_key_of(work), None);
         })
     });
     settle(cx);

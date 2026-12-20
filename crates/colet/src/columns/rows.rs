@@ -583,7 +583,7 @@ impl Colet {
             next_page: more_to_come.then(|| (id, cx.entity().downgrade())),
         });
         let view = cx.entity();
-        let handle = self.list_handle(id);
+        let handle = self.front.scrolls.rows.handle(id).clone();
         // Draws the rows asked for and nothing else: it can be called for any range, to measure as well.
         let mut list = uniform_list(("list", id), count, move |range, _, cx| {
             view.update(cx, |this, cx| {

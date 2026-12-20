@@ -1,6 +1,5 @@
 //! The trail of folders above the columns, and the address field typed in in its place.
 
-use colet_core::paths::{folder_name, shown};
 use gpui_kit::base::input::{self, Input};
 use gpui_kit::component::menu::PopupMenuItem;
 use gpui_kit::prelude::FluentBuilder;
@@ -12,7 +11,7 @@ use crate::{
     crumbs::Crumb,
     menus::Popup,
     metrics::{self, Scale, scaled},
-    state::{ColumnId, Kind},
+    state::ColumnId,
     stops::Stop,
     theme::ActivePalette,
     view::*,
@@ -23,7 +22,7 @@ impl Colet {
     /// some are out of sight, folded away too. Painted from where the crumbs stand in the same frame: their
     /// places are all known once the frame is laid out, so a crumb just added has its bar at once.
     fn crumb_bar(&self, cx: &App) -> Option<AnyElement> {
-        let screen = self.on_screen();
+        let screen = self.front.on_screen(self.widths.column);
         let out = screen.hidden_left() || screen.hidden_right() || self.front.state.folded_away() > 0;
         let Some(span) = screen.span.filter(|_| out) else {
             self.crumbs.bar.set(None);
@@ -66,20 +65,6 @@ impl Colet {
         )
     }
 
-    /// The trail from the search or the drive down to the deepest folder; when it outgrows the bar, the
-    /// crumbs furthest from the deepest fold into a menu so the nearest stay readable.
-    /// The crumbs of the trail: each folder column's. The search results have none: the search field beside
-    /// it stands for them.
-    pub(crate) fn trail(&self) -> Vec<Crumb> {
-        self.front
-            .state
-            .columns
-            .iter()
-            .filter(|c| c.kind == Kind::Folder)
-            .map(|c| Crumb { column: c.id, name: shown(folder_name(&c.path)), path: shown(&c.path) })
-            .collect()
-    }
-
     /// Each crumb's whole width at 100%: its name in the window's text size, padding, the chevron before it and the
     /// gap after.
     fn crumb_widths(&self, crumbs: &[Crumb], window: &Window) -> Vec<f32> {
@@ -109,7 +94,7 @@ impl Colet {
     pub(crate) fn render_address(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = cx.palette();
         let radii = metrics::Radii::of(window, cx);
-        let crumbs = self.trail();
+        let crumbs = crate::crumbs::trail(&self.front.state);
         let widths = self.crumb_widths(&crumbs, window);
         // The room the bar was last drawn with; before the first frame, a guess at what the toolbar leaves it.
         let row_width = match self.crumbs.row.get() {

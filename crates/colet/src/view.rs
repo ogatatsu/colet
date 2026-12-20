@@ -283,7 +283,7 @@ impl Colet {
         self.stops.begin_frame(window);
         self.key_menu.begin_frame();
         self.front.scrolls.sideways.rescale(Scale::of(window), window.scale_factor());
-        self.reveal(window, cx);
+        self.front.reveal(self.widths.column, window, cx);
     }
 
     /// The zoom this frame is drawn at, as [`Render::render`] reads it before anything is drawn.
@@ -294,11 +294,6 @@ impl Colet {
     /// The theme's corners at the zoom this frame is drawn at.
     pub(crate) fn radii(&self, cx: &App) -> metrics::Radii {
         metrics::Radii::at(self.scale(), cx)
-    }
-
-    /// The keys are in home's pane.
-    pub(crate) fn in_home(&self) -> bool {
-        self.front.state.columns.get(self.front.state.active).is_some_and(|c| c.kind == Kind::Home)
     }
 }
 

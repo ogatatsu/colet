@@ -10,6 +10,7 @@ use crate::{
     metrics::{self, Scale, scaled},
     reveal::{Cell, Rested, Slide, on_screen, refit, reveal_target, uncover_target},
     state::ColumnId,
+    tabs::Front,
     theme::ActivePalette,
     view::*,
 };
@@ -39,21 +40,6 @@ impl Colet {
     pub fn sidebar_width(&self, window: &Window) -> f32 {
         let room = Scale::of(window).down(f32::from(window.viewport_size().width)) - MAIN_MIN;
         self.widths.sidebar.min(room.max(SIDEBAR_WIDTHS.0))
-    }
-
-    pub fn on_screen(&self) -> OnScreen {
-        let first = if self.front.state.results_beside_home() { 2 } else { 1 } + self.front.state.folded_away();
-        let count = self.front.state.columns.len().saturating_sub(first);
-        // As this frame lays it out: the strip of folders gone, the view the last frame laid out would
-        // still end short of the columns' and shade the right edge for a frame.
-        let view = self.front.scrolls.sideways.view_ahead();
-        // A wheel moves the offset past its bounds until the next layout brings it back: read it as it
-        // will be drawn, so the edges' shades do not flash on.
-        let max = self.front.scrolls.sideways.max_offset().max(self.front.scrolls.sideways.hold);
-        let from = self.front.scrolls.sideways.offset().clamp(0., max);
-        let width = self.column_drawn();
-        let cells: Vec<Cell> = (0..count).map(|i| Cell { start: i as f32 * width, width }).collect();
-        OnScreen { first, count, span: on_screen(from, view, &cells) }
     }
 
     /// The strip the `away` folders folded above a result stand in for, which brings them out.
@@ -132,9 +118,9 @@ impl Colet {
     /// cuts a column.
     pub(crate) fn scrolling_columns(&self, columns: Vec<AnyElement>, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let p = cx.palette();
-        let screen = self.on_screen();
+        let screen = self.front.on_screen(self.widths.column);
         // As wide as the columns are drawn side by side, each rounded on its own.
-        let content = screen.count as f32 * self.column_drawn();
+        let content = screen.count as f32 * self.front.column_drawn(self.widths.column);
         let hold = self.front.scrolls.sideways.hold;
         let fit = cx.entity().downgrade();
         let shade = |angle: f32| linear_gradient(angle, linear_color_stop(p.shade, 0.), linear_color_stop(p.shade.opacity(0.), 1.));
@@ -149,7 +135,12 @@ impl Colet {
                 canvas(
                     move |bounds, window, cx| {
                         let view = Scale::of(window).down(f32::from(bounds.size.width));
-                        fit.update(cx, |this, cx| this.fit(view, cx)).ok();
+                        fit.update(cx, |this, cx| {
+                            if this.front.fit(view, this.widths.column) {
+                                cx.notify();
+                            }
+                        })
+                        .ok();
                     },
                     |_, _, _, _| {},
                 )
@@ -198,8 +189,9 @@ impl Colet {
     /// the path bar's above, its own, and the status bar's below. Where the column is cut, it runs along
     /// the edge of the view. Read at paint, it stays on the column as it scrolls.
     fn scrolling_frame(&self, window: &Window, cx: &App) -> impl IntoElement {
-        let active = if self.columns_marked(window) { self.scrolling().1 } else { None };
-        let (scroll, width, color) = (self.front.scrolls.sideways.scroll.clone(), self.column_drawn(), cx.palette().accent);
+        let active = if self.columns_marked(window) { self.front.scrolling(self.widths.column).1 } else { None };
+        let (scroll, width, color) =
+            (self.front.scrolls.sideways.scroll.clone(), self.front.column_drawn(self.widths.column), cx.palette().accent);
         // A pixel past the view on every side but the right, where the window ends; drawn last, or the
         // status bar drawn after the columns would cover its bottom.
         on_top(
@@ -228,24 +220,43 @@ impl Colet {
             .right_0(),
         )
     }
+}
 
+/// The tab's columns scrolled sideways, each `column` wide as dragged (at 100%), the width every folder
+/// column of every tab shares.
+impl Front {
     /// A scrolling column's width as layout draws it (see [`Sideways::drawn`]), which where the columns
     /// stand and rest is reckoned in, so they come to rest on the pixel.
-    pub(crate) fn column_drawn(&self) -> f32 {
-        self.front.scrolls.sideways.drawn(self.widths.column)
+    pub(crate) fn column_drawn(&self, column: f32) -> f32 {
+        self.scrolls.sideways.drawn(column)
+    }
+
+    pub fn on_screen(&self, column: f32) -> OnScreen {
+        let first = if self.state.results_beside_home() { 2 } else { 1 } + self.state.folded_away();
+        let count = self.state.columns.len().saturating_sub(first);
+        // As this frame lays it out: the strip of folders gone, the view the last frame laid out would
+        // still end short of the columns' and shade the right edge for a frame.
+        let view = self.scrolls.sideways.view_ahead();
+        // A wheel moves the offset past its bounds until the next layout brings it back: read it as it
+        // will be drawn, so the edges' shades do not flash on.
+        let max = self.scrolls.sideways.max_offset().max(self.scrolls.sideways.hold);
+        let from = self.scrolls.sideways.offset().clamp(0., max);
+        let width = self.column_drawn(column);
+        let cells: Vec<Cell> = (0..count).map(|i| Cell { start: i as f32 * width, width }).collect();
+        OnScreen { first, count, span: on_screen(from, view, &cells) }
     }
 
     /// Slides the columns toward where they should rest, a frame at a time; with motion reduced, as with
     /// Windows' animations off, they are there at once.
-    pub(crate) fn reveal(&mut self, window: &mut Window, cx: &App) {
-        let mut view = self.front.scrolls.sideways.view_width();
-        let mut from = self.front.scrolls.sideways.offset();
-        let fold = self.front.state.fold.map(|f| (f.anchor, self.front.state.folded_away()));
-        let came_out = match (self.front.scrolls.sideways.drawn_fold, fold) {
+    pub(crate) fn reveal(&mut self, column: f32, window: &mut Window, cx: &App) {
+        let mut view = self.scrolls.sideways.view_width();
+        let mut from = self.scrolls.sideways.offset();
+        let fold = self.state.fold.map(|f| (f.anchor, self.state.folded_away()));
+        let came_out = match (self.scrolls.sideways.drawn_fold, fold) {
             (Some((was, away)), Some((anchor, 0))) if was == anchor && away > 0 => Some(away),
             _ => None,
         };
-        self.front.scrolls.sideways.drawn_fold = fold;
+        self.scrolls.sideways.drawn_fold = fold;
         let mut uncover = None;
         if let Some(away) = came_out
             && view > 0.
@@ -253,12 +264,12 @@ impl Colet {
             // The columns on screen stay where they are drawn: the folders come out ahead of them, in the
             // room of the strip and past the left edge, and slide in from there. In widths as drawn, or
             // at a zoom that draws them a fraction wide the columns would move by the fractions.
-            let strip = self.front.scrolls.sideways.drawn(FOLD_WIDTH);
-            let shift = away as f32 * self.column_drawn() - strip;
+            let strip = self.scrolls.sideways.drawn(FOLD_WIDTH);
+            let shift = away as f32 * self.column_drawn(column) - strip;
             from += shift;
-            self.front.scrolls.sideways.set_offset(from);
-            self.front.scrolls.sideways.hold = self.front.scrolls.sideways.hold.max(from);
-            if let Some(slide) = &mut self.front.scrolls.sideways.slide {
+            self.scrolls.sideways.set_offset(from);
+            self.scrolls.sideways.hold = self.scrolls.sideways.hold.max(from);
+            if let Some(slide) = &mut self.scrolls.sideways.slide {
                 slide.shift(shift);
             }
             // The strip's room goes to the view in this frame's layout: reckoned with it, so the columns
@@ -266,91 +277,91 @@ impl Colet {
             view += strip;
             // Brought out by the strip rather than by going into one of them, they slide in only as far as
             // the room past the last column takes.
-            if let Some(f) = self.front.state.folded()
-                && !(f.from..f.to).contains(&self.front.state.active)
+            if let Some(f) = self.state.folded()
+                && !(f.from..f.to).contains(&self.state.active)
             {
                 uncover = Some(from);
             }
-            self.front.scrolls.sideways.ask();
+            self.scrolls.sideways.ask();
         }
-        if let Some(smooth) = self.front.scrolls.sideways.pending.take() {
+        if let Some(smooth) = self.scrolls.sideways.pending.take() {
             if view <= 0. {
                 // Not laid out yet: ask again next frame.
-                self.front.scrolls.sideways.pending = Some(smooth);
+                self.scrolls.sideways.pending = Some(smooth);
                 window.request_animation_frame();
                 return;
             }
-            let (cells, active) = self.scrolling();
-            let start = self.front.scrolls.sideways.slide.as_ref().map_or(from, |s| s.target);
-            let shown: Vec<ColumnId> =
-                self.front.state.columns[self.front.state.columns.len() - cells.len()..].iter().map(|c| c.id).collect();
+            let (cells, active) = self.scrolling(column);
+            let start = self.scrolls.sideways.slide.as_ref().map_or(from, |s| s.target);
+            let shown: Vec<ColumnId> = self.state.columns[self.state.columns.len() - cells.len()..].iter().map(|c| c.id).collect();
             let target = match uncover {
                 Some(at) => uncover_target(at, view, &cells),
                 // Home or the results beside it taken up again beside the same columns, as ← brings the keys
                 // there, leave the columns where they are.
-                None if active.is_none() && shown == self.front.scrolls.sideways.revealed => start,
+                None if active.is_none() && shown == self.scrolls.sideways.revealed => start,
                 None => reveal_target(start, view, &cells, active),
             };
-            self.front.scrolls.sideways.revealed = shown;
-            self.front.scrolls.sideways.hold = target.max(from);
-            self.front.scrolls.sideways.fitted = (view, self.column_drawn());
+            self.scrolls.sideways.revealed = shown;
+            self.scrolls.sideways.hold = target.max(from);
+            self.scrolls.sideways.fitted = (view, self.column_drawn(column));
             if (target - from).abs() >= 0.5 {
-                match &mut self.front.scrolls.sideways.slide {
+                match &mut self.scrolls.sideways.slide {
                     Some(slide) => {
                         slide.origin = start;
                         slide.target = target;
                         slide.uncover = uncover;
                     }
-                    None => self.front.scrolls.sideways.slide = Some(Slide::new(start, from, target, uncover)),
+                    None => self.scrolls.sideways.slide = Some(Slide::new(start, from, target, uncover)),
                 }
             } else if uncover.is_some() {
                 // Folders come out with no room past the last column: the columns stay where they are drawn,
                 // a slide under way stopped there rather than carried on, or eased back from its momentum.
-                self.front.scrolls.sideways.slide = None;
-                self.front.scrolls.sideways.hold = from;
+                self.scrolls.sideways.slide = None;
+                self.scrolls.sideways.hold = from;
             }
         }
-        let Some(slide) = &mut self.front.scrolls.sideways.slide else { return };
+        let Some(slide) = &mut self.scrolls.sideways.slide else { return };
         let (position, done) = if cx.reduce_motion() { slide.rest() } else { slide.step(Instant::now()) };
-        self.front.scrolls.sideways.set_offset(position);
+        self.scrolls.sideways.set_offset(position);
         if done {
             // At rest, the room held for the slide goes: left past the last column, it would scroll the
             // columns off to the left.
-            self.front.scrolls.sideways.hold = position;
-            self.front.scrolls.sideways.slide = None;
+            self.scrolls.sideways.hold = position;
+            self.scrolls.sideways.slide = None;
         } else {
             window.request_animation_frame();
         }
     }
 
     /// The scrolling columns' places, and which of them is active: `None` for home or the results beside it.
-    pub(crate) fn scrolling(&self) -> (Vec<Cell>, Option<usize>) {
-        let first = if self.front.state.results_beside_home() { 2 } else { 1 } + self.front.state.folded_away();
-        let count = self.front.state.columns.len().saturating_sub(first);
-        let width = self.column_drawn();
+    pub(crate) fn scrolling(&self, column: f32) -> (Vec<Cell>, Option<usize>) {
+        let first = if self.state.results_beside_home() { 2 } else { 1 } + self.state.folded_away();
+        let count = self.state.columns.len().saturating_sub(first);
+        let width = self.column_drawn(column);
         let cells = (0..count).map(|i| Cell { start: i as f32 * width, width }).collect();
-        (cells, self.front.state.active.checked_sub(first))
+        (cells, self.state.active.checked_sub(first))
     }
 
     /// Layout has made the columns' view `view` wide, ahead of drawing them: when it or the columns' width
     /// changed since they were brought to rest, they follow it in this frame. At rest they go straight
     /// to where [`refit`] puts them, as a window or a width is dragged; sliding, as when the folders
-    /// folded away come out and their strip goes, they slide on to where they would now rest.
-    pub fn fit(&mut self, view: f32, cx: &mut Context<Self>) {
-        let (was, was_width) = self.front.scrolls.sideways.fitted;
+    /// folded away come out and their strip goes, they slide on to where they would now rest. False when
+    /// nothing changed, so nothing need be drawn again.
+    pub fn fit(&mut self, view: f32, column: f32) -> bool {
+        let (was, was_width) = self.scrolls.sideways.fitted;
         // The width as drawn, so the columns' end they rested over is the one drawn then, whatever zoom
         // they are drawn at now.
-        let width = self.column_drawn();
+        let width = self.column_drawn(column);
         if view <= 0. || ((view - was).abs() < 0.5 && was_width == width) {
-            return;
+            return false;
         }
-        self.front.scrolls.sideways.fitted = (view, width);
+        self.scrolls.sideways.fitted = (view, width);
         // The first layout: nothing rests anywhere yet.
         if was <= 0. {
-            return;
+            return false;
         }
-        let (cells, active) = self.scrolling();
-        let sideways = &mut self.front.scrolls.sideways;
+        let (cells, active) = self.scrolling(column);
+        let sideways = &mut self.scrolls.sideways;
         match &mut sideways.slide {
             Some(slide) => {
                 slide.target = match slide.uncover {
@@ -365,6 +376,6 @@ impl Colet {
                 sideways.hold = target;
             }
         }
-        cx.notify();
+        true
     }
 }

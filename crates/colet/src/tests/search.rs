@@ -174,7 +174,7 @@ fn loads_the_next_page_of_results_as_the_list_nears_its_end(cx: &mut TestAppCont
     ui.act(cx, |_, _| ());
     settle(cx);
     assert_eq!(pages(500), 0);
-    let handle = ui.view.update(cx, |v, _| v.list_handle(id));
+    let handle = ui.view.update(cx, |v, _| v.front.scrolls.rows.handle(id).clone());
     handle.scroll_to_item(499, ScrollStrategy::Bottom);
     settle(cx);
     ui.act(cx, |_, _| ());
@@ -191,7 +191,7 @@ fn reads_again_on_a_refresh_the_pages_of_the_results_in_sight(cx: &mut TestAppCo
     let ui = open(cx, fake.clone());
     ui.input(cx, "file");
     let id = ui.read(cx, |v| v.front.state.columns[1].id);
-    let handle = ui.view.update(cx, |v, _| v.list_handle(id));
+    let handle = ui.view.update(cx, |v, _| v.front.scrolls.rows.handle(id).clone());
     handle.scroll_to_item(499, ScrollStrategy::Bottom);
     settle(cx);
     ui.act(cx, |_, _| ());

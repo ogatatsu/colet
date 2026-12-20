@@ -145,7 +145,7 @@ fn leaves_no_room_to_scroll_once_the_columns_slide_back(cx: &mut TestAppContext)
     ui.act(cx, |_, _| ());
     assert_eq!(ui.read(cx, |v| v.front.scrolls.sideways.scroll.offset().x), px(0.));
     assert_eq!(ui.read(cx, |v| v.front.scrolls.sideways.scroll.max_offset().x), px(0.));
-    assert!(!ui.read(cx, |v| v.on_screen().hidden_left()));
+    assert!(!ui.read(cx, |v| v.front.on_screen(v.widths.column).hidden_left()));
 }
 
 #[gpui_kit::test]
@@ -187,7 +187,7 @@ fn turns_the_wheel_down_a_column_without_moving_the_columns_or_shading_their_edg
     ui.act(cx, |_, _| ());
     assert_eq!(ui.read(cx, |v| v.front.scrolls.sideways.scroll.max_offset().x), px(0.));
     ui.read(cx, |v| v.front.scrolls.sideways.scroll.set_offset(point(px(-300.), px(0.))));
-    assert!(!ui.read(cx, |v| v.on_screen().hidden_left()));
+    assert!(!ui.read(cx, |v| v.front.on_screen(v.widths.column).hidden_left()));
 }
 
 #[gpui_kit::test]
@@ -401,7 +401,7 @@ fn leaves_the_columns_put_and_the_folders_out_on_the_left_with_no_room_past_the_
     assert!((after.0 - before.0).abs() < 1. && (after.1 - before.1).abs() < 1., "{before:?} {after:?}");
     rest(&ui, cx);
     assert_eq!(column_edges(&ui, cx, anchor), after);
-    assert!(ui.read(cx, |v| v.on_screen().hidden_left()), "the folders wait on the left");
+    assert!(ui.read(cx, |v| v.front.on_screen(v.widths.column).hidden_left()), "the folders wait on the left");
 }
 
 #[gpui_kit::test]
@@ -522,8 +522,8 @@ fn shades_no_right_edge_as_the_folders_come_out_beside_a_last_column_flush_with_
         .update_window(ui.window, |_, window, cx| {
             ui.view.update(cx, |v, cx| {
                 v.front.state.unfold();
-                v.reveal(window, cx);
-                v.on_screen().hidden_right()
+                v.front.reveal(v.widths.column, window, cx);
+                v.front.on_screen(v.widths.column).hidden_right()
             })
         })
         .unwrap();
@@ -548,7 +548,7 @@ fn slides_the_folders_in_only_as_far_as_the_room_past_the_last_column(cx: &mut T
     rest(&ui, cx);
     let (after, _) = column_edges(&ui, cx, anchor);
     assert!((after - before - room).abs() < 1., "{before} {after} {room}");
-    assert!(ui.read(cx, |v| v.on_screen().hidden_left()), "the rest wait on the left");
+    assert!(ui.read(cx, |v| v.front.on_screen(v.widths.column).hidden_left()), "the rest wait on the left");
 }
 
 #[gpui_kit::test]
@@ -568,7 +568,7 @@ fn slides_a_folded_crumb_picked_in_from_the_left_until_it_is_on_screen(cx: &mut 
     let (left, _) = column_edges(&ui, cx, 3);
     let edge = ui.act(cx, |window, _| f32::from(window.find("columns-scroll").bounds().left()));
     assert!(left >= edge - 1., "{left} {edge}");
-    assert!(ui.read(cx, |v| v.on_screen().hidden_left()));
+    assert!(ui.read(cx, |v| v.front.on_screen(v.widths.column).hidden_left()));
 }
 
 #[gpui_kit::test]

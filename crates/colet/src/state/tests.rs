@@ -1380,3 +1380,26 @@ fn finds_a_word_in_any_case_without_lowering_names_whole() {
     // A letter that lowers past the word's end does not match.
     assert!(found("\u{130}", "i").is_empty());
 }
+
+#[test]
+fn answers_what_its_columns_hold() {
+    let mut s = State::new();
+    assert!(s.in_home());
+    assert_eq!(s.deepest_folder(), None);
+    // D:\a\b open, with D:\ and D:\a above it, and the keys there.
+    s = State::opening(Path::new(r"D:\a\b"), true);
+    let last = s.columns.len() - 1;
+    s.set_active(last);
+    assert!(!s.in_home());
+    assert!(!s.searches());
+    assert_eq!(s.deepest_folder(), Some(Path::new(r"D:\a\b")));
+    assert_eq!(s.column_ids(), s.columns.iter().map(|c| c.id).collect::<Vec<_>>());
+    // Its favorite is the folder narrowed as it is now; a column closed since has none.
+    let id = s.columns[last].id;
+    assert_eq!(s.favorite_key_of(id), Some(HomeKey::favorite(Path::new(r"D:\a\b"), None).key()));
+    with_entries(&mut s, last, vec![file(r"D:\a\b\x.pdf"), file(r"D:\a\b\y.txt")]);
+    s.set_narrowing(last, Some("pdf"));
+    assert_eq!(s.favorite_key_of(id), Some(HomeKey::favorite(Path::new(r"D:\a\b"), Some("pdf")).key()));
+    s.columns.truncate(last);
+    assert_eq!(s.favorite_key_of(id), None);
+}

@@ -58,7 +58,7 @@ impl Colet {
     /// Shift+↑↓, with Ctrl adding: picks rows on the way, or in home, which picks one at a time, moves as
     /// the arrows do.
     pub(crate) fn extend_step(&mut self, by: isize, add: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if self.in_home() {
+        if self.front.state.in_home() {
             self.step(by, window, cx);
             return;
         }
@@ -131,7 +131,7 @@ impl Colet {
             .on_action(cx.listener(|this, _: &RecycleItemsForGood, _, cx| this.delete_picked(true, cx)))
             // Home picks one row at a time: Ctrl+A picks nothing there, and Shift moves as the arrows do.
             .on_action(cx.listener(|this, _: &SelectAll, _, cx| {
-                if !this.in_home() {
+                if !this.front.state.in_home() {
                     this.front.state.select_all(this.front.state.active);
                     this.changed(cx);
                 }
@@ -455,7 +455,7 @@ impl Colet {
             .on_click(cx.listener(move |this, _, _, cx| {
                 if kind == Kind::Search {
                     this.toggle_saved_current(cx);
-                } else if let Some(key) = this.favorite_key_of(id) {
+                } else if let Some(key) = this.front.state.favorite_key_of(id) {
                     this.toggle_favorite(&key, cx);
                 }
             }));

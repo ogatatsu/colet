@@ -18,7 +18,7 @@ use gpui_kit::base::input::{InputEvent, InputState};
 use gpui_kit::*;
 
 use crate::words;
-use crate::{app::Colet, backend::Disk, notices::Tone, state::Kind};
+use crate::{app::Colet, backend::Disk, notices::Tone};
 
 mod view;
 
@@ -153,18 +153,13 @@ impl AddressBar {
 }
 
 impl Colet {
-    /// The deepest folder open, as the field starts with it; none while only home or the results are.
-    fn deepest_folder(&self) -> Option<PathBuf> {
-        self.front.state.columns.iter().rev().find(|c| c.kind == Kind::Folder).map(|c| c.path.clone())
-    }
-
     /// Ctrl+L, or a press on the trail away from its crumbs: the field, holding the deepest folder's path
     /// all picked, to be typed over.
     pub fn open_address(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.overlays.has_dialog() {
             return;
         }
-        let text = self.deepest_folder().map(shown).unwrap_or_default();
+        let text = self.front.state.deepest_folder().map(shown).unwrap_or_default();
         self.address.update(cx, |address, cx| address.open(text, window, cx));
     }
 

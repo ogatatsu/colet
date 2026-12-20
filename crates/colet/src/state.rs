@@ -107,6 +107,33 @@ impl State {
         self.columns.iter().position(|c| c.id == id)
     }
 
+    /// The columns' ids, left to right.
+    pub fn column_ids(&self) -> Vec<ColumnId> {
+        self.columns.iter().map(|c| c.id).collect()
+    }
+
+    /// There is a search among the columns.
+    pub fn searches(&self) -> bool {
+        self.columns.iter().any(|c| c.kind == Kind::Search)
+    }
+
+    /// The deepest folder open; none while only home or the results are.
+    pub fn deepest_folder(&self) -> Option<&Path> {
+        self.columns.iter().rev().find(|c| c.kind == Kind::Folder).map(|c| c.path.as_path())
+    }
+
+    /// The column worked in is home.
+    pub fn in_home(&self) -> bool {
+        self.columns.get(self.active).is_some_and(|c| c.kind == Kind::Home)
+    }
+
+    /// The favorite the star and Ctrl+D of the folder column `id` keep: its folder, narrowed as it is now;
+    /// none if the column has closed since.
+    pub fn favorite_key_of(&self, id: ColumnId) -> Option<PathBuf> {
+        let c = &self.columns[self.index_of(id)?];
+        Some(HomeKey::favorite(&c.path, c.narrowing().as_deref()).key())
+    }
+
     /// Whether the search results stand beside home.
     pub fn results_beside_home(&self) -> bool {
         self.columns.get(1).is_some_and(|c| c.kind == Kind::Search)
