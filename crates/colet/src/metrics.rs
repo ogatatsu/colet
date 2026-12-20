@@ -48,8 +48,9 @@ impl Scale {
 }
 
 // Text takes GPUI's own steps, which are rems and so follow the zoom: `text_base()` for a dialog's title,
-// `text_sm()` for the window's own size (a dialog's message, a tab's title, a crumb), `text_xs()` for the
-// rest (rows, headings, fields, buttons, a row's second line). What is secondary is told by its color.
+// `text_sm()` for the window's own size (a dialog's message, a tab's title, a crumb, the status bar),
+// `text_xs()` for the rest (rows, headings, fields, buttons, a row's second line). What is secondary is
+// told by its color.
 
 /// What `text_sm()` draws at 100%, for measuring text drawn with it.
 pub const TEXT_SM: f32 = 14.;
@@ -64,7 +65,7 @@ pub const SMALL_CONTROL_HEIGHT: f32 = 28.;
 /// A square button holding only a glyph: a column's order, the folded crumbs.
 pub const ICON_BUTTON: f32 = 24.;
 /// The status bar along the bottom; the notices stand clear of it.
-pub const STATUS_BAR_HEIGHT: f32 = 26.;
+pub const STATUS_BAR_HEIGHT: f32 = 30.;
 /// How far the notices stand in from the window's right edge and up off the status bar.
 pub const NOTICE_MARGIN: f32 = 12.;
 

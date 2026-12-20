@@ -8,7 +8,7 @@ use crate::words;
 
 impl Colet {
     fn foot_button(id: &'static str, name: &'static str, label: &'static str, tip: &'static str) -> Button {
-        Button::new(id).ghost().xsmall().icon(glyph(name)).accessibility_label(label).tooltip(tip)
+        Button::new(id).ghost().small().icon(glyph(name)).accessibility_label(label).tooltip(tip)
     }
 
     pub(super) fn render_home_foot(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {

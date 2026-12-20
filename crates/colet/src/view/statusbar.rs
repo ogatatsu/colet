@@ -47,7 +47,7 @@ impl Colet {
             .flex_none()
             .px_3()
             .gap_4()
-            .text_xs()
+            .text_sm()
             .child(
                 div()
                     .id("place")
@@ -77,7 +77,7 @@ impl Colet {
                     .tip(title)
                     .child(
                         div()
-                            .size_1p5()
+                            .size_2()
                             .rounded(cx.theme().radius_full())
                             .border_1()
                             .border_color(dot.unwrap_or(p.text_faint))

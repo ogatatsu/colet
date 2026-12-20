@@ -313,7 +313,7 @@ impl Colet {
         let open = self.overlays.is_history_open();
         let button = Button::new("history-button")
             .ghost()
-            .xsmall()
+            .small()
             .map(|b| if running { b.icon(Spinner::new()) } else { b.icon(crate::view::glyph("clock")) })
             .accessibility_label(label.clone())
             // Pressed while the history is open, and told so.
