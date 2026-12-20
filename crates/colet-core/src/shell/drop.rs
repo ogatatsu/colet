@@ -80,6 +80,8 @@ fn request(source: Source, destination: &Path, owner: Owner) -> Result<Dropped> 
     let (done, result) = mpsc::channel();
     let request = Request { source, destination: destination.to_owned(), owner, done };
     dropper.requests.send(request).map_err(|_| Error::empty())?;
+    // SAFETY: `thread` is the dropping thread's id, which made its message queue before telling it; the message
+    // carries no pointers.
     unsafe { PostThreadMessageW(dropper.thread, WAKE, WPARAM(0), LPARAM(0))? };
     result.recv().map_err(|_| Error::empty())?
 }
@@ -106,13 +108,16 @@ fn spawn() -> Result<Dropper> {
             let ole = Ole::enter();
             let mut message = MSG::default();
             // A message queue, so the wake-ups posted from now on are kept.
+            // SAFETY: `message` lives through the call, which only makes this thread's message queue.
             unsafe {
                 let _ = PeekMessageW(&mut message, None, 0, 0, PM_NOREMOVE);
             }
+            // SAFETY: takes no arguments.
             let _ = ready.send(ole.as_ref().map(|_| unsafe { GetCurrentThreadId() }).map_err(Clone::clone));
             if ole.is_err() {
                 return;
             }
+            // SAFETY: `message` lives through the call; this thread owns the windows whose messages it waits for.
             while unsafe { GetMessageW(&mut message, None, 0, 0) }.as_bool() {
                 if message.hwnd.is_invalid() && message.message == WAKE {
                     for Request { source, destination, owner, done } in incoming.try_iter() {
@@ -131,6 +136,7 @@ fn spawn() -> Result<Dropper> {
                     }
                     continue;
                 }
+                // SAFETY: `message` is the one GetMessageW just filled in, on the thread that owns its window.
                 unsafe {
                     let _ = TranslateMessage(&message);
                     DispatchMessageW(&message);
@@ -157,16 +163,21 @@ pub(super) fn items(paths: &[PathBuf]) -> Result<IDataObject> {
         return Err(Error::from_hresult(E_INVALIDARG));
     }
     let pidls = Pidls::parse_all(paths)?;
+    // SAFETY: `pidls.0[0]` is a list SHParseDisplayName made, alive while `pidls` is.
     let clone = unsafe { ILClone(pidls.0[0]) };
     if clone.is_null() {
         return Err(Error::from_hresult(E_OUTOFMEMORY));
     }
     let folder = Pidls(vec![clone]);
+    // SAFETY: `folder.0[0]` is the clone just made, owned by `folder`, and `pidls`' lists live alongside it;
+    // removing IDs only shortens it in place.
     unsafe {
         let _ = ILRemoveLastID(Some(folder.0[0]));
         while !pidls.0.iter().all(|pidl| ILIsParent(folder.0[0], *pidl, false).as_bool()) && ILRemoveLastID(Some(folder.0[0])).as_bool() {}
     }
+    // SAFETY: `folder` and `pidls` outlive `children`, which only point into `pidls`' lists.
     let children: Vec<*const ITEMIDLIST> = pidls.0.iter().map(|pidl| unsafe { ILFindChild(folder.0[0], *pidl) } as *const _).collect();
+    // SAFETY: the folder's list and the children pointing into `pidls` live through the call, which copies them.
     let data: IDataObject = unsafe { SHCreateDataObject(Some(folder.0[0]), Some(&children), None)? };
     let format = FORMATETC {
         cfFormat: CF_HDROP.0,
@@ -178,7 +189,10 @@ pub(super) fn items(paths: &[PathBuf]) -> Result<IDataObject> {
     let files = super::clipboard::global(&super::clipboard::drop_files(paths))?;
     let medium = STGMEDIUM { tymed: TYMED_HGLOBAL.0 as u32, u: STGMEDIUM_0 { hGlobal: files }, pUnkForRelease: ManuallyDrop::new(None) };
     // Taken by the data object once it is set.
+    // SAFETY: `format` and `medium` live through the call; with `true` the data object takes the global only if it
+    // succeeds, so it is freed below when it fails.
     if let Err(error) = unsafe { data.SetData(&format, &medium, true) } {
+        // SAFETY: refused, the global is still this function's.
         let _ = unsafe { GlobalFree(Some(files)) };
         return Err(error);
     }
@@ -188,13 +202,17 @@ pub(super) fn items(paths: &[PathBuf]) -> Result<IDataObject> {
 /// What the target set on `data` as done, if it did.
 fn performed(data: &IDataObject) -> Option<DROPEFFECT> {
     let format = FORMATETC {
+        // SAFETY: `w!` gives a NUL-ended wide string that lives for the program.
         cfFormat: unsafe { RegisterClipboardFormatW(w!("Performed DropEffect")) } as u16,
         ptd: std::ptr::null_mut(),
         dwAspect: DVASPECT_CONTENT.0,
         lindex: -1,
         tymed: TYMED_HGLOBAL.0 as u32,
     };
+    // SAFETY: `format` lives through the call.
     let mut medium = unsafe { data.GetData(&format) }.ok()?;
+    // SAFETY: `medium` is a global the data object gave; it is read only once locked and only if it holds a whole
+    // u32, unlocked, then released once.
     let effect = unsafe {
         let held = GlobalLock(medium.u.hGlobal).cast::<u32>();
         let effect = (!held.is_null() && GlobalSize(medium.u.hGlobal) >= size_of::<u32>()).then(|| held.read_unaligned());
@@ -209,18 +227,25 @@ fn performed(data: &IDataObject) -> Option<DROPEFFECT> {
 /// it with `keys` held.
 fn drop_on(destination: &Path, allowed: DROPEFFECT, keys: MODIFIERKEYS_FLAGS, owner: Owner, data: IDataObject) -> Result<Dropped> {
     let folder = Pidls(vec![parse(destination)?]);
+    // SAFETY: `folder.0[0]` is a list SHParseDisplayName made, alive while `folder` is; the folder comes back
+    // owned.
     let parent: IShellFolder = unsafe { SHBindToParent(folder.0[0], None)? };
+    // SAFETY: `folder.0[0]` is alive while `folder` is, through every use of `child` below.
     let child = unsafe { ILFindLastID(folder.0[0]) } as *const _;
+    // SAFETY: `owner` is a window of this process or 0; `child` points into `folder`, alive through the call.
     let target: IDropTarget = unsafe { parent.GetUIObjectOf(HWND(owner as *mut _), &[child], None)? };
     let at = POINTL::default();
     let mut effect = allowed;
+    // SAFETY: `data` and `effect` live through the call, made on this OLE thread.
     unsafe { target.DragEnter(&data, MODIFIERKEYS_FLAGS(keys.0 | MK_LBUTTON.0), at, &mut effect)? };
     if effect.0 & allowed.0 == 0 {
+        // SAFETY: the target was entered just above.
         unsafe { target.DragLeave()? };
         return Ok(Dropped::Refused);
     }
     // Let go of the button, as a drag ends.
     let mut effect = allowed;
+    // SAFETY: `data` and `effect` live through the call; the target was entered above.
     unsafe { target.Drop(&data, keys, at, &mut effect)? };
     // A move the target made itself it says nothing of here, so the source deletes nothing, but in what
     // it sets on the data.
@@ -271,10 +296,12 @@ pub(crate) mod fixtures {
         use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, MSG, PM_REMOVE, PeekMessageW, TranslateMessage};
 
         let _ole = super::Ole::enter().unwrap();
+        // SAFETY: OLE is entered on this thread for `_ole`'s life.
         unsafe { OleSetClipboard(&contents(name, bytes)).unwrap() };
         let worker = std::thread::spawn(work);
         let mut message = MSG::default();
         while !worker.is_finished() {
+            // SAFETY: `message` lives through each call; this thread owns the windows its messages are for.
             unsafe {
                 while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
                     let _ = TranslateMessage(&message);
@@ -284,15 +311,18 @@ pub(crate) mod fixtures {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         // Lets the data object go; only the descriptor stays behind.
+        // SAFETY: OLE is entered on this thread, which set the clipboard above.
         let _ = unsafe { OleFlushClipboard() };
         worker.join().unwrap()
     }
 
     fn descriptor() -> u16 {
+        // SAFETY: `w!` gives a NUL-ended wide string that lives for the program.
         unsafe { RegisterClipboardFormatW(w!("FileGroupDescriptorW")) as u16 }
     }
 
     fn file_contents() -> u16 {
+        // SAFETY: `w!` gives a NUL-ended wide string that lives for the program.
         unsafe { RegisterClipboardFormatW(w!("FileContents")) as u16 }
     }
 
@@ -311,9 +341,13 @@ pub(crate) mod fixtures {
     }
 
     fn global(bytes: &[u8]) -> Result<STGMEDIUM> {
+        // SAFETY: `handle` is a fresh global of at least `bytes.len()` bytes, checked locked before the copy, which
+        // stays inside it and cannot overlap `bytes`.
         unsafe {
             let handle = GlobalAlloc(GMEM_MOVEABLE, bytes.len().max(1))?;
-            ptr::copy_nonoverlapping(bytes.as_ptr(), GlobalLock(handle).cast::<u8>(), bytes.len());
+            let target = GlobalLock(handle).cast::<u8>();
+            assert!(!target.is_null(), "a fresh global locks");
+            ptr::copy_nonoverlapping(bytes.as_ptr(), target, bytes.len());
             let _ = GlobalUnlock(handle);
             Ok(STGMEDIUM { tymed: TYMED_HGLOBAL.0 as u32, u: STGMEDIUM_0 { hGlobal: handle }, pUnkForRelease: ManuallyDrop::new(None) })
         }
@@ -322,6 +356,7 @@ pub(crate) mod fixtures {
     #[allow(non_snake_case)]
     impl IDataObject_Impl for Contents_Impl {
         fn GetData(&self, format: *const FORMATETC) -> Result<STGMEDIUM> {
+            // SAFETY: COM hands GetData a FORMATETC that lives through the call.
             let format = unsafe { &*format };
             held(format)?;
             if format.cfFormat == file_contents() {
@@ -338,6 +373,7 @@ pub(crate) mod fixtures {
                 ..Default::default()
             };
             let mut group = 1u32.to_le_bytes().to_vec();
+            // SAFETY: `file` is a plain C struct that lives through the call, read as exactly its own bytes.
             group.extend(unsafe {
                 std::slice::from_raw_parts((&file as *const FILEDESCRIPTORW).cast::<u8>(), mem::size_of::<FILEDESCRIPTORW>())
             });
@@ -347,6 +383,7 @@ pub(crate) mod fixtures {
             Err(Error::from_hresult(E_NOTIMPL))
         }
         fn QueryGetData(&self, format: *const FORMATETC) -> HRESULT {
+            // SAFETY: COM hands QueryGetData a FORMATETC that lives through the call.
             held(unsafe { &*format }).map_or_else(|error| error.code(), |()| S_OK)
         }
         fn GetCanonicalFormatEtc(&self, _: *const FORMATETC, _: *mut FORMATETC) -> HRESULT {
@@ -355,6 +392,7 @@ pub(crate) mod fixtures {
         fn SetData(&self, _: *const FORMATETC, medium: *const STGMEDIUM, release: BOOL) -> Result<()> {
             // What the shell says back, as the effect it performed, is taken and let go of.
             if release.as_bool() {
+                // SAFETY: with `release` the shell hands its medium over to be let go of here, once.
                 unsafe { ReleaseStgMedium(medium as *mut _) };
             }
             Ok(())
@@ -363,6 +401,7 @@ pub(crate) mod fixtures {
             if direction != DATADIR_GET.0 as u32 {
                 return Err(Error::from_hresult(E_NOTIMPL));
             }
+            // SAFETY: the formats are plain values, copied by the enumerator.
             unsafe { SHCreateStdEnumFmtEtc(&[format(descriptor()), format(file_contents())]) }
         }
         fn DAdvise(&self, _: *const FORMATETC, _: u32, _: Ref<IAdviseSink>) -> Result<u32> {

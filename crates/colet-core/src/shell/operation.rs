@@ -74,7 +74,10 @@ fn operate_data(
 ) -> Result<()> {
     let _ole = Ole::enter()?;
     perform(operation, false, owner, report, |op, _| {
+        // SAFETY: OLE is entered on this thread for `_ole`'s life; the data object lives through the call.
         let items: IShellItemArray = unsafe { SHCreateShellItemArrayFromDataObject(&data()?)? };
+        // SAFETY: `op` is the operation `perform` made on this thread, and the items and destinations live through
+        // each call.
         unsafe {
             match operation {
                 Operation::Copy { destination } => op.CopyItems(&items, &item(destination)?),
@@ -95,7 +98,9 @@ fn perform(
 ) -> Result<()> {
     let apartment = Apartment::enter();
     apartment.result()?;
+    // SAFETY: COM is entered on this thread for `apartment`'s life; the class and interface are the shell's own.
     let op: IFileOperation = unsafe { CoCreateInstance(&FileOperation, None, CLSCTX_ALL)? };
+    // SAFETY: `owner` is a window of this process or 0.
     unsafe { op.SetOwnerWindow(HWND(owner as *mut _))? };
     // Do not suppress clash dialogs or approve destructive decisions on the user's behalf: deleting
     // outright is always asked, even where sending to the bin is not.
@@ -109,12 +114,17 @@ fn perform(
     if rename {
         flags |= FOF_RENAMEONCOLLISION;
     }
+    // SAFETY: takes plain flags.
     unsafe { op.SetOperationFlags(flags)? };
     let sink: IFileOperationProgressSink = Sink(RefCell::new(Box::new(report))).into();
+    // SAFETY: `sink` lives until after Unadvise below.
     let cookie = unsafe { op.Advise(&sink)? };
     let queued = queue(&op, &sink);
+    // SAFETY: everything queued lives in `op` until it is done.
     let result = queued.and_then(|()| unsafe { op.PerformOperations() });
+    // SAFETY: takes no arguments.
     let aborted = unsafe { op.GetAnyOperationsAborted() }.is_ok_and(|aborted| aborted.as_bool());
+    // SAFETY: `cookie` is the one Advise gave, let go of once.
     unsafe {
         let _ = op.Unadvise(cookie);
     }
@@ -127,6 +137,7 @@ fn perform(
 /// Whether the Recycle Bin's "Display delete confirmation dialog" is on, which Explorer asks by.
 fn confirms_recycle() -> bool {
     let mut state = SHELLFLAGSTATE::default();
+    // SAFETY: `state` lives through the call, which writes only the flags asked for.
     unsafe { SHGetSettings(&mut state, SSF_NOCONFIRMRECYCLE.0) };
     // fNoConfirmRecycle, the third bit.
     state._bitfield & 0b100 == 0
@@ -134,6 +145,7 @@ fn confirms_recycle() -> bool {
 
 fn item(path: &Path) -> Result<IShellItem> {
     let path = Wide::new(path);
+    // SAFETY: `path` is a NUL-ended wide string that outlives the call.
     unsafe { SHCreateItemFromParsingName(path.get(), None) }
 }
 
@@ -142,6 +154,8 @@ fn queue(op: &IFileOperation, operation: &Operation, paths: &[PathBuf], sink: &I
         Operation::Copy { destination } | Operation::Move { destination } => Some(item(destination)?),
         Operation::NewFolder { parent, name } => {
             let name = Wide::new(name);
+            // SAFETY: `name` is a NUL-ended wide string that outlives the call, and the parent item lives through
+            // it.
             unsafe { op.NewItem(&item(parent)?, FILE_ATTRIBUTE_DIRECTORY.0, name.get(), PCWSTR::null(), None)? };
             None
         }
@@ -149,9 +163,11 @@ fn queue(op: &IFileOperation, operation: &Operation, paths: &[PathBuf], sink: &I
     };
     for path in paths {
         let source = item(path).inspect_err(|error| {
+            // SAFETY: every sink handed here is the `Sink` `perform` made, so its implementation is a `Sink`.
             let sink = unsafe { sink.as_impl() };
             sink.report(Item::Done { path: path.clone(), result: error.code() });
         })?;
+        // SAFETY: `op` is the caller's operation; `source` and `target` live through each call.
         unsafe {
             match operation {
                 Operation::Copy { .. } => op.CopyItem(&source, target.as_ref(), PCWSTR::null(), None)?,
@@ -201,11 +217,14 @@ fn finished(result: HRESULT) -> bool {
 /// The item's path, or for one with none, as in a ZIP folder or on a phone, its name in the address bar.
 fn path(item: Option<&IShellItem>) -> PathBuf {
     let Some(item) = item else { return PathBuf::new() };
+    // SAFETY: `item` lives through the call.
     let named = |form| unsafe { item.GetDisplayName(form) };
     let Ok(name) = named(SIGDN_FILESYSPATH).or_else(|_| named(SIGDN_DESKTOPABSOLUTEEDITING)) else {
         return PathBuf::new();
     };
+    // SAFETY: `name` is the string GetDisplayName gave, NUL-ended and alive until freed just below.
     let path = from_wide(unsafe { name.as_wide() });
+    // SAFETY: `name` came from GetDisplayName, owned here and freed once.
     unsafe { CoTaskMemFree(Some(name.0 as _)) };
     path
 }
@@ -348,6 +367,8 @@ pub(crate) mod fixtures {
         use windows::Win32::UI::Shell::BHID_DataObject;
 
         let _ole = super::Ole::enter().unwrap();
+        // SAFETY: OLE is entered on this thread for `_ole`'s life; the item and the data object live through each
+        // call.
         unsafe {
             let data: IDataObject = super::item(path).unwrap().BindToHandler(None, &BHID_DataObject).unwrap();
             OleSetClipboard(&data).unwrap();
@@ -379,6 +400,7 @@ mod tests {
             &Operation::Copy { destination: out.clone() },
             0,
             move |item| seen.borrow_mut().push(item),
+            // SAFETY: the item is made just before and lives through the call.
             || unsafe { item(&inner)?.BindToHandler(None, &BHID_DataObject) },
         )
         .unwrap();
@@ -400,6 +422,7 @@ mod tests {
         let reports = Rc::new(RefCell::new(Vec::new()));
         let seen = reports.clone();
         let sink: IFileOperationProgressSink = Sink(RefCell::new(Box::new(move |item| seen.borrow_mut().push(item)))).into();
+        // SAFETY: `sink` is a `Sink` made just above on this thread, and the items live through each call.
         unsafe {
             sink.PostDeleteItem(0, &a, S_OK, &a).unwrap();
             sink.PostDeleteItem(0, &a, S_OK, None).unwrap();
@@ -421,6 +444,7 @@ mod tests {
         let reports = Rc::new(RefCell::new(Vec::new()));
         let seen = reports.clone();
         let sink: IFileOperationProgressSink = Sink(RefCell::new(Box::new(move |item| seen.borrow_mut().push(item)))).into();
+        // SAFETY: `sink` is a `Sink` made just above on this thread; the items and `asked` live through each call.
         unsafe {
             sink.PostRenameItem(0, &a, asked.get(), S_OK, &b).unwrap();
             sink.PostRenameItem(0, &a, asked.get(), E_ACCESSDENIED, None).unwrap();

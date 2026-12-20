@@ -42,19 +42,31 @@ pub fn icon(source: &IconSource) -> Option<Icon> {
         flags |= SHGFI_USEFILEATTRIBUTES;
     }
     let attributes = if directory { FILE_ATTRIBUTE_DIRECTORY } else { FILE_ATTRIBUTE_NORMAL };
+    // SAFETY: `path` is a NUL-ended wide string that outlives the call; `info` is told its size and lives through
+    // it.
     let found = unsafe { SHGetFileInfoW(path.get(), attributes, Some(&mut info), mem::size_of::<SHFILEINFOW>() as u32, flags) };
     if found == 0 || info.hIcon.is_invalid() {
         return None;
     }
+    // SAFETY: SHGetFileInfoW found the icon and gave it in `info`, owned here until destroyed just below.
     let pixels = unsafe { pixels(&info) };
+    // SAFETY: `info.hIcon` is owned here and destroyed once, after its pixels are read.
     unsafe { DestroyIcon(info.hIcon).ok() };
     pixels
 }
 
+/// The icon in `info` as pixels, top row first.
+///
+/// # Safety
+///
+/// `info.hIcon` is a live icon, which this only reads.
 unsafe fn pixels(info: &SHFILEINFOW) -> Option<Icon> {
     let mut icon = ICONINFO::default();
+    // SAFETY: the caller holds the icon live; `icon` lives through the call.
     unsafe { GetIconInfo(info.hIcon, &mut icon).ok()? };
+    // SAFETY: GetIconInfo gave the icon's bitmaps in `icon`, owned here until deleted below.
     let result = unsafe { read(&icon) };
+    // SAFETY: the bitmaps GetIconInfo made are this function's, deleted once.
     unsafe {
         if !icon.hbmColor.is_invalid() {
             let _ = DeleteObject(HGDIOBJ(icon.hbmColor.0));
@@ -66,12 +78,18 @@ unsafe fn pixels(info: &SHFILEINFOW) -> Option<Icon> {
     result
 }
 
+/// The colour bitmap of `icon` as pixels, top row first; none for an icon with only a mask.
+///
+/// # Safety
+///
+/// `icon` holds the bitmaps GetIconInfo made, live while this reads them.
 unsafe fn read(icon: &ICONINFO) -> Option<Icon> {
     if icon.hbmColor.is_invalid() {
         return None;
     }
     let mut bitmap = BITMAP::default();
     let size = mem::size_of::<BITMAP>() as i32;
+    // SAFETY: the caller holds the colour bitmap live; `bitmap` is told its size and lives through the call.
     if unsafe { GetObjectW(HGDIOBJ(icon.hbmColor.0), size, Some(&mut bitmap as *mut _ as *mut c_void)) } == 0 {
         return None;
     }
@@ -90,17 +108,23 @@ unsafe fn read(icon: &ICONINFO) -> Option<Icon> {
         ..Default::default()
     };
     let mut bgra = vec![0u8; count * 4];
+    // SAFETY: `None` asks for the screen's DC, released below.
     let dc = unsafe { GetDC(None) };
+    // SAFETY: `bgra` holds `count * 4` bytes, all that `height` rows of `width` 32-bit pixels take, as `header`
+    // says.
     let read = unsafe { GetDIBits(dc, icon.hbmColor, 0, height as u32, Some(bgra.as_mut_ptr().cast()), &mut header, DIB_RGB_COLORS) };
     if read != 0 && bgra.as_chunks::<4>().0.iter().all(|pixel| pixel[3] == 0) {
         // Legacy icons carry their transparency in the AND mask instead.
         let mut mask = vec![0u8; count * 4];
         let masked =
+            // SAFETY: `mask` holds `count * 4` bytes, all that `height` rows of `width` 32-bit pixels take, as
+            // `header` says.
             unsafe { GetDIBits(dc, icon.hbmMask, 0, height as u32, Some(mask.as_mut_ptr().cast()), &mut header, DIB_RGB_COLORS) } != 0;
         for (pixel, mask) in bgra.as_chunks_mut::<4>().0.iter_mut().zip(mask.as_chunks::<4>().0) {
             pixel[3] = if masked && mask[0] != 0 { 0 } else { 255 };
         }
     }
+    // SAFETY: `dc` is the screen DC got above, released once.
     unsafe { ReleaseDC(None, dc) };
     (read != 0).then_some(Icon { width: width as u32, height: height as u32, bgra })
 }

@@ -45,11 +45,15 @@ pub struct ClipboardFiles {
 }
 
 fn preferred_effect() -> u32 {
+    // SAFETY: `w!` gives a NUL-ended wide string that lives for the program.
     unsafe { RegisterClipboardFormatW(w!("Preferred DropEffect")) }
 }
 
 /// A movable global holding `bytes`, as the clipboard takes data.
 pub(super) fn global(bytes: &[u8]) -> Result<HGLOBAL> {
+    // SAFETY: `handle` is a fresh global of `bytes.len()` bytes; locked, `target` points at all of them, so the
+    // copy stays inside it and cannot overlap `bytes`. It is unlocked before it is handed back, and freed if it
+    // could not be locked.
     unsafe {
         let handle = GlobalAlloc(GMEM_MOVEABLE, bytes.len())?;
         let target = GlobalLock(handle);
@@ -70,6 +74,7 @@ impl Opened {
     fn new(owner: Owner) -> Result<Self> {
         let mut last = Error::empty();
         for _ in 0..5 {
+            // SAFETY: `owner` is a window of this process or 0, which the clipboard only records as its opener.
             match unsafe { OpenClipboard(Some(HWND(owner as *mut c_void))) } {
                 Ok(()) => return Ok(Self),
                 Err(error) => last = error,
@@ -82,6 +87,7 @@ impl Opened {
 
 impl Drop for Opened {
     fn drop(&mut self) {
+        // SAFETY: the clipboard was opened by this value, on this thread, and is closed once.
         let _ = unsafe { CloseClipboard() };
     }
 }
@@ -96,6 +102,7 @@ pub(super) fn drop_files(paths: &[PathBuf]) -> Vec<u8> {
     list.push(0);
     let header = DROPFILES { pFiles: mem::size_of::<DROPFILES>() as u32, fWide: true.into(), ..Default::default() };
     let mut bytes = Vec::with_capacity(mem::size_of::<DROPFILES>() + list.len() * 2);
+    // SAFETY: `header` is a plain C struct that lives through the call, read as exactly its own bytes.
     bytes.extend_from_slice(unsafe { std::slice::from_raw_parts((&header as *const DROPFILES).cast::<u8>(), mem::size_of::<DROPFILES>()) });
     bytes.extend(list.iter().flat_map(|c| c.to_le_bytes()));
     bytes
@@ -110,8 +117,14 @@ impl Unplaced {
     }
 
     /// Hands it to the clipboard as `format`, which owns it from then on; still freed if it is refused.
+    ///
+    /// # Safety
+    ///
+    /// The clipboard is open on this thread and emptied by it, as SetClipboardData needs.
     unsafe fn place(self, format: u32) -> Result<()> {
         let handle = HANDLE(self.0.0);
+        // SAFETY: the caller holds the clipboard open and emptied; the global is owned here and, once taken, the
+        // clipboard's, which is why it is forgotten rather than freed.
         unsafe { SetClipboardData(format, Some(handle)) }?;
         mem::forget(self);
         Ok(())
@@ -120,6 +133,7 @@ impl Unplaced {
 
 impl Drop for Unplaced {
     fn drop(&mut self) {
+        // SAFETY: the global is still owned here: placed, it is forgotten before it could be dropped.
         let _ = unsafe { GlobalFree(Some(self.0)) };
     }
 }
@@ -131,6 +145,8 @@ pub fn write_files(paths: &[PathBuf], cut: bool, owner: Owner) -> Result<()> {
     let files = Unplaced::new(&drop_files(paths))?;
     let preferred = Unplaced::new(&effect.to_le_bytes())?;
     let _clipboard = Opened::new(owner)?;
+    // SAFETY: the clipboard is open on this thread for `_clipboard`'s life, and is emptied here before each global
+    // is placed.
     unsafe {
         EmptyClipboard()?;
         files.place(CF_HDROP.0.into())?;
@@ -148,6 +164,8 @@ pub fn write_text(text: &OsStr, owner: Owner) -> Result<()> {
     let bytes: Vec<u8> = text.encode_wide().chain([0]).flat_map(|c| c.to_le_bytes()).collect();
     let handle = Unplaced::new(&bytes)?;
     let _clipboard = Opened::new(owner)?;
+    // SAFETY: the clipboard is open on this thread for `_clipboard`'s life, and is emptied here before the global
+    // is placed.
     unsafe {
         EmptyClipboard()?;
         handle.place(CF_UNICODETEXT.0.into())?;
@@ -158,6 +176,9 @@ pub fn write_text(text: &OsStr, owner: Owner) -> Result<()> {
 /// The files on the clipboard: none when it holds something else.
 pub fn read_files() -> Result<ClipboardFiles> {
     let _clipboard = Opened::new(0)?;
+    // SAFETY: the clipboard is open on this thread for `_clipboard`'s life, so the handles it gives stay valid
+    // until it closes. The effect is read only once locked and only if the global holds a whole u32; DragQueryFileW
+    // is asked each name's length first and given a buffer one longer, for its NUL.
     unsafe {
         let mut cut = false;
         if let Ok(effect) = GetClipboardData(preferred_effect()) {
@@ -191,22 +212,33 @@ pub fn read_files() -> Result<ClipboardFiles> {
 
 /// The names at the top of the open clipboard's file group descriptor, once each: those of what it gives
 /// only by its contents. An item inside a folder it gives is named with the folder's path.
+///
+/// # Safety
+///
+/// The clipboard is open on this thread, so the handle it gives stays valid while this reads it.
 unsafe fn described() -> Vec<OsString> {
+    // SAFETY: the caller holds the clipboard open; `w!` gives a NUL-ended wide string that lives for the program.
     let Ok(handle) = (unsafe { GetClipboardData(RegisterClipboardFormatW(w!("FileGroupDescriptorW"))) }) else {
         return Vec::new();
     };
     let handle = HGLOBAL(handle.0);
+    // SAFETY: `handle` is the clipboard's, valid while it stays open; a null lock is looked for below.
     let group = unsafe { GlobalLock(handle) }.cast::<u8>();
     if group.is_null() {
         return Vec::new();
     }
+    // SAFETY: `handle` is locked, so it is a live global.
     let size = unsafe { GlobalSize(handle) };
     let mut names: Vec<OsString> = Vec::new();
     if size >= mem::size_of::<u32>() {
+        // SAFETY: the global holds at least a u32, checked just above; read unaligned, as the OS packs it.
         let count = unsafe { group.cast::<u32>().read_unaligned() } as usize;
         let room = (size - mem::size_of::<u32>()) / mem::size_of::<FILEDESCRIPTORW>();
         for i in 0..count.min(room) {
+            // SAFETY: `i` is below `room`, the whole descriptors the global holds past its count, so `at` stays
+            // inside it.
             let at = unsafe { group.add(mem::size_of::<u32>() + i * mem::size_of::<FILEDESCRIPTORW>()) };
+            // SAFETY: `at` points at a whole FILEDESCRIPTORW inside the locked global; read unaligned, as packed.
             let descriptor = unsafe { at.cast::<FILEDESCRIPTORW>().read_unaligned() };
             let file_name = descriptor.cFileName;
             let len = file_name.iter().position(|&c| c == 0).unwrap_or(file_name.len());
@@ -220,6 +252,7 @@ unsafe fn described() -> Vec<OsString> {
             }
         }
     }
+    // SAFETY: locked above, unlocked once.
     let _ = unsafe { GlobalUnlock(handle) };
     names
 }
@@ -227,7 +260,9 @@ unsafe fn described() -> Vec<OsString> {
 /// The clipboard's data object, as the shell reads it, so long as it still holds what was read as
 /// `sequence`: another copy in the meantime fails with [`CHANGED`] rather than pasting that instead.
 pub(super) fn data(sequence: u32) -> Result<IDataObject> {
+    // SAFETY: takes no pointers; OLE is entered on the threads that ask, as the shell's paste does.
     let data = unsafe { OleGetClipboard()? };
+    // SAFETY: takes no arguments.
     if unsafe { GetClipboardSequenceNumber() } != sequence {
         return Err(Error::from_hresult(CHANGED));
     }
@@ -240,20 +275,31 @@ pub const CHANGED: HRESULT = E_CHANGED_STATE;
 /// A cut pasted: empties the clipboard, as Explorer does, if what was read is still what it holds.
 pub fn complete(sequence: u32) {
     if let Ok(_clipboard) = Opened::new(0)
+        // SAFETY: takes no arguments.
         && unsafe { GetClipboardSequenceNumber() } == sequence
     {
+        // SAFETY: the clipboard is open on this thread for `_clipboard`'s life.
         let _ = unsafe { EmptyClipboard() };
     }
 }
 
+/// The watch window's procedure: tells of each change to the clipboard.
+///
+/// # Safety
+///
+/// Called by Windows alone, as the procedure of the window [`watch`] makes, with its messages.
 unsafe extern "system" fn listener(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     if message == WM_CLIPBOARDUPDATE {
+        // SAFETY: `window` is the watch window this procedure serves.
         let changed = unsafe { GetWindowLongPtrW(window, GWLP_USERDATA) } as *const Box<dyn Fn() + Send>;
         if !changed.is_null() {
+            // SAFETY: the window's user data is null until set to the leaked `Box` below, which is never freed
+            // while the window lives, and is called only on this, the window's, thread.
             unsafe { (*changed)() };
         }
         return LRESULT(0);
     }
+    // SAFETY: the message is handed on as Windows gave it.
     unsafe { DefWindowProcW(window, message, w, l) }
 }
 
@@ -264,6 +310,7 @@ pub fn watch(changed: impl Fn() + Send + 'static) -> Result<()> {
         .name("clipboard".into())
         .spawn(move || {
             let window = (|| -> Result<HWND> {
+                // SAFETY: `None` asks for this program's own module, which stays loaded.
                 let instance = unsafe { GetModuleHandleW(None)? };
                 let class = WNDCLASSW {
                     lpfnWndProc: Some(listener),
@@ -271,6 +318,7 @@ pub fn watch(changed: impl Fn() + Send + 'static) -> Result<()> {
                     lpszClassName: w!("ColetClipboardWatch"),
                     ..Default::default()
                 };
+                // SAFETY: `class` and the static strings it points to live through the call.
                 if unsafe { RegisterClassW(&class) } == 0 {
                     let error = Error::from_thread();
                     // A watch started before registered it: the class serves this one as well.
@@ -278,6 +326,8 @@ pub fn watch(changed: impl Fn() + Send + 'static) -> Result<()> {
                         return Err(error);
                     }
                 }
+                // SAFETY: the class was just registered, its name a static string; HWND_MESSAGE makes a window that
+                // only receives messages, owned by this thread.
                 let window = unsafe {
                     CreateWindowExW(
                         WINDOW_EX_STYLE(0),
@@ -295,6 +345,8 @@ pub fn watch(changed: impl Fn() + Send + 'static) -> Result<()> {
                     )?
                 };
                 let changed: Box<Box<dyn Fn() + Send>> = Box::new(Box::new(changed));
+                // SAFETY: `window` is the window just made on this thread; the boxed callback is leaked into its
+                // user data and lives as long as the window, read only by `listener` on this thread.
                 unsafe {
                     SetWindowLongPtrW(window, GWLP_USERDATA, Box::into_raw(changed) as isize);
                     AddClipboardFormatListener(window)?;
@@ -307,7 +359,9 @@ pub fn watch(changed: impl Fn() + Send + 'static) -> Result<()> {
                 return;
             }
             let mut message = MSG::default();
+            // SAFETY: `message` lives through the call; this thread owns the window whose messages it waits for.
             while unsafe { GetMessageW(&mut message, None, 0, 0) }.0 > 0 {
+                // SAFETY: `message` is the one GetMessageW just filled in, on the thread that owns its window.
                 unsafe {
                     let _ = TranslateMessage(&message);
                     DispatchMessageW(&message);

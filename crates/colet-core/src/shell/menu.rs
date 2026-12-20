@@ -82,7 +82,10 @@ impl MenuThread {
         let (done, result) = mpsc::channel();
         let request = Box::into_raw(Box::new(Request { job, done }));
         let window = HWND(self.0 as *mut _);
+        // SAFETY: `window` is the menu thread's window; the boxed request it carries is taken back by `procedure`
+        // when it arrives, or just below when it could not be posted.
         if let Err(error) = unsafe { PostMessageW(Some(window), WM_APP, WPARAM(0), LPARAM(request as isize)) } {
+            // SAFETY: not posted, the request was never handed over: it is still this function's, taken back once.
             drop(unsafe { Box::from_raw(request) });
             return Err(error);
         }
@@ -115,7 +118,9 @@ fn run(ready: mpsc::Sender<Result<isize>>) {
     };
     let _ = ready.send(Ok(window.0 as isize));
     let mut message = MSG::default();
+    // SAFETY: `message` lives through the call; this thread owns the window whose messages it waits for.
     while unsafe { GetMessageW(&mut message, None, 0, 0) }.0 > 0 {
+        // SAFETY: `message` is the one GetMessageW just filled in, on the thread that owns its window.
         unsafe {
             let _ = TranslateMessage(&message);
             DispatchMessageW(&message);
@@ -124,13 +129,16 @@ fn run(ready: mpsc::Sender<Result<isize>>) {
 }
 
 fn create_window() -> Result<HWND> {
+    // SAFETY: `None` asks for this program's own module, which stays loaded.
     let instance = unsafe { GetModuleHandleW(None)? };
     let class =
         WNDCLASSW { lpfnWndProc: Some(procedure), hInstance: instance.into(), lpszClassName: w!("ColetShellMenu"), ..Default::default() };
+    // SAFETY: `class` and the static strings it points to live through the call.
     if unsafe { RegisterClassW(&class) } == 0 {
         return Err(Error::from_thread());
     }
     // Not message-only: the menu needs a window that can come to the foreground.
+    // SAFETY: the class was just registered, its name a static string; the window is owned by this thread.
     unsafe {
         CreateWindowExW(
             WS_EX_TOOLWINDOW | WINDOW_EX_STYLE(0),
@@ -149,8 +157,16 @@ fn create_window() -> Result<HWND> {
     }
 }
 
+/// The menu thread window's procedure: shows a menu or runs a job it is asked to, and hands the shell's
+/// menus the messages they take while one is up.
+///
+/// # Safety
+///
+/// Called by Windows alone, as the procedure of the menu thread's window, with its messages.
 unsafe extern "system" fn procedure(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     if message == WM_APP {
+        // SAFETY: WM_APP reaches this window only from `MenuThread::ask`, whose `l` is a leaked `Box<Request>`,
+        // taken back here once.
         let request = unsafe { Box::from_raw(l.0 as *mut Request) };
         let menu = match &request.job {
             // Opened at once, the dialog on a thread of its own: no menu up, or a dialog from one, stands
@@ -174,12 +190,14 @@ unsafe extern "system" fn procedure(window: HWND, message: u32, w: WPARAM, l: LP
         let handled = SHOWN.with_borrow(|(two, three)| {
             if let Some(three) = three {
                 let mut out = LRESULT(0);
+                // SAFETY: the shell's menu handles a message Windows sent its owner window, as it asks to.
                 if unsafe { three.HandleMenuMsg2(message, w, l, Some(&mut out)) }.is_ok() {
                     return Some(out);
                 }
             }
             if let Some(two) = two
                 && message != WM_MENUCHAR
+                // SAFETY: the shell's menu handles a message Windows sent its owner window, as it asks to.
                 && unsafe { two.HandleMenuMsg(message, w, l) }.is_ok()
             {
                 return Some(LRESULT(if message == WM_INITMENUPOPUP { 0 } else { 1 }));
@@ -190,17 +208,21 @@ unsafe extern "system" fn procedure(window: HWND, message: u32, w: WPARAM, l: LP
             return out;
         }
     }
+    // SAFETY: the message is handed on as Windows gave it.
     unsafe { DefWindowProcW(window, message, w, l) }
 }
 
 fn show(window: HWND, request: &ShowMenu) -> Result<bool> {
     let owner = HWND(request.owner as *mut _);
     let menu = context_menu(owner, &request.paths, &request.background)?;
+    // SAFETY: takes no arguments; the menu is destroyed below.
     let popup = unsafe { CreatePopupMenu()? };
     let result = fill(&menu, popup).and_then(|()| {
         SHOWN.set((menu.cast().ok(), menu.cast().ok()));
         // The usual dance so a click elsewhere dismisses the menu.
         let (x, y) = request.at;
+        // SAFETY: `window` is this thread's own; TrackPopupMenuEx blocks here until the menu closes, then the null
+        // message lets the menu loop end.
         let command = unsafe {
             let _ = SetForegroundWindow(window);
             let command = TrackPopupMenuEx(popup, (TPM_RETURNCMD | TPM_RIGHTBUTTON).0, x, y, window, None);
@@ -208,6 +230,7 @@ fn show(window: HWND, request: &ShowMenu) -> Result<bool> {
             command
         };
         SHOWN.set((None, None));
+        // SAFETY: `owner` is a window handle, which this only asks to bring forward.
         unsafe {
             let _ = SetForegroundWindow(owner);
         }
@@ -216,6 +239,7 @@ fn show(window: HWND, request: &ShowMenu) -> Result<bool> {
         }
         invoke(&menu, owner, command.0 as usize - 1, POINT { x, y }).map(|()| true)
     });
+    // SAFETY: `popup` was made above and is destroyed once, after the menu is done with it.
     unsafe {
         let _ = DestroyMenu(popup);
     }
@@ -224,6 +248,7 @@ fn show(window: HWND, request: &ShowMenu) -> Result<bool> {
 
 fn invoke(menu: &IContextMenu, owner: HWND, command: usize, at: POINT) -> Result<()> {
     let mut mask = CMIC_MASK_UNICODE | CMIC_MASK_PTINVOKE;
+    // SAFETY: takes plain key codes.
     unsafe {
         if GetKeyState(VK_CONTROL.0 as i32) < 0 {
             mask |= CMIC_MASK_CONTROL_DOWN;
@@ -242,36 +267,50 @@ fn invoke(menu: &IContextMenu, owner: HWND, command: usize, at: POINT) -> Result
         ptInvoke: at,
         ..Default::default()
     };
+    // SAFETY: `info` lives through the call; CMINVOKECOMMANDINFOEX begins with what CMINVOKECOMMANDINFO holds, with
+    // `cbSize` saying which, and its verbs are the command's offset, not pointers.
     unsafe { menu.InvokeCommand(&info as *const _ as *const CMINVOKECOMMANDINFO) }
 }
 
 fn context_menu(owner: HWND, paths: &[PathBuf], background: &Path) -> Result<IContextMenu> {
     if paths.is_empty() {
         let folder = Pidls(vec![parse(background)?]);
+        // SAFETY: `folder.0[0]` is a list SHParseDisplayName made, alive while `folder` is.
         let view: IShellFolder = unsafe { SHBindToObject(None, folder.0[0], None)? };
+        // SAFETY: `owner` is a window of this process or null.
         return unsafe { view.CreateViewObject(owner) };
     }
     let items = Pidls::parse_all(paths)?;
     // One menu speaks for items in one folder only.
+    // SAFETY: `items.0[0]` is a list SHParseDisplayName made, alive while `items` is; the clone is owned by
+    // `parent`.
     let parent = Pidls(vec![unsafe { ILClone(items.0[0]) }]);
+    // SAFETY: `parent.0[0]` is not null, so it is the clone `parent` owns.
     if parent.0[0].is_null() || !unsafe { ILRemoveLastID(Some(parent.0[0])) }.as_bool() {
         return Err(Error::from_hresult(windows::Win32::Foundation::E_INVALIDARG));
     }
+    // SAFETY: `parent` and `items` own the lists compared.
     if items.0[1..].iter().any(|item| !unsafe { ILIsParent(parent.0[0], *item, true) }.as_bool()) {
         return Err(Error::from_hresult(windows::Win32::Foundation::E_INVALIDARG));
     }
+    // SAFETY: `items.0[0]` is a list SHParseDisplayName made, alive while `items` is.
     let folder: IShellFolder = unsafe { SHBindToParent(items.0[0], None)? };
+    // SAFETY: each item is alive while `items` is, through every use of `children` below.
     let children: Vec<*const ITEMIDLIST> = items.0.iter().map(|item| unsafe { ILFindLastID(*item) } as *const _).collect();
 
+    // SAFETY: `children` point into `items`, alive through the call; `owner` is a window of this process or null.
     unsafe { folder.GetUIObjectOf(owner, &children, None) }
 }
 
 /// Fills `popup` with everything Explorer shows with Shift held, less Rename, which only Explorer's own
 /// view can carry out.
 fn fill(menu: &IContextMenu, popup: HMENU) -> Result<()> {
+    // SAFETY: `popup` is the menu made by the caller, which the shell fills.
     unsafe { menu.QueryContextMenu(popup, 0, 1, 0x7FFF, CMF_NORMAL | CMF_EXTENDEDVERBS).ok()? };
+    // SAFETY: `popup` is the menu made by the caller.
     for position in (0..unsafe { GetMenuItemCount(Some(popup)) }).rev() {
         if verb(menu, popup, position).is_some_and(|verb| verb.eq_ignore_ascii_case("rename")) {
+            // SAFETY: `position` is one of `popup`'s, counted down so deleting leaves the rest where they are.
             unsafe { DeleteMenu(popup, position as u32, MF_BYPOSITION)? };
         }
     }
@@ -279,11 +318,13 @@ fn fill(menu: &IContextMenu, popup: HMENU) -> Result<()> {
 }
 
 fn verb(menu: &IContextMenu, popup: HMENU, position: i32) -> Option<String> {
+    // SAFETY: `popup` is the menu made by the caller and `position` one of its own.
     let id = unsafe { GetMenuItemID(popup, position) };
     if !(1..=0x7FFF).contains(&id) {
         return None;
     }
     let mut verb = [0u16; 64];
+    // SAFETY: `verb` is a buffer of `verb.len()` wide chars, which GetCommandString is told and writes within.
     unsafe { menu.GetCommandString(id as usize - 1, GCS_VERBW, None, PSTR(verb.as_mut_ptr().cast()), verb.len() as u32) }.ok()?;
     let len = verb.iter().position(|&c| c == 0).unwrap_or(verb.len());
     (len > 0).then(|| String::from_utf16_lossy(&verb[..len]))
@@ -298,9 +339,12 @@ mod tests {
         let apartment = Apartment::enter();
         apartment.result()?;
         let menu = context_menu(HWND::default(), paths, background)?;
+        // SAFETY: takes no arguments; the menu is destroyed below.
         let popup = unsafe { CreatePopupMenu()? };
         let result =
+            // SAFETY: `popup` is the menu just made.
             fill(&menu, popup).map(|()| (0..unsafe { GetMenuItemCount(Some(popup)) }).filter_map(|i| verb(&menu, popup, i)).collect());
+        // SAFETY: `popup` was made above and is destroyed once.
         unsafe {
             let _ = DestroyMenu(popup);
         }

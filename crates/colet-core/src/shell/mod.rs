@@ -36,6 +36,7 @@ struct Apartment(HRESULT);
 
 impl Apartment {
     fn enter() -> Self {
+        // SAFETY: takes no pointers; each success is matched by the CoUninitialize in drop, on this thread.
         Self(unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) })
     }
     fn result(&self) -> windows::core::Result<()> {
@@ -46,6 +47,7 @@ impl Apartment {
 impl Drop for Apartment {
     fn drop(&mut self) {
         if self.0.is_ok() {
+            // SAFETY: COM was entered on this thread by this value, which leaves it once.
             unsafe { CoUninitialize() };
         }
     }
@@ -56,12 +58,15 @@ struct Ole;
 
 impl Ole {
     fn enter() -> windows::core::Result<Self> {
+        // SAFETY: takes no pointers (the reserved one is null); each success is matched by the OleUninitialize in
+        // drop.
         unsafe { OleInitialize(None) }.map(|()| Self)
     }
 }
 
 impl Drop for Ole {
     fn drop(&mut self) {
+        // SAFETY: OLE was entered on this thread by this value, which leaves it once.
         unsafe { OleUninitialize() };
     }
 }
@@ -72,6 +77,8 @@ struct Pidls(Vec<*mut ITEMIDLIST>);
 impl Drop for Pidls {
     fn drop(&mut self) {
         for pidl in &self.0 {
+            // SAFETY: each pidl came from SHParseDisplayName, is owned here alone and is freed once, as the list
+            // goes.
             unsafe { ILFree(Some(*pidl)) };
         }
     }
@@ -91,6 +98,8 @@ impl Pidls {
 fn parse(path: &Path) -> windows::core::Result<*mut ITEMIDLIST> {
     let path = Wide::new(path);
     let mut pidl = std::ptr::null_mut();
+    // SAFETY: `path` is a NUL-ended wide string that outlives the call, and `pidl` a place for the list it makes,
+    // freed by the caller with ILFree.
     unsafe { SHParseDisplayName(path.get(), None, &mut pidl, 0, None)? };
     Ok(pidl)
 }

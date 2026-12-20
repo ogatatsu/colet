@@ -21,6 +21,7 @@ pub struct SendTarget {
 /// The items of the Send To folder, by name, less those hidden as `desktop.ini` is.
 pub fn send_targets() -> Result<Vec<SendTarget>> {
     let _apartment = Apartment::enter();
+    // SAFETY: the path SHGetKnownFolderPath gives is NUL-ended, read while it lives and freed once, just after.
     let folder = unsafe {
         let path = SHGetKnownFolderPath(&FOLDERID_SendTo, KF_FLAG_DEFAULT, None)?;
         let folder = from_wide(path.as_wide());
@@ -44,6 +45,8 @@ pub fn send_targets() -> Result<Vec<SendTarget>> {
 fn display_name(path: &std::path::Path) -> Option<String> {
     let wide = Wide::new(path);
     let mut info = SHFILEINFOW::default();
+    // SAFETY: `wide` is a NUL-ended wide string that outlives the call; `info` is told its size and lives through
+    // it.
     let found = unsafe {
         SHGetFileInfoW(wide.get(), FILE_FLAGS_AND_ATTRIBUTES(0), Some(&mut info), size_of::<SHFILEINFOW>() as u32, SHGFI_DISPLAYNAME)
     };
