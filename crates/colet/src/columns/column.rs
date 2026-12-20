@@ -112,7 +112,7 @@ pub(crate) fn resizer(
     on_top(handle).into_any_element()
 }
 
-/// What the tab in front draws of its columns, from the tab and the [`ColumnsLook`] it is handed.
+/// The columns' parts, drawn from the tab in front and the [`ColumnsLook`] [`crate::columns::Columns`] hands it.
 impl Front {
     pub(crate) fn message(&self, icon_name: &'static str, text: String, cx: &App) -> Div {
         let p = cx.palette();

@@ -221,7 +221,7 @@ impl UniformListDecoration for RowsInSight {
     }
 }
 
-/// What the tab in front draws of its columns, from the tab and the [`ColumnsLook`] it is handed.
+/// The columns' parts, drawn from the tab in front and the [`ColumnsLook`] [`crate::columns::Columns`] hands it.
 impl Front {
     /// How the row of `entry` in the column at `index` stands, `marked` while that column is worked in.
     fn row_look(&self, look: &ColumnsLook, index: usize, entry: &Entry, marked: bool, keys: bool, cx: &App) -> RowLook {

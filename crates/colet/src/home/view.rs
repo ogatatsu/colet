@@ -1,6 +1,8 @@
 //! Home's pane on the left: its heading, its rows under the headings of their kinds, the line where a row
 //! dragged among them would land, and the row that follows the pointer.
 
+use std::rc::Rc;
+
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -21,14 +23,13 @@ use crate::{
 impl Colet {
     /// Home's pane: its heading, its narrowing field and its rows, and round them the frame of the column
     /// worked in.
-    pub(crate) fn render_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn render_sidebar(&mut self, look: &Rc<ColumnsLook>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = cx.palette();
         let home = &self.front.read(cx).state.columns[0];
         let (id, narrowed) = (home.id, home.narrow.is_some());
         let field = self.front.read(cx).narrow_fields.input(id);
         let marked = self.front.read(cx).state.active == 0 && self.columns_marked(window);
-        let look = self.columns_look(window);
-        let body = self.front.read(cx).column_body(&look, 0, marked, window, cx);
+        let body = self.front.read(cx).column_body(look, 0, marked, window, cx);
         let width = self.sidebar_width(window);
         let keys = div()
             .id("home")
@@ -40,7 +41,7 @@ impl Colet {
             .flex_col()
             .child(self.front.read(cx).takes_text(&self.home_focus))
             .child(body);
-        let keys = self.front.read(cx).column_keys(&look, keys);
+        let keys = self.front.read(cx).column_keys(look, keys);
         div()
             .id("sidebar")
             .w(scaled(width))
@@ -99,7 +100,7 @@ impl Colet {
                         .py_1p5()
                         .border_b_1()
                         .border_color(p.border)
-                        .child(self.front.read(cx).column_narrow_field(&look, id, narrowed, &input, window, cx))
+                        .child(self.front.read(cx).column_narrow_field(look, id, narrowed, &input, window, cx))
                         .test_support(),
                 )
             })
@@ -162,7 +163,7 @@ impl Render for HomeGhost {
     }
 }
 
-/// What the tab in front draws of its columns, from the tab and the [`ColumnsLook`] it is handed.
+/// The columns' parts, drawn from the tab in front and the [`ColumnsLook`] [`crate::columns::Columns`] hands it.
 impl Front {
     /// Home's rows: a handful of places, so no need to virtualize. The kinds stand under headings, so they
     /// don't read as one list; a drag among them shows where it would land.

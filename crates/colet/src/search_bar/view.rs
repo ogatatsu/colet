@@ -195,7 +195,7 @@ impl Colet {
     }
 }
 
-/// Where to start, drawn by the tab in front in the columns' place.
+/// Where to start, drawn from the tab in front in the columns' place.
 impl Front {
     /// The examples to search for, while nothing is searched or opened.
     pub(crate) fn home_hint(&self, look: &ColumnsLook, window: &Window, cx: &App) -> AnyElement {

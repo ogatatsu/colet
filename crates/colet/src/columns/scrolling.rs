@@ -207,7 +207,7 @@ impl Front {
     }
 }
 
-/// What the tab in front draws of its columns, from the tab and the [`ColumnsLook`] it is handed.
+/// The columns' parts, drawn from the tab in front and the [`ColumnsLook`] [`crate::columns::Columns`] hands it.
 impl Front {
     /// The strip the `away` folders folded above a result stand in for, which brings them out.
     pub(crate) fn unfold_strip(&self, look: &ColumnsLook, away: usize, window: &Window, cx: &App) -> AnyElement {

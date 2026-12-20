@@ -1,9 +1,10 @@
-//! The columns beside home's pane, as the tab in front draws them, a view of its own in the window: the
-//! search results beside home when they are, the strip the folders folded above them fold into, and the
-//! folder columns scrolled sideways. Each column has its heading, its narrowing field, the headings of its
-//! rows and its rows ([`column`], [`rows`]); [`scrolling`] keeps what of them is on screen and brings
-//! one in sight. What is pressed or typed in them is Colet's to do, reached through its handle; home's pane,
-//! which Colet draws, draws home's rows with the tab's own.
+//! The columns beside home's pane, drawn from the tab in front ([`Columns`]): the search results beside
+//! home when they are, the strip the folders folded above them fold into, and the folder columns scrolled
+//! sideways. Each column has its heading, its narrowing field, the headings of its rows and its rows
+//! ([`column`], [`rows`]); [`scrolling`] keeps what of them is on screen and brings one in sight. What
+//! they draw with apart from the tab is the [`ColumnsLook`] Colet hands them; what is pressed or typed in
+//! them the tab tells Colet ([`events`]). Home's pane, which Colet draws, draws home's rows with the
+//! tab's own.
 
 use std::rc::Rc;
 
@@ -27,21 +28,28 @@ pub(crate) use rows::{CHEVRON, MODIFIED_TRAIL, MODIFIED_WIDTH, PAGE_AHEAD, SIZE_
 #[cfg(test)]
 pub(crate) use rows::{row_id, row_part_id};
 
-/// The tab in front draws its columns itself, from what Colet holds for every tab; what is done in them
-/// is Colet's.
-impl Render for Front {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let Some(colet) = self.colet() else { return div().into_any_element() };
-        // Each column's scroll and its note of the rows in sight, which the frame only reads.
-        let ids = self.state.column_ids();
-        self.scrolls.rows.ready(ids);
-        let cx: &App = cx;
-        let look = colet.read(cx).columns_look(window);
-        self.render_columns(&look, window, cx)
+/// The columns of the tab in front, drawn from the tab and the look Colet hands them, as an input is
+/// drawn from its state: the tab keeps what they show and tells what is done in them, and is read as they
+/// are drawn.
+#[derive(IntoElement)]
+pub(crate) struct Columns {
+    front: Entity<Front>,
+    look: Rc<ColumnsLook>,
+}
+
+impl Columns {
+    pub(crate) fn new(front: &Entity<Front>, look: Rc<ColumnsLook>) -> Self {
+        Self { front: front.clone(), look }
     }
 }
 
-/// What the tab in front draws of its columns, from the tab and the [`ColumnsLook`] it is handed.
+impl RenderOnce for Columns {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        self.front.read(cx).render_columns(&self.look, window, cx)
+    }
+}
+
+/// The columns' parts, drawn from the tab in front and the [`ColumnsLook`] [`Columns`] hands it.
 impl Front {
     /// The columns' side of the window, which takes the keys for every column but home.
     pub(crate) fn render_columns(&self, look: &Rc<ColumnsLook>, window: &mut Window, cx: &App) -> AnyElement {

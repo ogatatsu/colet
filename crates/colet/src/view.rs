@@ -16,6 +16,7 @@ use gpui_kit::*;
 
 use crate::{
     app::*,
+    columns::Columns,
     metrics::{self, Scale, scaled},
     state::Kind,
     stops::{Stop, Stops},
@@ -289,6 +290,7 @@ impl Colet {
     ///   in prepaint or a next-frame callback: the trail of folders and the edges' shades are built from
     ///   the offset this sets, so they move with the columns in the same frame, and folders coming out of
     ///   a fold are shifted in the frame they first appear in.
+    /// - Each column has its scroll and its note of the rows in sight, which the frame only reads.
     fn begin_frame(&mut self, window: &mut Window, cx: &mut App) {
         self.stops.begin_frame(window);
         self.key_menu.begin_frame();
@@ -296,6 +298,8 @@ impl Colet {
         self.front.update(cx, |front, cx| {
             front.scrolls.sideways.rescale(Scale::of(window), window.scale_factor());
             front.reveal(column, window, cx);
+            let ids = front.state.column_ids();
+            front.scrolls.rows.ready(ids);
         });
     }
 
@@ -305,8 +309,7 @@ impl Colet {
     }
 }
 
-/// The zoom as the tab in front draws its columns at it: read from it, not from Colet, which can't read
-/// the tab while the tab draws.
+/// The zoom as the columns are drawn at it, kept with the tab's sideways scroll, which reckons at it.
 impl Front {
     /// The zoom this frame is drawn at, as Colet's frame set it before anything was drawn.
     pub(crate) fn scale(&self) -> Scale {
@@ -354,7 +357,9 @@ impl Render for Colet {
         self.begin_frame(window, cx);
         let p = cx.palette();
         let tabbar = self.tab_bar(cx);
-        let sidebar = self.render_sidebar(window, cx);
+        // Home's rows and the columns beside it draw from the same look.
+        let look = self.columns_look(window);
+        let sidebar = self.render_sidebar(&look, window, cx);
         let home_foot = self.render_home_foot(window, cx);
         let toolbar = self.render_toolbar(window, cx);
         div()
@@ -447,7 +452,7 @@ impl Render for Colet {
                             .h_full()
                             .flex()
                             .flex_col()
-                            .child(self.front.clone())
+                            .child(Columns::new(&self.front, look))
                             .child(self.render_statusbar(window, cx)),
                     ),
             )
