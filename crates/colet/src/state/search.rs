@@ -55,6 +55,11 @@ impl State {
         }
     }
 
+    /// The search results are listed in `order` from now on, as this tab's own.
+    pub fn set_search_order(&mut self, order: Order) {
+        self.search_order = order;
+    }
+
     /// Makes the search afresh, as after its filter changes; home is left be.
     pub fn reset_search(&mut self) {
         if let Some(index) = self.columns.iter().position(|c| c.kind == Kind::Search) {

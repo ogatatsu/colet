@@ -202,6 +202,11 @@ impl State {
         }
     }
 
+    /// The keys go to the row of `path` in the column at `index`, picking nothing.
+    pub fn focus(&mut self, index: usize, path: PathBuf) {
+        self.columns[index].focused = Some(path);
+    }
+
     /// Ctrl+Space: adds the row the keys are on to the selection, or takes it out; with none, the row
     /// they would land on.
     pub fn toggle_focused(&mut self) {

@@ -92,7 +92,7 @@ impl Colet {
             let c = &state.columns[index];
             let own = (order != Order::default()).then_some(order);
             if c.kind == Kind::Search {
-                self.front.update(cx, |front, _| front.state.search_order = order);
+                self.front.update(cx, |front, _| front.state.set_search_order(order));
                 // The tab keeps it between starts.
                 self.keep_tabs(cx);
             } else if own != state.own_order(c, self.stored.sorts()) {

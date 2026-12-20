@@ -623,7 +623,7 @@ impl Colet {
             }
         }
         self.watch_then_list(lists, cx);
-        if let Some(notice) = self.front.update(cx, |front, _| front.state.notice.take()) {
+        if let Some(notice) = self.front.update(cx, |front, _| front.state.take_notice()) {
             self.notify(notice, Tone::Info, cx);
         }
     }

@@ -206,7 +206,7 @@ impl Colet {
         let shown = c.focused.clone().filter(|path| c.entry(path).is_some());
         let Some(path) = shown.or_else(|| c.entries.first().map(|e| e.path.clone())) else { return };
         if c.selected.holds(&path) {
-            self.front.update(cx, |front, _| front.state.columns[index].focused = Some(path));
+            self.front.update(cx, |front, _| front.state.focus(index, path));
             self.leave_narrow_field(id, window, cx);
         } else {
             self.pick(id, path, window, cx);

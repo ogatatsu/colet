@@ -468,7 +468,7 @@ impl Colet {
                     .update(cx, |front, cx| front.state.page(id, request, entries, total, offset, self.operations.read(cx).departed()));
                 // What the listing showed held in another case than the disk's, as a favorite kept from
                 // before a rename elsewhere, is kept in the disk's from now on.
-                for (from, to) in self.front.update(cx, |front, _| std::mem::take(&mut front.state.respelled)) {
+                for (from, to) in self.front.update(cx, |front, _| front.state.take_respelled()) {
                     self.follow_move(&from, &to, cx);
                 }
             }

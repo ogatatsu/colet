@@ -122,6 +122,16 @@ impl State {
         self.columns.iter().rev().find(|c| c.kind == Kind::Folder).map(|c| c.path.as_path())
     }
 
+    /// What there is to tell the user, told once: taken, it is gone.
+    pub fn take_notice(&mut self) -> Option<String> {
+        self.notice.take()
+    }
+
+    /// The paths found held in another case than the disk's since last asked, each with the disk's.
+    pub fn take_respelled(&mut self) -> Vec<(PathBuf, PathBuf)> {
+        std::mem::take(&mut self.respelled)
+    }
+
     /// The column worked in is home.
     pub fn in_home(&self) -> bool {
         self.columns.get(self.active).is_some_and(|c| c.kind == Kind::Home)
