@@ -376,19 +376,19 @@ impl Colet {
 
     /// The open menu, to lay out where it opened; Shift+F10 and the menu key close it, as they open it.
     pub fn menu_element(&self, id: &'static str, label: &'static str) -> Option<AnyElement> {
-        self.menu_element_with(id, label, self.listener(|this, _: &crate::app::CloseMenu, window, cx| this.close_menus(true, window, cx)))
+        let close = self.listener(|this, _: &crate::app::CloseMenu, window, cx| this.close_menus(true, window, cx));
+        Some(menu_element(self.overlays.menu()?, id, label, close))
     }
+}
 
-    /// The open menu as [`Colet::menu_element`] lays it out, `close` closing it.
-    pub fn menu_element_with(
-        &self,
-        id: &'static str,
-        label: &'static str,
-        close: impl Fn(&crate::app::CloseMenu, &mut Window, &mut App) + 'static,
-    ) -> Option<AnyElement> {
-        let menu = self.overlays.menu()?;
-        Some(div().id(id).aria_label(label).key_context(crate::app::MENU).on_action(close).child(menu.clone()).into_any_element())
-    }
+/// `menu` laid out where it opened, named `label`, `close` closing it on Shift+F10 and the menu key.
+pub(crate) fn menu_element(
+    menu: &Entity<PopupMenu>,
+    id: &'static str,
+    label: &'static str,
+    close: impl Fn(&crate::app::CloseMenu, &mut Window, &mut App) + 'static,
+) -> AnyElement {
+    div().id(id).aria_label(label).key_context(crate::app::MENU).on_action(close).child(menu.clone()).into_any_element()
 }
 
 /// The least width of the file menu, whose lines carry their keys beside them.

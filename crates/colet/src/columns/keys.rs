@@ -16,7 +16,7 @@ use gpui_kit::*;
 use crate::words;
 use crate::{
     app::*,
-    columns::ColumnsEvent,
+    columns::{ColumnsEvent, ColumnsLook},
     metrics::{self, scaled},
     state::{ColumnId, Kind},
     stops::Stop,
@@ -91,8 +91,8 @@ impl Colet {
 impl Front {
     /// `key` told on `A`, a key that moves through the rows or between columns, while the keys are on the
     /// rows. On a field or a button among them, it is theirs to take or leave: it moves nothing.
-    fn on_rows<A: Action>(&self, colet: &Colet, el: Stateful<Div>, key: ColumnKey) -> Stateful<Div> {
-        let (rows, tell) = (colet.rows_focus(), self.telling(ColumnsEvent::Key(key)));
+    fn on_rows<A: Action>(&self, look: &ColumnsLook, el: Stateful<Div>, key: ColumnKey) -> Stateful<Div> {
+        let (rows, tell) = (look.rows_focus.clone(), self.telling(ColumnsEvent::Key(key)));
         el.on_action(move |_: &A, window, cx| {
             if rows.has_keys(window) {
                 tell.tell(cx);
@@ -121,29 +121,29 @@ impl Front {
     }
 
     /// The keys that move through a column and between them, for home's pane and the columns alike.
-    pub(crate) fn column_keys(&self, colet: &Colet, el: Stateful<Div>) -> Stateful<Div> {
+    pub(crate) fn column_keys(&self, look: &ColumnsLook, el: Stateful<Div>) -> Stateful<Div> {
         use ColumnKey as K;
         let el = el.key_context(COLUMNS);
-        let el = self.on_rows::<SelectPrevious>(colet, el, K::Step(-1));
-        let el = self.on_rows::<SelectNext>(colet, el, K::Step(1));
-        let el = self.on_rows::<SelectPageUp>(colet, el, K::Step(-10));
-        let el = self.on_rows::<SelectPageDown>(colet, el, K::Step(10));
-        let el = self.on_rows::<SelectFirst>(colet, el, K::Step(-isize::MAX / 2));
-        let el = self.on_rows::<SelectLast>(colet, el, K::Step(isize::MAX / 2));
-        let el = self.on_rows::<ColumnLeft>(colet, el, K::MoveColumn { right: false });
-        let el = self.on_rows::<ColumnRight>(colet, el, K::MoveColumn { right: true });
+        let el = self.on_rows::<SelectPrevious>(look, el, K::Step(-1));
+        let el = self.on_rows::<SelectNext>(look, el, K::Step(1));
+        let el = self.on_rows::<SelectPageUp>(look, el, K::Step(-10));
+        let el = self.on_rows::<SelectPageDown>(look, el, K::Step(10));
+        let el = self.on_rows::<SelectFirst>(look, el, K::Step(-isize::MAX / 2));
+        let el = self.on_rows::<SelectLast>(look, el, K::Step(isize::MAX / 2));
+        let el = self.on_rows::<ColumnLeft>(look, el, K::MoveColumn { right: false });
+        let el = self.on_rows::<ColumnRight>(look, el, K::MoveColumn { right: true });
         // Shift+↑↓ pick on the way, Ctrl moves the keys alone, both together add.
-        let el = self.on_rows::<ExtendUp>(colet, el, K::ExtendStep { by: -1, add: false });
-        let el = self.on_rows::<ExtendDown>(colet, el, K::ExtendStep { by: 1, add: false });
-        let el = self.on_rows::<AddUp>(colet, el, K::ExtendStep { by: -1, add: true });
-        let el = self.on_rows::<AddDown>(colet, el, K::ExtendStep { by: 1, add: true });
-        let el = self.on_rows::<FocusPrevious>(colet, el, K::FocusStep(-1));
-        let el = self.on_rows::<FocusNext>(colet, el, K::FocusStep(1));
-        let el = self.on_rows::<FocusPageUp>(colet, el, K::FocusStep(-10));
-        let el = self.on_rows::<FocusPageDown>(colet, el, K::FocusStep(10));
-        let el = self.on_rows::<FocusFirst>(colet, el, K::FocusStep(-isize::MAX / 2));
-        let el = self.on_rows::<FocusLast>(colet, el, K::FocusStep(isize::MAX / 2));
-        let el = self.on_rows::<TogglePicked>(colet, el, K::TogglePicked);
+        let el = self.on_rows::<ExtendUp>(look, el, K::ExtendStep { by: -1, add: false });
+        let el = self.on_rows::<ExtendDown>(look, el, K::ExtendStep { by: 1, add: false });
+        let el = self.on_rows::<AddUp>(look, el, K::ExtendStep { by: -1, add: true });
+        let el = self.on_rows::<AddDown>(look, el, K::ExtendStep { by: 1, add: true });
+        let el = self.on_rows::<FocusPrevious>(look, el, K::FocusStep(-1));
+        let el = self.on_rows::<FocusNext>(look, el, K::FocusStep(1));
+        let el = self.on_rows::<FocusPageUp>(look, el, K::FocusStep(-10));
+        let el = self.on_rows::<FocusPageDown>(look, el, K::FocusStep(10));
+        let el = self.on_rows::<FocusFirst>(look, el, K::FocusStep(-isize::MAX / 2));
+        let el = self.on_rows::<FocusLast>(look, el, K::FocusStep(isize::MAX / 2));
+        let el = self.on_rows::<TogglePicked>(look, el, K::TogglePicked);
         let el = self.on_key::<RenameItem>(el, K::Rename);
         let el = self.on_key::<CopyItems>(el, K::Copy { cut: false });
         let el = self.on_key::<CutItems>(el, K::Copy { cut: true });
@@ -155,10 +155,10 @@ impl Front {
         let el = self.on_key::<RecycleItemsForGood>(el, K::Recycle { for_good: true });
         let el = self.on_key::<SelectAll>(el, K::SelectAll);
         // A field types it, a button is pressed by it.
-        let el = self.on_rows::<QuickLook>(colet, el, K::QuickLook);
+        let el = self.on_rows::<QuickLook>(look, el, K::QuickLook);
         let el = self.on_key::<OpenMenu>(el, K::OpenMenu);
         // A button among the rows is pressed by it, as by space.
-        let stops = colet.stops.keys();
+        let stops = look.stops.keys();
         let tell = self.telling(ColumnsEvent::Key(K::OpenItem));
         let el = el.on_action(move |_: &OpenItem, window, cx| {
             if stops.has_keys(window) {
@@ -213,7 +213,7 @@ impl Front {
     /// The field narrowing the column `id` to the names holding what is typed there.
     pub(crate) fn column_narrow_field(
         &self,
-        colet: &Colet,
+        look: &ColumnsLook,
         id: ColumnId,
         narrowed: bool,
         input: &Entity<InputState>,
@@ -222,7 +222,7 @@ impl Front {
     ) -> Div {
         let p = cx.palette();
         let radii = metrics::Radii::of(window, cx);
-        let focused = colet.has_keys(input, window, cx);
+        let focused = look.has_keys(input, window, cx);
         let has_text = !input.read(cx).value().is_empty();
         let clear = has_text.then(|| {
             let clear = Button::new(("clear-filter", id))
@@ -232,7 +232,7 @@ impl Front {
                 .accessibility_label(words::column::clear_filter())
                 .tooltip(words::column::clear_filter_key())
                 .on_click(self.tell(move |_: &ClickEvent| ColumnsEvent::ClearField(id)));
-            colet.ringed(clear, Stop::ClearFilter(id), RingAt::Edge, window, cx)
+            look.stops.ringed(clear, Stop::ClearFilter(id), RingAt::Edge, window, cx)
         });
         // Ringed as the search field is; the ring lies over the gaps around.
         frame(p, focused, radii.md).m(scaled(-RING_ROOM)).child(

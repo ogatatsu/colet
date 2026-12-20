@@ -345,8 +345,8 @@ pub struct Colet {
 }
 
 impl Colet {
-    /// A handler that does what `f` says to Colet, as `cx.listener` would, for an element drawn without
-    /// Colet's context: the tab's columns, drawn by the tab.
+    /// A handler that does what `f` says to Colet, as `cx.listener` would, for an element built without
+    /// Colet's context at hand: a menu's lines, a field's right press, a button that opens a menu.
     pub(crate) fn listener<E: ?Sized>(
         &self,
         f: impl Fn(&mut Colet, &E, &mut Window, &mut Context<Colet>) + 'static,
@@ -355,16 +355,6 @@ impl Colet {
         move |event, window, cx| {
             this.update(cx, |this, cx| f(this, event, window, cx)).ok();
         }
-    }
-
-    /// Colet itself, for what is drawn to hand on.
-    pub(crate) fn this(&self) -> WeakEntity<Colet> {
-        self.this.clone()
-    }
-
-    /// The shell's icon for `entry`, once it has come; see [`Icons::get`].
-    pub(crate) fn icon(&self, entry: &colet_core::entry::Entry, cx: &App) -> Option<std::sync::Arc<RenderImage>> {
-        self.icons.get(entry, cx)
     }
 }
 

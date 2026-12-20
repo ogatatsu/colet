@@ -7,7 +7,7 @@ use gpui_kit::*;
 use crate::words;
 use crate::{
     app::*,
-    columns::ColumnsEvent,
+    columns::{ColumnsEvent, ColumnsLook},
     metrics::{self, Scale, scaled},
     reveal::{Cell, Rested, Slide, on_screen, refit, reveal_target, uncover_target},
     state::ColumnId,
@@ -207,12 +207,12 @@ impl Front {
     }
 }
 
-/// What the tab in front draws of its columns, handed Colet for all it draws them with.
+/// What the tab in front draws of its columns, from the tab and the [`ColumnsLook`] it is handed.
 impl Front {
     /// The strip the `away` folders folded above a result stand in for, which brings them out.
-    pub(crate) fn unfold_strip(&self, colet: &Colet, away: usize, window: &Window, cx: &App) -> AnyElement {
+    pub(crate) fn unfold_strip(&self, look: &ColumnsLook, away: usize, window: &Window, cx: &App) -> AnyElement {
         let p = cx.palette();
-        let focus = colet.stop("unfold", cx);
+        let focus = look.stops.get_or_make("unfold".into(), cx);
         div()
             .id("unfold-strip")
             .w(scaled(FOLD_WIDTH))
@@ -276,13 +276,13 @@ impl Front {
 
     /// The scrolling `columns` in their sideways scroll, with its scrollbar and a shade on each edge that
     /// cuts a column.
-    pub(crate) fn scrolling_columns(&self, colet: &Colet, columns: Vec<AnyElement>, window: &Window, cx: &App) -> AnyElement {
+    pub(crate) fn scrolling_columns(&self, look: &ColumnsLook, columns: Vec<AnyElement>, cx: &App) -> AnyElement {
         let p = cx.palette();
-        let screen = self.on_screen(colet.widths.column);
+        let screen = self.on_screen(look.column_width);
         // As wide as the columns are drawn side by side, each rounded on its own.
-        let content = screen.count as f32 * self.column_drawn(colet.widths.column);
+        let content = screen.count as f32 * self.column_drawn(look.column_width);
         let hold = self.scrolls.sideways.hold;
-        let (fit, column) = (self.me.clone(), colet.widths.column);
+        let (fit, column) = (self.me.clone(), look.column_width);
         let shade = |angle: f32| linear_gradient(angle, linear_color_stop(p.shade, 0.), linear_color_stop(p.shade.opacity(0.), 1.));
         div()
             .flex_1()
@@ -345,7 +345,7 @@ impl Front {
             .when(screen.hidden_right(), |d| {
                 d.child(div().id("shade-right").absolute().top_0().bottom_0().right_0().w_7().bg(shade(270.)).test_support())
             })
-            .child(self.scrolling_frame(colet, window, cx))
+            .child(self.scrolling_frame(look, cx))
             .into_any_element()
     }
 
@@ -353,9 +353,9 @@ impl Front {
     /// so it lies on the lines round the column: the one before it (or what stands left of the scroll),
     /// the path bar's above, its own, and the status bar's below. Where the column is cut, it runs along
     /// the edge of the view. Read at paint, it stays on the column as it scrolls.
-    fn scrolling_frame(&self, colet: &Colet, window: &Window, cx: &App) -> impl IntoElement {
-        let active = if colet.columns_marked(window) { self.scrolling(colet.widths.column).1 } else { None };
-        let (scroll, width, color) = (self.scrolls.sideways.scroll.clone(), self.column_drawn(colet.widths.column), cx.palette().accent);
+    fn scrolling_frame(&self, look: &ColumnsLook, cx: &App) -> impl IntoElement {
+        let active = if look.columns_marked { self.scrolling(look.column_width).1 } else { None };
+        let (scroll, width, color) = (self.scrolls.sideways.scroll.clone(), self.column_drawn(look.column_width), cx.palette().accent);
         // A pixel past the view on every side but the right, where the window ends; drawn last, or the
         // status bar drawn after the columns would cover its bottom.
         on_top(

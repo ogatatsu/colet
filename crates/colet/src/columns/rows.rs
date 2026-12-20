@@ -1,5 +1,5 @@
 //! Rows of home and the folders; search results carry their folder on a second line.
-use std::ops::Range;
+use std::{ops::Range, rc::Rc};
 
 use colet_core::{entry::Entry, paths::id_text, time};
 use gpui_kit::component::tooltip::Tooltip;
@@ -9,7 +9,7 @@ use gpui_kit::*;
 use crate::words;
 use crate::{
     app::*,
-    columns::{ColumnsEvent, Telling},
+    columns::{ColumnsEvent, ColumnsLook, Telling},
     folder_line::folder_line,
     home::{HomeDrag, HomeGhost, movable},
     metrics::{self, Scale, scaled},
@@ -221,10 +221,10 @@ impl UniformListDecoration for RowsInSight {
     }
 }
 
-/// What the tab in front draws of its columns, handed Colet for all it draws them with.
+/// What the tab in front draws of its columns, from the tab and the [`ColumnsLook`] it is handed.
 impl Front {
     /// How the row of `entry` in the column at `index` stands, `marked` while that column is worked in.
-    fn row_look(&self, colet: &Colet, index: usize, entry: &Entry, marked: bool, keys: bool, cx: &App) -> RowLook {
+    fn row_look(&self, look: &ColumnsLook, index: usize, entry: &Entry, marked: bool, keys: bool, cx: &App) -> RowLook {
         let c = &self.state.columns[index];
         let kind = c.kind;
         let selected = c.selected.holds(&entry.path);
@@ -238,12 +238,12 @@ impl Front {
                     && narrow == self.state.search_narrowing().as_deref()
                     && order == self.state.search_order);
         // On the clipboard, cut or copied, whoever put it there.
-        let clipboard = &colet.operations.read(cx).clipboard;
+        let clipboard = &look.operations.read(cx).clipboard;
         let held = clipboard.holds(&entry.path);
         let cut = held && clipboard.files.cut;
         // The menu acts on a row outside the selection, or the folder itself: the selection steps back, so
         // only what the menu acts on stands out.
-        let aside = colet.menu().is_some_and(|m| m.column == c.id && m.paths.is_some());
+        let aside = look.file_menu.as_ref().is_some_and(|(column, paths)| *column == c.id && paths.is_some());
         RowLook {
             selected,
             highlighted,
@@ -258,12 +258,15 @@ impl Front {
             focused: keys && c.focused.as_ref() == Some(&entry.path),
             // What a right-click opened the menu on, which it leaves unselected: ringed, as in Finder, until
             // it closes.
-            target: colet.menu().is_some_and(|m| m.column == c.id && m.paths.as_deref() == Some(std::slice::from_ref(&entry.path))),
+            target: look
+                .file_menu
+                .as_ref()
+                .is_some_and(|(column, paths)| *column == c.id && paths.as_deref() == Some(std::slice::from_ref(&entry.path))),
             aside,
             held,
             cut,
             faded: (entry.hidden.is_hidden() || cut) && !selected,
-            dragged: kind == Kind::Home && colet.home_drag.read(cx).carried().is_some_and(|d| d.path == entry.path),
+            dragged: kind == Kind::Home && look.home_drag.read(cx).carried().is_some_and(|d| d.path == entry.path),
             // The filter a saved search runs within, faint beside its name.
             within: match &key {
                 HomeKey::Search { filter, .. } => filter.map(str::to_owned),
@@ -278,11 +281,11 @@ impl Front {
         }
     }
 
-    pub(crate) fn row(&self, colet: &Colet, index: usize, entry: &Entry, marked: bool, keys: bool, cx: &App) -> AnyElement {
+    pub(crate) fn row(&self, look: &ColumnsLook, index: usize, entry: &Entry, marked: bool, keys: bool, cx: &App) -> AnyElement {
         let p = cx.palette();
         let radii = self.radii(cx);
         let RowLook { selected, highlighted, pointed, lit, focused, target, aside, held, cut, faded, dragged, within, narrow } =
-            self.row_look(colet, index, entry, marked, keys, cx);
+            self.row_look(look, index, entry, marked, keys, cx);
         let c = &self.state.columns[index];
         // The handlers below keep the column by its id, not by where it stands: the columns may change before
         // the window is drawn again, and a press on this frame's row is not to land on whichever stands there.
@@ -292,20 +295,20 @@ impl Front {
         let narrowed = c.narrow.is_some();
         let focused_here = c.focused.as_ref() == Some(&entry.path);
         // While a row in home is carried, only the line tells where it goes.
-        let dragging = kind == Kind::Home && colet.home_carried(cx).is_some();
+        let dragging = kind == Kind::Home && look.home_carried(cx).is_some();
         let key = HomeKey::of(&entry.path);
         let saved = key.is_search();
         // A narrowed favorite's is its folder's: a drive's own, say.
         let image = match key {
-            HomeKey::Folder { path, narrow: Some(_) } => colet.icon(&Entry { path: path.into_owned(), ..entry.clone() }, cx),
-            _ => colet.icon(entry, cx),
+            HomeKey::Folder { path, narrow: Some(_) } => look.icons.get(&Entry { path: path.into_owned(), ..entry.clone() }, cx),
+            _ => look.icons.get(entry, cx),
         };
         let muted = if lit { p.on_accent_muted } else { p.text_muted };
         let path = entry.path.clone();
         // A favorite or saved search moves among its kind by dragging; it fades where it was meanwhile.
         // Narrowed, home hides some of its kind, and where among them it would land is not to be seen.
-        let drag = (kind == Kind::Home && !narrowed).then(|| movable(colet.stored.settings(), &entry.path)).flatten().map(|shelf| {
-            (HomeDrag { path: entry.path.clone(), shelf }, image.clone(), colet.home_drag.read(cx).rows().clone(), colet.widths.sidebar)
+        let drag = (kind == Kind::Home && !narrowed).then(|| movable(&look.settings, &entry.path)).flatten().map(|shelf| {
+            (HomeDrag { path: entry.path.clone(), shelf }, image.clone(), look.home_drag.read(cx).rows().clone(), look.sidebar_width)
         });
         let name = entry.name.clone();
         let picture = match (saved, image) {
@@ -317,14 +320,13 @@ impl Front {
         let menu_path = entry.path.clone();
         let tab_path = entry.path.clone();
         let press_path = entry.path.clone();
-        let focused_row = (marked && focused_here).then(|| colet.key_menu.row.clone());
+        let focused_row = (marked && focused_here).then(|| look.key_menu.row.clone());
         // Built once a row: its parts take it as their parent's rather than each writing out the path.
         let id = std::sync::Arc::new(row_id(&entry.path));
         let drawn = DrawnRow { entry, id: &id, radii, selected, lit };
         let fits = RowFits::default();
         // Not while a row is carried or about to be, nor while a menu lies over the rows.
-        let tip = (colet.home_carried(cx).is_none() && colet.press.is_none() && colet.overlays.popup().is_none())
-            .then(|| row_tip(entry, kind, fits.clone()));
+        let tip = (look.home_carried(cx).is_none() && !look.pressing && !look.menu_open).then(|| row_tip(entry, kind, fits.clone()));
         div()
             .id(ElementId::clone(&id))
             // Like Finder, the selection stays: the menu acts on the row clicked, or the whole selection if
@@ -603,7 +605,7 @@ impl Front {
 
     /// The rows of a folder or the results: only those in sight are drawn, and the results load their
     /// next page as the list nears the end of what it has (see [`RowsInSight`]).
-    pub(crate) fn column_rows(&self, colet: &Colet, index: usize, marked: bool, keys: bool, cx: &App) -> AnyElement {
+    pub(crate) fn column_rows(&self, look: &Rc<ColumnsLook>, index: usize, marked: bool, keys: bool, cx: &App) -> AnyElement {
         let p = cx.palette();
         let c = &self.state.columns[index];
         let (id, count) = (c.id, c.entries.len());
@@ -612,16 +614,15 @@ impl Front {
         let (handle, noted) = self.scrolls.rows.drawn(id);
         let in_sight = (c.kind == Kind::Search)
             .then(|| RowsInSight { noted, next_page: more_to_come.then(|| self.telling(ColumnsEvent::NextPage(id))) });
-        let view = colet.this();
+        let (front, look) = (self.me.clone(), look.clone());
         // Draws the rows asked for and nothing else: it can be called for any range, to measure as well.
         let mut list = uniform_list(("list", id), count, move |range, _, cx| {
-            let Some(view) = view.upgrade() else { return Vec::new() };
-            let colet = view.read(cx);
-            let front = colet.front.read(cx);
+            let Some(front) = front.as_ref().and_then(WeakEntity::upgrade) else { return Vec::new() };
+            let front = front.read(cx);
             let Some(index) = front.state.index_of(id) else { return Vec::new() };
             let c = &front.state.columns[index];
             let entries = &c.entries[range.start.min(c.entries.len())..range.end.min(c.entries.len())];
-            entries.iter().map(|entry| front.row(colet, index, entry, marked, keys, cx)).collect()
+            entries.iter().map(|entry| front.row(&look, index, entry, marked, keys, cx)).collect()
         })
         .track_scroll(&handle)
         .when_some(in_sight, |list, in_sight| list.with_decoration(in_sight))

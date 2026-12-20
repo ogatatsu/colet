@@ -5,20 +5,24 @@
 //! one in sight. What is pressed or typed in them is Colet's to do, reached through its handle; home's pane,
 //! which Colet draws, draws home's rows with the tab's own.
 
+use std::rc::Rc;
+
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use crate::{app::*, tabs::Front, theme::ActivePalette};
+use crate::{tabs::Front, theme::ActivePalette};
 
 mod column;
 mod events;
 mod keys;
+mod look;
 mod rows;
 mod scrolling;
 
-pub(crate) use column::count_said;
+pub(crate) use column::{count_said, resizer};
 pub(crate) use events::{ColumnsEvent, Telling};
 pub(crate) use keys::put_in_field;
+pub(crate) use look::ColumnsLook;
 pub(crate) use rows::{CHEVRON, MODIFIED_TRAIL, MODIFIED_WIDTH, PAGE_AHEAD, SIZE_WIDTH, row_height};
 #[cfg(test)]
 pub(crate) use rows::{row_id, row_part_id};
@@ -32,37 +36,38 @@ impl Render for Front {
         let ids = self.state.column_ids();
         self.scrolls.rows.ready(ids);
         let cx: &App = cx;
-        self.render_columns(colet.read(cx), window, cx)
+        let look = colet.read(cx).columns_look(window);
+        self.render_columns(&look, window, cx)
     }
 }
 
-/// What the tab in front draws of its columns, handed Colet for all it draws them with.
+/// What the tab in front draws of its columns, from the tab and the [`ColumnsLook`] it is handed.
 impl Front {
     /// The columns' side of the window, which takes the keys for every column but home.
-    pub(crate) fn render_columns(&self, colet: &Colet, window: &mut Window, cx: &App) -> AnyElement {
+    pub(crate) fn render_columns(&self, look: &Rc<ColumnsLook>, window: &mut Window, cx: &App) -> AnyElement {
         let p = cx.palette();
         let beside = self.state.results_beside_home();
         let away = self.state.folded_away();
         let first = if beside { 2 } else { 1 } + away;
         let only_home = self.state.columns.len() == 1;
-        let results_column = beside.then(|| self.render_column(colet, 1, window, cx));
-        let strip = (away > 0).then(|| self.unfold_strip(colet, away, window, cx));
-        let columns: Vec<AnyElement> = (first..self.state.columns.len()).map(|i| self.render_column(colet, i, window, cx)).collect();
-        let scrolling = self.scrolling_columns(colet, columns, window, cx);
+        let results_column = beside.then(|| self.render_column(look, 1, window, cx));
+        let strip = (away > 0).then(|| self.unfold_strip(look, away, window, cx));
+        let columns: Vec<AnyElement> = (first..self.state.columns.len()).map(|i| self.render_column(look, i, window, cx)).collect();
+        let scrolling = self.scrolling_columns(look, columns, cx);
         let main = div()
             .id("main")
-            .track_focus(&colet.columns_focus)
+            .track_focus(&look.rows_focus.columns)
             .flex_1()
             .min_h_0()
             .flex()
             .relative()
             .bg(p.bg)
-            .child(self.takes_text(&colet.columns_focus))
+            .child(self.takes_text(&look.rows_focus.columns))
             .children(results_column)
             .children(strip)
             .child(scrolling)
             // Nothing searched or opened leaves this side dark; show where to start.
-            .when(only_home, |d| d.child(self.home_hint(colet, window, cx)));
-        self.column_keys(colet, main).into_any_element()
+            .when(only_home, |d| d.child(self.home_hint(look, window, cx)));
+        self.column_keys(look, main).into_any_element()
     }
 }

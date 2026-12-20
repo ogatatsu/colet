@@ -8,8 +8,8 @@ use gpui_kit::*;
 use crate::words;
 use crate::{
     app::*,
-    columns::ColumnsEvent,
     columns::row_height,
+    columns::{ColumnsEvent, ColumnsLook, resizer},
     home::{HomeDrag, movable},
     metrics::{self, scaled},
     state::Kind,
@@ -27,7 +27,8 @@ impl Colet {
         let (id, narrowed) = (home.id, home.narrow.is_some());
         let field = self.front.read(cx).narrow_fields.input(id);
         let marked = self.front.read(cx).state.active == 0 && self.columns_marked(window);
-        let body = self.front.read(cx).column_body(self, 0, marked, window, cx);
+        let look = self.columns_look(window);
+        let body = self.front.read(cx).column_body(&look, 0, marked, window, cx);
         let width = self.sidebar_width(window);
         let keys = div()
             .id("home")
@@ -39,7 +40,7 @@ impl Colet {
             .flex_col()
             .child(self.front.read(cx).takes_text(&self.home_focus))
             .child(body);
-        let keys = self.front.read(cx).column_keys(self, keys);
+        let keys = self.front.read(cx).column_keys(&look, keys);
         div()
             .id("sidebar")
             .w(scaled(width))
@@ -98,12 +99,12 @@ impl Colet {
                         .py_1p5()
                         .border_b_1()
                         .border_color(p.border)
-                        .child(self.front.read(cx).column_narrow_field(self, id, narrowed, &input, window, cx))
+                        .child(self.front.read(cx).column_narrow_field(&look, id, narrowed, &input, window, cx))
                         .test_support(),
                 )
             })
             .child(keys)
-            .child(self.resizer("sidebar-resizer", self.start_resizing(WidthOf::Sidebar, width), cx))
+            .child(resizer("sidebar-resizer", self.overlays.has_dialog(), self.start_resizing(WidthOf::Sidebar, width), cx))
             // Its left is the window's edge: drawn inside it. Its bottom falls on the line of the strip under
             // the pane, as a column's falls on the status bar's.
             .when(marked, |d| d.child(on_top(active_frame(p).left_0().bottom(-metrics::HAIRLINE).id("home-frame").test_support())))
@@ -161,16 +162,16 @@ impl Render for HomeGhost {
     }
 }
 
-/// What the tab in front draws of its columns, handed Colet for all it draws them with.
+/// What the tab in front draws of its columns, from the tab and the [`ColumnsLook`] it is handed.
 impl Front {
     /// Home's rows: a handful of places, so no need to virtualize. The kinds stand under headings, so they
     /// don't read as one list; a drag among them shows where it would land.
-    pub(crate) fn home_rows(&self, colet: &Colet, marked: bool, keys: bool, cx: &App) -> AnyElement {
+    pub(crate) fn home_rows(&self, look: &ColumnsLook, marked: bool, keys: bool, cx: &App) -> AnyElement {
         let p = cx.palette();
         let entries = self.state.columns[0].entries.clone();
-        let groups = crate::home::home_groups(colet.stored.settings(), &entries);
+        let groups = crate::home::home_groups(&look.settings, &entries);
         // Drawn afresh below, for a drag to find its place.
-        let dragging = colet.home_drag.read(cx);
+        let dragging = look.home_drag.read(cx);
         dragging.rows().borrow_mut().clear();
         dragging.headings().borrow_mut().clear();
         let headings = dragging.headings().clone();
@@ -209,22 +210,21 @@ impl Front {
             for (i, entry) in items.iter().enumerate() {
                 let line = landing.as_ref().and_then(|(shelf, before)| match before {
                     Some(before) => (*before == entry.path).then_some(true),
-                    None => (i + 1 == items.len() && movable(colet.stored.settings(), &entry.path) == Some(*shelf)).then_some(false),
+                    None => (i + 1 == items.len() && movable(&look.settings, &entry.path) == Some(*shelf)).then_some(false),
                 });
-                rows =
-                    rows.child(div().px_1().relative().child(self.row(colet, 0, entry, marked, keys, cx)).when_some(line, |d, above| {
-                        d.child(
-                            div()
-                                .absolute()
-                                .left_1p5()
-                                .right_1p5()
-                                .h(scaled(LANDING_LINE))
-                                .rounded(cx.theme().radius_full())
-                                .bg(p.accent)
-                                .when(above, |l| l.top(scaled(-LANDING_LINE / 2.)))
-                                .when(!above, |l| l.bottom(scaled(-LANDING_LINE / 2.))),
-                        )
-                    }));
+                rows = rows.child(div().px_1().relative().child(self.row(look, 0, entry, marked, keys, cx)).when_some(line, |d, above| {
+                    d.child(
+                        div()
+                            .absolute()
+                            .left_1p5()
+                            .right_1p5()
+                            .h(scaled(LANDING_LINE))
+                            .rounded(cx.theme().radius_full())
+                            .bg(p.accent)
+                            .when(above, |l| l.top(scaled(-LANDING_LINE / 2.)))
+                            .when(!above, |l| l.bottom(scaled(-LANDING_LINE / 2.))),
+                    )
+                }));
             }
         }
         div()

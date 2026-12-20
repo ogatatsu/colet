@@ -43,6 +43,17 @@ impl Stored {
         &self.sorts
     }
 
+    /// The settings as they are now, for what is drawn from them after Colet's frame is built: a later
+    /// change leaves these be.
+    pub fn shared_settings(&self) -> Rc<Settings> {
+        self.settings.clone()
+    }
+
+    /// The columns' own orders as they are now, as [`Stored::shared_settings`] gives the settings.
+    pub fn shared_sorts(&self) -> Rc<Sorts> {
+        self.sorts.clone()
+    }
+
     /// Changes the settings, settled as they are kept: the change to save a moment later, if they are
     /// written at all. Never over a file that could not be read.
     pub fn change_settings(&mut self, change: impl FnOnce(&mut Settings)) -> Option<Change> {

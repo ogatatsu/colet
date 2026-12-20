@@ -1,5 +1,7 @@
 //! A column: its heading, narrowing field, headings, rows and the edge that widens it.
 
+use std::rc::Rc;
+
 use colet_core::{entry::Sort, paths::shown, time};
 
 use gpui_kit::component::{
@@ -14,7 +16,8 @@ use gpui_kit::*;
 use crate::words;
 use crate::{
     app::*,
-    columns::ColumnsEvent,
+    columns::{ColumnsEvent, ColumnsLook},
+    menus,
     metrics::{self, scaled},
     state::{Column, ColumnId, Kind},
     stops::Stop,
@@ -75,41 +78,41 @@ impl Colet {
             cx.stop_propagation();
         })
     }
-
-    /// The edge a drag widens a column from: astride its border, so its scrollbar stays clear of it.
-    /// `press` starts the drag, and keeps the press from what lies under the edge.
-    pub(crate) fn resizer(
-        &self,
-        id: &'static str,
-        press: impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static,
-        cx: &App,
-    ) -> AnyElement {
-        let p = cx.palette();
-        // Over what lies past the border, drawn after it; none over a dialog, which covers it.
-        if self.overlays.has_dialog() {
-            return div().into_any_element();
-        }
-        let handle = div()
-            .id(id)
-            .group(id)
-            .absolute()
-            .top_0()
-            // Off the columns' scrollbar along the bottom, which it would take the presses of.
-            .bottom(scaled(SCROLLBAR_WIDTH))
-            .right(scaled(-RESIZER_WIDTH / 2.))
-            .w(scaled(RESIZER_WIDTH))
-            .flex()
-            .justify_center()
-            .cursor_col_resize()
-            // A line on the border, not a band over the rows.
-            .child(div().w_0p5().h_full().group_hover(id, |d| d.bg(p.accent)))
-            .on_mouse_down(MouseButton::Left, press)
-            .test_support();
-        on_top(handle).into_any_element()
-    }
 }
 
-/// What the tab in front draws of its columns, handed Colet for all it draws them with.
+/// The edge a drag widens a column from: astride its border, so its scrollbar stays clear of it. `press`
+/// starts the drag, and keeps the press from what lies under the edge. None while a dialog covers it.
+pub(crate) fn resizer(
+    id: &'static str,
+    covered: bool,
+    press: impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static,
+    cx: &App,
+) -> AnyElement {
+    let p = cx.palette();
+    // Over what lies past the border, drawn after it.
+    if covered {
+        return div().into_any_element();
+    }
+    let handle = div()
+        .id(id)
+        .group(id)
+        .absolute()
+        .top_0()
+        // Off the columns' scrollbar along the bottom, which it would take the presses of.
+        .bottom(scaled(SCROLLBAR_WIDTH))
+        .right(scaled(-RESIZER_WIDTH / 2.))
+        .w(scaled(RESIZER_WIDTH))
+        .flex()
+        .justify_center()
+        .cursor_col_resize()
+        // A line on the border, not a band over the rows.
+        .child(div().w_0p5().h_full().group_hover(id, |d| d.bg(p.accent)))
+        .on_mouse_down(MouseButton::Left, press)
+        .test_support();
+    on_top(handle).into_any_element()
+}
+
+/// What the tab in front draws of its columns, from the tab and the [`ColumnsLook`] it is handed.
 impl Front {
     pub(crate) fn message(&self, icon_name: &'static str, text: String, cx: &App) -> Div {
         let p = cx.palette();
@@ -142,11 +145,11 @@ impl Front {
 
     /// What a column lists, or why it lists nothing.
     /// The column at `index` under its headings: its rows, or why it has none.
-    pub(crate) fn column_body(&self, colet: &Colet, index: usize, marked: bool, window: &Window, cx: &App) -> AnyElement {
+    pub(crate) fn column_body(&self, look: &Rc<ColumnsLook>, index: usize, marked: bool, window: &Window, cx: &App) -> AnyElement {
         let c = &self.state.columns[index];
         let (id, kind) = (c.id, c.kind);
         if let Some(error) = c.error.clone() {
-            return self.column_error(colet, id, error, window, cx);
+            return self.column_error(look, id, error, window, cx);
         }
         if c.unread() {
             return self.loading(cx).into_any_element();
@@ -164,32 +167,32 @@ impl Front {
             return self.message(name, text.into(), cx).into_any_element();
         }
         // The keys are on the column worked in: its focused row is ringed.
-        let keys = marked && colet.keys_in_column(window);
+        let keys = marked && look.keys_in_column;
         if kind == Kind::Home {
-            return self.home_rows(colet, marked, keys, cx);
+            return self.home_rows(look, marked, keys, cx);
         }
-        self.column_rows(colet, index, marked, keys, cx)
+        self.column_rows(look, index, marked, keys, cx)
     }
 
     /// Why the column `id` could not be listed, with a button to try again.
-    fn column_error(&self, colet: &Colet, id: ColumnId, error: String, window: &Window, cx: &App) -> AnyElement {
+    fn column_error(&self, look: &ColumnsLook, id: ColumnId, error: String, window: &Window, cx: &App) -> AnyElement {
         let retry = Button::new(("retry", id))
             .outline()
             .icon(glyph("refresh-cw"))
             .label(words::column::retry())
             .on_click(self.tell(move |event: &ClickEvent| ColumnsEvent::Retry { column: id, by_keys: event.is_keyboard() }));
-        let retry = colet.ringed(retry, Stop::Retry(id), RingAt::Round, window, cx).m(scaled(-RING_ROOM));
+        let retry = look.stops.ringed(retry, Stop::Retry(id), RingAt::Round, window, cx).m(scaled(-RING_ROOM));
         self.message("circle-alert", words::sentence(error), cx).child(retry).into_any_element()
     }
 
-    pub(crate) fn render_column(&self, colet: &Colet, index: usize, window: &Window, cx: &App) -> AnyElement {
+    pub(crate) fn render_column(&self, look: &Rc<ColumnsLook>, index: usize, window: &Window, cx: &App) -> AnyElement {
         let p = cx.palette();
-        let marked = index == self.state.active && colet.columns_marked(window);
+        let marked = index == self.state.active && look.columns_marked;
         let c: &Column = &self.state.columns[index];
         let (id, kind) = (c.id, c.kind);
         let (width, of) = match kind {
-            Kind::Search => (colet.widths.search, WidthOf::Search),
-            _ => (colet.widths.column, WidthOf::Column),
+            Kind::Search => (look.search_width, WidthOf::Search),
+            _ => (look.column_width, WidthOf::Column),
         };
         let title = c.title().into_owned();
         let header_title = title.clone();
@@ -198,10 +201,10 @@ impl Front {
         let narrowed = c.is_narrowed();
         let field = self.narrow_fields.input(id);
         let path = shown(&c.path);
-        let star = self.star_button(colet, index, window, cx);
-        let body = self.column_body(colet, index, marked, window, cx);
-        let sort_button = self.sort_button(colet, index, window, cx);
-        let headings = self.headings(colet, index, cx);
+        let star = self.star_button(look, index, window, cx);
+        let body = self.column_body(look, index, marked, window, cx);
+        let sort_button = self.sort_button(look, index, window, cx);
+        let headings = self.headings(look, index, cx);
         div()
             .id(("column", id))
             .role(Role::Group)
@@ -261,7 +264,7 @@ impl Front {
                     .child(sort_button)
                     .child(star)
                     .when(index == self.state.active, |d| {
-                        let cell = colet.key_menu.heading.clone();
+                        let cell = look.key_menu.heading.clone();
                         d.relative().child(canvas(move |bounds, _, _| cell.set(Some(bounds)), |_, _, _, _| {}).absolute().size_full())
                     })
                     .test_support(),
@@ -274,13 +277,14 @@ impl Front {
                         .py_1p5()
                         .border_b_1()
                         .border_color(p.border)
-                        .child(self.column_narrow_field(colet, id, narrowed, &input, window, cx)),
+                        .child(self.column_narrow_field(look, id, narrowed, &input, window, cx)),
                 )
             })
             .child(headings)
             .child(body)
-            .child(colet.resizer(
+            .child(resizer(
                 if kind == Kind::Search { "search-resizer" } else { "column-resizer" },
+                look.dialog_open,
                 self.tell_alone(move |event: &MouseDownEvent| ColumnsEvent::Resize { of, x: event.position.x, width }),
                 cx,
             ))
@@ -293,19 +297,18 @@ impl Front {
 
     /// The star in the column's heading: keeps the folder as a favorite, or the search as a saved one, as
     /// it is narrowed now, or lets go of it.
-    fn star_button(&self, colet: &Colet, index: usize, window: &Window, cx: &App) -> Div {
+    fn star_button(&self, look: &ColumnsLook, index: usize, window: &Window, cx: &App) -> Div {
         let p = cx.palette();
         let c = &self.state.columns[index];
         let (id, kind) = (c.id, c.kind);
         // What it is narrowed to now is part of what is kept, and so for the results is their order.
         let narrowing = c.narrowing();
         let kept = match kind {
-            Kind::Search => colet
-                .stored
-                .settings()
+            Kind::Search => look
+                .settings
                 .saved(&self.state.query, self.state.search_filter.as_deref(), narrowing.as_deref(), self.state.search_order)
                 .is_some(),
-            _ => colet.stored.settings().favorite(&c.path, narrowing.as_deref()).is_some(),
+            _ => look.settings.favorite(&c.path, narrowing.as_deref()).is_some(),
         };
         let label = match (kind, kept) {
             (Kind::Search, true) => words::column::unsave_search_key(),
@@ -320,17 +323,18 @@ impl Front {
             .accessibility_label(label)
             .tooltip(label)
             .on_click(self.tell(move |_: &ClickEvent| ColumnsEvent::Star { column: id, kind }));
-        colet.ringed(star, Stop::Star(id), RingAt::Edge, window, cx)
+        look.stops.ringed(star, Stop::Star(id), RingAt::Edge, window, cx)
     }
 
     /// The button of the column's own order, beside its star: accented while it is given one apart from
     /// the default, and its menu under it.
-    fn sort_button(&self, colet: &Colet, index: usize, window: &Window, cx: &App) -> AnyElement {
+    fn sort_button(&self, look: &ColumnsLook, index: usize, window: &Window, cx: &App) -> AnyElement {
         let p = cx.palette();
         let c = &self.state.columns[index];
         let id = c.id;
-        let (order, own) = (self.state.order_of(c, colet.stored.sorts()), self.state.own_order(c, colet.stored.sorts()).is_some());
-        let open = colet.column_sort_open() == Some(id);
+        let (order, own) = (self.state.order_of(c, &look.sorts), self.state.own_order(c, &look.sorts).is_some());
+        let menu = look.sort_menu.as_ref().filter(|(column, _)| *column == id).map(|(_, menu)| menu);
+        let open = menu.is_some();
         let label = words::column::sort_order(words::order(order), own);
         let button = Button::new(("column-sort", id))
             .ghost()
@@ -347,15 +351,15 @@ impl Front {
             .on_action(self.tell(move |_: &OpenSort| ColumnsEvent::OpenSort(id)))
             .on_click(self.tell(move |click: &ClickEvent| ColumnsEvent::SortClicked { column: id, click: click.clone() }));
         // The button takes no listener for the press, so the box round it notes it.
-        let button = colet.ringed(button, Stop::ColumnSort(id), RingAt::Edge, window, cx);
+        let button = look.stops.ringed(button, Stop::ColumnSort(id), RingAt::Edge, window, cx);
         div()
             .relative()
             .flex_none()
             .child(div().flex().capture_any_mouse_down(self.tell(move |_: &MouseDownEvent| ColumnsEvent::SortPressed(id))).child(button))
             .when_some(
-                colet
-                    .menu_element_with("column-sort-menu", words::sort_order(), self.tell(|_: &CloseMenu| ColumnsEvent::CloseMenus))
-                    .filter(|_| open),
+                menu.map(|menu| {
+                    menus::menu_element(menu, "column-sort-menu", words::sort_order(), self.tell(|_: &CloseMenu| ColumnsEvent::CloseMenus))
+                }),
                 |d, menu| d.child(drop_down(menu, MenuSide::Right, 160., Some(160.), self.scale())),
             )
             .into_any_element()
@@ -363,14 +367,14 @@ impl Front {
 
     /// The headings over the column's rows, each sorting it by what it heads; the one it goes by shows
     /// the way it runs. Laid out as a row is, so each stands over its cells.
-    pub(crate) fn headings(&self, colet: &Colet, index: usize, cx: &App) -> AnyElement {
+    pub(crate) fn headings(&self, look: &ColumnsLook, index: usize, cx: &App) -> AnyElement {
         let p = cx.palette();
         let kind = self.state.columns[index].kind;
         let check_all = (kind != Kind::Home).then(|| self.check_all(index));
         let state = &self.state;
         let c = &state.columns[index];
         let id = c.id;
-        let order = state.order_of(c, colet.stored.sorts());
+        let order = state.order_of(c, &look.sorts);
         let search = kind == Kind::Search;
         let heading = |by: Sort, name: &'static str| {
             let chosen = order.by == by;
