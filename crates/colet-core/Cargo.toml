@@ -42,3 +42,6 @@ tempfile = "3"
 
 [build-dependencies]
 cc = "1"
+
+[lints]
+workspace = true

@@ -36,3 +36,9 @@ gpui-fast-windows = { path = "vendor/gpui-fast-windows" }
 lto = "thin"
 codegen-units = 1
 strip = true
+
+# Each unsafe block says why it holds, so clippy warns of one added without its reason; a public unsafe
+# fn says what its caller must hold.
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "warn"
+missing_safety_doc = "warn"

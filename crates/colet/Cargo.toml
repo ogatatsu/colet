@@ -29,3 +29,6 @@ tempfile = "3"
 
 [build-dependencies]
 embed-resource = "3"
+
+[lints]
+workspace = true
