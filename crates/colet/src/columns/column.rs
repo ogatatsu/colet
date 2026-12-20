@@ -14,6 +14,7 @@ use gpui_kit::*;
 use crate::words;
 use crate::{
     app::*,
+    columns::ColumnsEvent,
     metrics::{self, scaled},
     state::{Column, ColumnId, Kind},
     stops::Stop,
@@ -359,15 +360,11 @@ impl Front {
 
     /// Why the column `id` could not be listed, with a button to try again.
     fn column_error(&self, colet: &Colet, id: ColumnId, error: String, window: &Window, cx: &App) -> AnyElement {
-        let retry = Button::new(("retry", id)).outline().icon(glyph("refresh-cw")).label(words::column::retry()).on_click(colet.listener(
-            move |this, event: &ClickEvent, window, cx| {
-                // The button goes as the column loads: the keys go back to the columns.
-                if event.is_keyboard() {
-                    this.come_back_to_active(window, cx);
-                }
-                this.load(id, 0, false, cx);
-            },
-        ));
+        let retry = Button::new(("retry", id))
+            .outline()
+            .icon(glyph("refresh-cw"))
+            .label(words::column::retry())
+            .on_click(self.tell(move |event: &ClickEvent| ColumnsEvent::Retry { column: id, by_keys: event.is_keyboard() }));
         let retry = colet.ringed(retry, Stop::Retry(id), RingAt::Round, window, cx).m(scaled(-RING_ROOM));
         self.message("circle-alert", words::sentence(error), cx).child(retry).into_any_element()
     }
@@ -398,24 +395,13 @@ impl Front {
             .aria_label(words::column::label(&title))
             // A press anywhere in it takes the keys there, before the columns' focus would send them to
             // the first one beside home.
-            .on_mouse_down(
-                MouseButton::Left,
-                colet.listener(move |this, _, _, cx| {
-                    if let Some(index) = this.front.read(cx).state.index_of(id) {
-                        this.front.update(cx, |front, _| front.state.set_active(index));
-                        cx.notify();
-                    }
-                }),
-            )
+            .on_mouse_down(MouseButton::Left, self.tell(move |_: &MouseDownEvent| ColumnsEvent::Pressed(id)))
             // Let go, it slides on screen as a crumb brings it, even when it was already active: sliding
             // under the press would carry a button in it away from the pointer.
-            .on_click(colet.listener(|this, _, _, cx| this.changed(cx)))
+            .on_click(self.tell(|_: &ClickEvent| ColumnsEvent::Released))
             .on_mouse_down(
                 MouseButton::Right,
-                colet.listener(move |this, event: &MouseDownEvent, window, cx| {
-                    cx.stop_propagation();
-                    this.open_menu(id, Some(Vec::new()), event.position, window, cx);
-                }),
+                self.tell_alone(move |event: &MouseDownEvent| ColumnsEvent::ColumnMenu { column: id, at: event.position }),
             )
             .w(scaled(width))
             .flex_none()
@@ -516,13 +502,7 @@ impl Front {
             .icon(if kept { glyph("star-fill").text_color(p.accent) } else { glyph("star") })
             .accessibility_label(label)
             .tooltip(label)
-            .on_click(colet.listener(move |this, _, _, cx| {
-                if kind == Kind::Search {
-                    this.toggle_saved_current(cx);
-                } else if let Some(key) = this.front.read(cx).state.favorite_key_of(id) {
-                    this.toggle_favorite(&key, cx);
-                }
-            }));
+            .on_click(self.tell(move |_: &ClickEvent| ColumnsEvent::Star { column: id, kind }));
         colet.ringed(star, Stop::Star(id), RingAt::Edge, window, cx)
     }
 
@@ -547,14 +527,8 @@ impl Front {
             .when(!open, |b| b.tooltip(label))
             // ↓ opens the menu as well as Enter and Space, as with the search filter's button.
             .key_context(SORT)
-            .on_action(colet.listener(move |this, _: &OpenSort, window, cx| this.open_column_sort(id, window, cx)))
-            .on_click(colet.listener(move |this, event: &ClickEvent, window, cx| {
-                if this.column_sort_open() == Some(id) {
-                    this.close_menus(true, window, cx);
-                } else if !this.pressed_shut(event) {
-                    this.open_column_sort(id, window, cx);
-                }
-            }));
+            .on_action(self.tell(move |_: &OpenSort| ColumnsEvent::OpenSort(id)))
+            .on_click(self.tell(move |click: &ClickEvent| ColumnsEvent::SortClicked { column: id, click: click.clone() }));
         // The button takes no listener for the press, so the box round it notes it.
         let button = colet.ringed(button, Stop::ColumnSort(id), RingAt::Edge, window, cx);
         div()
@@ -572,7 +546,7 @@ impl Front {
     pub(crate) fn headings(&self, colet: &Colet, index: usize, cx: &App) -> AnyElement {
         let p = cx.palette();
         let kind = self.state.columns[index].kind;
-        let check_all = (kind != Kind::Home).then(|| self.check_all(colet, index));
+        let check_all = (kind != Kind::Home).then(|| self.check_all(index));
         let state = &self.state;
         let c = &state.columns[index];
         let id = c.id;
@@ -611,7 +585,7 @@ impl Front {
                         .test_support();
                     if flush_right { d.children(arrow).child(name) } else { d.child(name).children(arrow) }
                 })
-                .on_click(colet.listener(move |this, _, _, cx| this.sort_by_heading(id, by, cx)))
+                .on_click(self.tell(move |_: &ClickEvent| ColumnsEvent::SortBy { column: id, by }))
                 .test_support()
         };
         // The row's room: the list's 4px, then the row's 8px and its 2px ring; inside, the gap between cells.
@@ -653,7 +627,7 @@ impl Front {
     /// The checkbox heading the rows' own, over them: checked while every row shown is picked, a click
     /// then picks none, and otherwise all. Disabled while there are no rows. A Tab stop, as the library's
     /// checkbox is: Space presses it.
-    fn check_all(&self, colet: &Colet, index: usize) -> impl IntoElement + use<> {
+    fn check_all(&self, index: usize) -> impl IntoElement + use<> {
         let c = &self.state.columns[index];
         let (id, empty, all) = (c.id, c.entries.is_empty(), c.all_selected());
         div()
@@ -666,13 +640,13 @@ impl Front {
             .flex()
             .items_center()
             .justify_center()
-            .child(Checkbox::new(("check-all", id)).small().accessibility_label(words::select_all()).checked(all).disabled(empty).on_click(
-                colet.listener(move |this, _, _, cx| {
-                    let Some(index) = this.front.read(cx).state.index_of(id) else { return };
-                    this.front.update(cx, |front, _| front.state.toggle_all(index));
-                    this.front.update(cx, |front, _| front.state.set_active(index));
-                    this.changed(cx);
-                }),
-            ))
+            .child(
+                Checkbox::new(("check-all", id))
+                    .small()
+                    .accessibility_label(words::select_all())
+                    .checked(all)
+                    .disabled(empty)
+                    .on_click(self.tell(move |_: &bool| ColumnsEvent::CheckAll(id))),
+            )
     }
 }

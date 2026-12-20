@@ -7,6 +7,7 @@ use gpui_kit::*;
 use crate::words;
 use crate::{
     app::*,
+    columns::ColumnsEvent,
     metrics::{self, Scale, scaled},
     reveal::{Cell, Rested, Slide, on_screen, refit, reveal_target, uncover_target},
     state::ColumnId,
@@ -38,9 +39,14 @@ impl Colet {
     /// Home's pane as drawn: as wide as dragged, but narrower in a narrow window, down to its least, so
     /// the rest keeps [`MAIN_MIN`]. The width kept stays as dragged, and comes back as the window widens.
     pub fn sidebar_width(&self, window: &Window) -> f32 {
-        let room = Scale::of(window).down(f32::from(window.viewport_size().width)) - MAIN_MIN;
-        self.widths.sidebar.min(room.max(SIDEBAR_WIDTHS.0))
+        sidebar_width(self.widths.sidebar, window)
     }
+}
+
+/// Home's pane as drawn when dragged as wide as `kept`: see [`Colet::sidebar_width`].
+pub(crate) fn sidebar_width(kept: f32, window: &Window) -> f32 {
+    let room = Scale::of(window).down(f32::from(window.viewport_size().width)) - MAIN_MIN;
+    kept.min(room.max(SIDEBAR_WIDTHS.0))
 }
 
 /// The tab's columns scrolled sideways, each `column` wide as dragged (at 100%), the width every folder
@@ -262,14 +268,7 @@ impl Front {
                     .absolute()
                     .inset_0()
                     .tip(words::column::show_levels_above_key(away))
-                    .on_click(colet.listener(|this, event: &ClickEvent, window, cx| {
-                        this.front.update(cx, |front, _| front.state.unfold());
-                        if event.is_keyboard() {
-                            this.come_back_to_active(window, cx);
-                        } else {
-                            this.changed(cx);
-                        }
-                    }))
+                    .on_click(self.tell(|event: &ClickEvent| ColumnsEvent::Unfold { by_keys: event.is_keyboard() }))
                     .test_support(),
             )
             .into_any_element()
@@ -283,7 +282,7 @@ impl Front {
         // As wide as the columns are drawn side by side, each rounded on its own.
         let content = screen.count as f32 * self.column_drawn(colet.widths.column);
         let hold = self.scrolls.sideways.hold;
-        let fit = colet.this();
+        let (fit, column) = (self.me.clone(), colet.widths.column);
         let shade = |angle: f32| linear_gradient(angle, linear_color_stop(p.shade, 0.), linear_color_stop(p.shade.opacity(0.), 1.));
         div()
             .flex_1()
@@ -296,12 +295,14 @@ impl Front {
                 canvas(
                     move |bounds, window, cx| {
                         let view = Scale::of(window).down(f32::from(bounds.size.width));
-                        fit.update(cx, |this, cx| {
-                            if this.front.update(cx, |front, _| front.fit(view, this.widths.column)) {
-                                cx.notify();
-                            }
-                        })
-                        .ok();
+                        if let Some(me) = &fit {
+                            me.update(cx, |front, cx| {
+                                if front.fit(view, column) {
+                                    cx.notify();
+                                }
+                            })
+                            .ok();
+                        }
                     },
                     |_, _, _, _| {},
                 )
@@ -317,7 +318,10 @@ impl Front {
                     .restrict_scroll_to_axis()
                     .track_scroll(&self.scrolls.sideways.scroll)
                     // The crumbs' bar and the edges' shades follow the columns as they scroll.
-                    .on_scroll(colet.listener(|_, _, _, cx| cx.notify()))
+                    .on_scroll({
+                        let redraw = self.redraw();
+                        move |_, _, cx| redraw(cx)
+                    })
                     .child(div().h_full().w(scaled(content)).flex().children(columns))
                     // The room past the last column is no column's: a press there leaves the keys where they
                     // are, rather than the columns' focus sending them beside home.

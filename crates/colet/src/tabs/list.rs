@@ -46,9 +46,11 @@ pub struct Front {
     pub state: State,
     pub narrow_fields: NarrowFields,
     pub scrolls: Scrolls,
-    /// The window's Colet, which the tab in front draws its columns for and hands what is done in them
-    /// to; none while the tab is parked.
+    /// The window's Colet, which the tab in front draws its columns for; none while the tab is parked.
     colet: Option<WeakEntity<Colet>>,
+    /// The tab in front's own handle, which tells Colet what is done in the columns; none while the tab
+    /// is parked.
+    pub(crate) me: Option<WeakEntity<Front>>,
 }
 
 impl Front {
@@ -57,14 +59,15 @@ impl Front {
         Self { state, ..Self::default() }
     }
 
-    /// The tab in front of `colet`'s window, with nothing in it yet.
-    pub fn in_front_of(colet: WeakEntity<Colet>) -> Self {
-        Self { colet: Some(colet), ..Self::default() }
+    /// The tab in front of `colet`'s window, held by `me`, with nothing in it yet.
+    pub fn in_front_of(colet: WeakEntity<Colet>, me: WeakEntity<Front>) -> Self {
+        Self { colet: Some(colet), me: Some(me), ..Self::default() }
     }
 
     /// Puts `incoming` where this tab was, in front of the same Colet, handing this one back parked.
     pub fn swap(&mut self, mut incoming: Front) -> Front {
         incoming.colet = self.colet.take();
+        incoming.me = self.me.take();
         std::mem::replace(self, incoming)
     }
 

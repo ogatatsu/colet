@@ -428,11 +428,14 @@ impl Colet {
         // Home's rows are drawn from it: the one carried fades, and a line shows where it would land.
         let home_drag = cx.new(|_| HomeDragging::default());
         subscriptions.push(cx.observe(&home_drag, |_, _, cx| cx.notify()));
+        // The tab in front draws the columns, and tells what is done in them.
+        let front = {
+            let this = cx.weak_entity();
+            cx.new(|cx| Front::in_front_of(this, cx.weak_entity()))
+        };
+        subscriptions.push(cx.subscribe_in(&front, window, |this, _, event, window, cx| this.on_columns_event(event, window, cx)));
         let mut this = Self {
-            front: {
-                let this = cx.weak_entity();
-                cx.new(|_| Front::in_front_of(this))
-            },
+            front,
             this: cx.weak_entity(),
             tabs: Tabs::default(),
             tab_strip,

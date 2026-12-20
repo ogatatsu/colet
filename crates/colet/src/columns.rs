@@ -11,10 +11,12 @@ use gpui_kit::*;
 use crate::{app::*, tabs::Front, theme::ActivePalette};
 
 mod column;
+mod events;
 mod rows;
 mod scrolling;
 
 pub(crate) use column::count_said;
+pub(crate) use events::{ColumnsEvent, Telling};
 pub(crate) use rows::{CHEVRON, MODIFIED_TRAIL, MODIFIED_WIDTH, PAGE_AHEAD, SIZE_WIDTH, row_height};
 #[cfg(test)]
 pub(crate) use rows::{row_id, row_part_id};

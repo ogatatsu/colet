@@ -8,6 +8,7 @@ use gpui_kit::*;
 use crate::words;
 use crate::{
     app::*,
+    columns::ColumnsEvent,
     columns::row_height,
     home::{HomeDrag, movable},
     metrics::{self, scaled},
@@ -183,9 +184,9 @@ impl Front {
             .overflow_y_scroll()
             .track_scroll(&self.scrolls.home)
             .on_drag_move(
-                colet.listener(|this, event: &DragMoveEvent<HomeDrag>, _, cx| this.drag_home(event.event.position, event.bounds, cx)),
+                self.tell(|event: &DragMoveEvent<HomeDrag>| ColumnsEvent::HomeDragged { at: event.event.position, list: event.bounds }),
             )
-            .on_drop(colet.listener(|this, drag: &HomeDrag, _, cx| this.drop_home(drag, cx)))
+            .on_drop(self.tell(|drag: &HomeDrag| ColumnsEvent::HomeDropped(drag.clone())))
             .test_support();
         for (k, (title, items)) in groups.into_iter().enumerate() {
             let headings = headings.clone();
