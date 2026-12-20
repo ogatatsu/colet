@@ -17,7 +17,6 @@ use crate::{
     address::AddressBar,
     backend,
     crumbs::Trail,
-    dialogs::Dialog,
     history::HistoryPanel,
     home::HomeDragging,
     icons::Icons,
@@ -533,7 +532,7 @@ impl Colet {
         crate::theme::apply(window, self.stored.settings().theme, cx);
         let mut inputs = vec![self.search_field(cx), self.address.read(cx).field().clone()];
         inputs.extend(self.front.read(cx).narrow_fields.values().map(|field| field.input.clone()));
-        inputs.extend(self.overlays.dialog().into_iter().flat_map(Dialog::fields));
+        inputs.extend(self.overlays.dialog().into_iter().flat_map(|dialog| dialog.fields(cx)));
         for input in &inputs {
             cx.palette().style_input(input, cx);
         }

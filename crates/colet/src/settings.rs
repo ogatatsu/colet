@@ -309,6 +309,11 @@ impl Settings {
         self.filters.iter().find(|f| f.name == name).map(|f| f.query.as_str())
     }
 
+    /// How many saved searches run within the filter named `name`.
+    pub fn filter_users(&self, name: &str) -> usize {
+        self.saved_searches.iter().filter(|s| s.filter.as_deref() == Some(name)).count()
+    }
+
     /// Whether `key`, a folder's path or a narrowed favorite's key, is a favorite.
     pub fn is_favorite(&self, key: &Path) -> bool {
         match HomeKey::of(key) {

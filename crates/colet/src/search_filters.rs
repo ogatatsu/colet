@@ -1,194 +1,77 @@
 //! The search filters: Everything queries a search is narrowed by, one at a time, chosen from the menu
 //! beside the search field and kept in a dialog of their own.
-use gpui_kit::base::input::{InputEvent, InputState};
+//!
+//! [`FiltersDialog`] owns the dialog and tells what is to change as a [`FilterChange`]. Colet owns the rest:
+//! keeping the change in the settings, the filter chosen and the tabs following a filter renamed or gone,
+//! and the menu.
 use gpui_kit::*;
-
-use gpui_kit::component::{
-    Disableable, Sizable,
-    button::{Button, ButtonVariants},
-};
-use gpui_kit::prelude::FluentBuilder;
 
 use crate::words;
 use crate::{
     app::Colet,
-    dialogs::{Dialog, DialogParts, field, field_problem, label, push},
+    dialogs::Dialog,
     menus::{Line, Popup, choice, line},
-    metrics,
-    settings::SearchFilter,
-    stops::{FilterTool, Stop},
-    theme::ActivePalette,
-    view::RingAt,
+    settings::{SearchFilter, Settings},
 };
 
-/// A filter being added, or edited, found by the name it had as the edit began.
-pub struct FilterEdit {
-    pub original: Option<String>,
-    pub name: Entity<InputState>,
-    pub query: Entity<InputState>,
+mod dialog;
+
+pub use dialog::{FiltersDialog, FiltersEvent, FiltersLook};
+
+/// A change to the search filters, as the dialog asks it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum FilterChange {
+    /// A filter added, at the end.
+    Add(SearchFilter),
+    /// The filter named `from` is `to` now.
+    Edit { from: String, to: SearchFilter },
+    /// The filter so named goes.
+    Delete(String),
+    /// The filter `name` moves up (`by` -1) or down (1) the menu by one; past either end, it stays.
+    Move { name: String, by: isize },
+    /// The filter so named becomes the default, or, the default already, none is.
+    ToggleDefault(String),
 }
 
-impl Colet {
-    /// The filter a tab opened afresh starts with.
-    pub fn default_filter(&self) -> Option<String> {
-        self.stored.settings().default_filter.clone()
-    }
-
-    /// Makes the filter named `name` the default, or, the default already, leaves none the default. The
-    /// tabs open keep the filter each has.
-    pub fn toggle_default_filter(&mut self, name: &str, cx: &mut Context<Self>) {
-        let to = (self.stored.settings().default_filter.as_deref() != Some(name)).then(|| name.to_owned());
-        self.update_settings(|s| s.default_filter = to, cx);
-        cx.notify();
-    }
-
-    pub fn open_filters(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.take_menu();
-        self.back_to_filters(window, cx);
-    }
-
-    /// The list of filters, back from an edit or a deletion asked about.
-    pub fn back_to_filters(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.begin_dialog(window, cx);
-        self.show_dialog(Dialog::Filters { edit: None, deleting: None }, cx);
-        self.overlays.dialog_focus().focus(window, cx);
-        cx.notify();
-    }
-
-    /// Esc: from an edit or a deletion back to the list, otherwise out of the dialog.
-    pub fn escape_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        match self.overlays.dialog() {
-            Some(Dialog::Filters { edit, deleting }) if edit.is_some() || deleting.is_some() => self.back_to_filters(window, cx),
-            _ => self.close_dialog(window, cx),
-        }
-    }
-
-    /// Edits the filter named `original`, or adds one.
-    pub fn edit_filter(&mut self, original: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
-        let found = original
-            .as_deref()
-            .and_then(|name| self.stored.settings().filters.iter().find(|f| f.name == name))
-            .cloned()
-            .unwrap_or_default();
-        let name = cx.new(|cx| InputState::new(window, cx).placeholder(words::search::filter_name_placeholder()).default_value(found.name));
-        let query = cx.new(|cx| InputState::new(window, cx).placeholder("ext:jpg;png;gif").default_value(found.query));
-        self.begin_dialog(window, cx);
-        for input in [&name, &query] {
-            let subscription = cx.subscribe_in(input, window, |this: &mut Self, _, event, window, cx| match event {
-                InputEvent::PressEnter { .. } => this.submit_filter(window, cx),
-                InputEvent::Change | InputEvent::Focus | InputEvent::Blur => cx.notify(),
-            });
-            self.overlays.listen_in_dialog(subscription);
-            cx.palette().style_input(input, cx);
-        }
-        name.update(cx, |input, cx| input.focus(window, cx));
-        self.show_dialog(Dialog::Filters { edit: Some(FilterEdit { original, name, query }), deleting: None }, cx);
-        cx.notify();
-    }
-
-    /// Why the edited filter cannot be kept as it stands, if it cannot; empty when no word is needed.
-    pub fn filter_problem(&self, cx: &App) -> Option<&'static str> {
-        let Some(Dialog::Filters { edit: Some(edit), .. }) = self.overlays.dialog() else { return None };
-        let name = edit.name.read(cx).value().trim().to_owned();
-        if name.is_empty() || edit.query.read(cx).value().trim().is_empty() {
-            Some("")
-        } else if edit.original.as_deref() != Some(name.as_str()) && self.stored.settings().filter_query(&name).is_some() {
-            Some(words::search::filter_exists())
-        } else {
-            None
-        }
-    }
-
-    /// Keeps the filter edited. Renamed, what names it follows: the saved searches, and in every tab the
-    /// filter chosen and the way back and forth. The results within it ask again for its new query.
-    pub fn submit_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.filter_problem(cx).is_some() {
-            return;
-        }
-        let Some(Dialog::Filters { edit: Some(edit), .. }) = self.overlays.dialog() else { return };
-        let original = edit.original.clone();
-        let name = edit.name.read(cx).value().trim().to_owned();
-        let query = edit.query.read(cx).value().trim().to_owned();
-        let before = original.as_deref().and_then(|from| self.stored.settings().filter_query(from)).map(str::to_owned);
-        let edited = SearchFilter { name: name.clone(), query: query.clone() };
-        let to = name.clone();
-        self.update_settings(
-            |s| match &original {
-                None => s.filters.push(edited),
-                Some(from) => {
-                    if let Some(filter) = s.filters.iter_mut().find(|f| &f.name == from) {
-                        *filter = edited;
-                    }
-                    let follow = |named: &mut Option<String>| {
-                        if named.as_ref() == Some(from) {
-                            *named = Some(to.clone());
-                        }
-                    };
-                    for saved in &mut s.saved_searches {
-                        follow(&mut saved.filter);
-                    }
-                    follow(&mut s.default_filter);
+impl FilterChange {
+    /// Makes the change in `settings`, with what names the filter in them following: the saved searches
+    /// and the default take a filter's new name, and the default goes with its filter.
+    pub fn apply(&self, settings: &mut Settings) {
+        match self {
+            FilterChange::Add(filter) => settings.filters.push(filter.clone()),
+            FilterChange::Edit { from, to } => {
+                if let Some(filter) = settings.filters.iter_mut().find(|f| &f.name == from) {
+                    *filter = to.clone();
                 }
-            },
-            cx,
-        );
-        if let Some(from) = &original {
-            if *from != name {
-                self.rename_filter_in_tabs(from, Some(&name), cx);
-            }
-            if before.as_deref() != Some(query.as_str()) && self.front.read(cx).state.search_filter.as_deref() == Some(name.as_str()) {
-                self.front.update(cx, |front, _| front.state.reset_search());
-            }
-            self.changed(cx);
-        }
-        self.back_to_filters(window, cx);
-    }
-
-    /// Asks before the filter named `name` goes.
-    pub fn ask_delete_filter(&mut self, name: String, window: &mut Window, cx: &mut Context<Self>) {
-        self.begin_dialog(window, cx);
-        self.show_dialog(Dialog::Filters { edit: None, deleting: Some(name) }, cx);
-        self.overlays.dialog_focus().focus(window, cx);
-        cx.notify();
-    }
-
-    /// How many saved searches run within the filter named `name`.
-    pub fn filter_users(&self, name: &str) -> usize {
-        self.stored.settings().saved_searches.iter().filter(|s| s.filter.as_deref() == Some(name)).count()
-    }
-
-    /// Deletes the filter asked about: what named it goes without it.
-    pub fn delete_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(Dialog::Filters { deleting: Some(name), .. }) = self.overlays.dialog() else { return };
-        let name = name.clone();
-        self.update_settings(
-            |s| {
-                s.filters.retain(|f| f.name != name);
-                if s.default_filter.as_ref() == Some(&name) {
-                    s.default_filter = None;
+                let follow = |named: &mut Option<String>| {
+                    if named.as_ref() == Some(from) {
+                        *named = Some(to.name.clone());
+                    }
+                };
+                for saved in &mut settings.saved_searches {
+                    follow(&mut saved.filter);
                 }
-            },
-            cx,
-        );
-        self.rename_filter_in_tabs(&name, None, cx);
-        self.changed(cx);
-        self.back_to_filters(window, cx);
-    }
-
-    /// Moves the filter named `name` up or down the menu by one.
-    pub fn move_filter(&mut self, name: &str, by: isize, cx: &mut Context<Self>) {
-        let Some(at) = self.stored.settings().filters.iter().position(|f| f.name == name) else { return };
-        let to = at as isize + by;
-        if to < 0 || to as usize >= self.stored.settings().filters.len() {
-            return;
+                follow(&mut settings.default_filter);
+            }
+            FilterChange::Delete(name) => {
+                settings.filters.retain(|f| &f.name != name);
+                if settings.default_filter.as_ref() == Some(name) {
+                    settings.default_filter = None;
+                }
+            }
+            FilterChange::Move { name, by } => {
+                let Some(at) = settings.filters.iter().position(|f| &f.name == name) else { return };
+                let to = at as isize + by;
+                if (0..settings.filters.len() as isize).contains(&to) {
+                    settings.filters.swap(at, to as usize);
+                }
+            }
+            FilterChange::ToggleDefault(name) => {
+                let to = (settings.default_filter.as_ref() != Some(name)).then(|| name.clone());
+                settings.default_filter = to;
+            }
         }
-        self.update_settings(|s| s.filters.swap(at, to as usize), cx);
     }
-}
-
-/// A small button with a glyph, for each filter in the list.
-fn tool(id: ElementId, glyph: &'static str, label: String, enabled: bool) -> Button {
-    Button::new(id).ghost().small().icon(crate::view::glyph(glyph)).accessibility_label(label.clone()).tooltip(label).disabled(!enabled)
 }
 
 /// The tool `tool` on the search filter `name`: named after the filter, not its place, so it goes with the
@@ -198,196 +81,58 @@ pub(crate) fn filter_tool_id(tool: &'static str, name: &str) -> ElementId {
 }
 
 impl Colet {
-    /// A search filter added or edited.
-    pub(crate) fn filter_edit_dialog(&self, edit: &FilterEdit, window: &Window, cx: &mut Context<Self>) -> DialogParts {
-        let p = cx.palette();
-        let radii = metrics::Radii::of(window, cx);
-        let FilterEdit { name, query, .. } = edit;
-        let problem = self.filter_problem(cx);
-        let content = div()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .child(label(p, words::name()))
-                    .child(field(p, name, self.has_keys(name, window, cx), radii.md, self.right_press_menu(name)))
-                    .when_some(problem.filter(|p| !p.is_empty()), |d, problem| d.child(field_problem(p, problem))),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .child(label(p, words::query()))
-                    .child(field(p, query, self.has_keys(query, window, cx), radii.md, self.right_press_menu(query)))
-                    .child(div().text_xs().text_color(p.text_faint).child(words::search::filter_query_hint())),
-            );
-        let buttons = vec![
-            (
-                "cancel",
-                push("cancel", words::cancel(), false, true).on_click(cx.listener(|this, _, window, cx| this.back_to_filters(window, cx))),
-            ),
-            (
-                "save-filter",
-                push("save-filter", words::save(), true, problem.is_none())
-                    .on_click(cx.listener(|this, _, window, cx| this.submit_filter(window, cx))),
-            ),
-        ];
-        (if edit.original.is_none() { words::search::add_filter() } else { words::search::edit_filter() }, content, buttons)
+    /// The filter a tab opened afresh starts with.
+    pub fn default_filter(&self) -> Option<String> {
+        self.stored.settings().default_filter.clone()
     }
 
-    /// Whether the search filter `name` is to go.
-    pub(crate) fn filter_delete_dialog(&self, name: &str, cx: &mut Context<Self>) -> DialogParts {
-        let p = cx.palette();
-        let users = self.filter_users(name);
-        let content = div()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .text_sm()
-            .child(words::search::ask_delete_filter(name))
-            .when(users > 0, |d| d.child(div().text_xs().text_color(p.text_muted).child(words::search::filter_users(users))));
-        let buttons = vec![
-            (
-                "cancel",
-                push("cancel", words::cancel(), false, true).on_click(cx.listener(|this, _, window, cx| this.back_to_filters(window, cx))),
-            ),
-            (
-                "delete-filter",
-                // Destructive: drawn as danger, not as the primary commit.
-                push("delete-filter", words::delete(), false, true)
-                    .danger()
-                    .on_click(cx.listener(|this, _, window, cx| this.delete_filter(window, cx))),
-            ),
-        ];
-        (words::search::delete_filter(), content, buttons)
+    /// Opens the dialog of the filters, on their list.
+    pub fn open_filters(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.take_menu();
+        self.begin_dialog(window, cx);
+        let focus = self.overlays.dialog_focus().clone();
+        let dialog = cx.new(|_| FiltersDialog::new(self.stored.shared_settings(), self.stops.clone(), focus.clone()));
+        // Its pages are drawn in the window's dialog, from Colet's.
+        self.overlays.listen_in_dialog(cx.observe(&dialog, |_, _, cx| cx.notify()));
+        self.overlays.listen_in_dialog(cx.subscribe_in(&dialog, window, |this, dialog, event, window, cx| match event {
+            FiltersEvent::Change(change) => this.keep_filter_change(change, dialog, cx),
+            FiltersEvent::Close => this.close_dialog(window, cx),
+            FiltersEvent::TextMenu { input, at } => this.open_text_menu(input.clone(), *at, window, cx),
+        }));
+        self.show_dialog(Dialog::Filters(dialog), cx);
+        focus.focus(window, cx);
+        cx.notify();
     }
 
-    /// The search filters, in their order.
-    pub(crate) fn filters_dialog(&self, window: &Window, cx: &mut Context<Self>) -> DialogParts {
-        let p = cx.palette();
-        let filters = self.stored.settings().filters.clone();
-        let default = self.default_filter();
-        let last = filters.len().saturating_sub(1);
-        let rows: Vec<AnyElement> = filters
-            .into_iter()
-            .enumerate()
-            .map(|(i, f)| {
-                let name = f.name.clone();
-                let (up_name, down_name, edit_name, default_name) = (name.clone(), name.clone(), name.clone(), name.clone());
-                let is_default = default.as_deref() == Some(f.name.as_str());
-                let (default_glyph, default_label) = if is_default {
-                    ("circle-check", words::search::undefault(&f.name))
-                } else {
-                    ("circle", words::search::make_default(&f.name))
-                };
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_1()
-                    .py_1()
-                    .border_b_1()
-                    .border_color(p.border)
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .flex_col()
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_baseline()
-                                    .gap_2()
-                                    .min_w_0()
-                                    .child(div().truncate().text_sm().child(f.name.clone()))
-                                    .when(is_default, |d| {
-                                        d.child(div().flex_none().text_xs().text_color(p.text_muted).child(words::default()))
-                                    }),
-                            )
-                            .child(
-                                div().truncate().text_xs().text_color(p.text_muted).font_family(metrics::FONT_CODE).child(f.query.clone()),
-                            ),
-                    )
-                    // Their stops named after the filter, to go with it.
-                    .child(
-                        self.ringed(
-                            tool(filter_tool_id("filter-default", &f.name), default_glyph, default_label, true)
-                                .on_click(cx.listener(move |this, _, _, cx| this.toggle_default_filter(&default_name, cx))),
-                            Stop::Filter(FilterTool::Default, f.name.clone()),
-                            RingAt::Edge,
-                            window,
-                            cx,
-                        ),
-                    )
-                    .child(
-                        self.ringed(
-                            tool(filter_tool_id("filter-up", &f.name), "arrow-up", words::search::move_up(&f.name), i > 0)
-                                .when(i > 0, |d| d.on_click(cx.listener(move |this, _, _, cx| this.move_filter(&up_name, -1, cx)))),
-                            Stop::Filter(FilterTool::Up, f.name.clone()),
-                            RingAt::Edge,
-                            window,
-                            cx,
-                        ),
-                    )
-                    .child(
-                        self.ringed(
-                            tool(filter_tool_id("filter-down", &f.name), "arrow-down", words::search::move_down(&f.name), i < last)
-                                .when(i < last, |d| d.on_click(cx.listener(move |this, _, _, cx| this.move_filter(&down_name, 1, cx)))),
-                            Stop::Filter(FilterTool::Down, f.name.clone()),
-                            RingAt::Edge,
-                            window,
-                            cx,
-                        ),
-                    )
-                    .child(
-                        self.ringed(
-                            tool(filter_tool_id("filter-edit", &f.name), "pencil-line", words::search::edit_named(&f.name), true)
-                                .on_click(cx.listener(move |this, _, window, cx| this.edit_filter(Some(edit_name.clone()), window, cx))),
-                            Stop::Filter(FilterTool::Edit, f.name.clone()),
-                            RingAt::Edge,
-                            window,
-                            cx,
-                        ),
-                    )
-                    .child(
-                        self.ringed(
-                            tool(filter_tool_id("filter-delete", &f.name), "trash", words::search::delete_named(&f.name), true)
-                                .on_click(cx.listener(move |this, _, window, cx| this.ask_delete_filter(name.clone(), window, cx))),
-                            Stop::Filter(FilterTool::Delete, f.name.clone()),
-                            RingAt::Edge,
-                            window,
-                            cx,
-                        ),
-                    )
-                    .into_any_element()
-            })
-            .collect();
-        let content =
-            div().flex().flex_col().gap_2().child(div().text_xs().text_color(p.text_muted).child(words::search::filters_about())).child(
-                if rows.is_empty() {
-                    div().py_2().text_xs().text_color(p.text_faint).child(words::search::no_filters()).into_any_element()
-                } else {
-                    div().flex().flex_col().children(rows).into_any_element()
-                },
-            );
-        let buttons = vec![
-            (
-                "add-filter",
-                push("add-filter", words::search::add(), false, true)
-                    .on_click(cx.listener(|this, _, window, cx| this.edit_filter(None, window, cx))),
-            ),
-            (
-                "close-filters",
-                push("close-filters", words::close(), false, true)
-                    .on_click(cx.listener(|this, _, window, cx| this.close_dialog(window, cx))),
-            ),
-        ];
-        (words::search_filter(), content, buttons)
+    /// Keeps `change` in the settings, handing them back to `dialog`. A filter renamed is followed, in every
+    /// tab, by the filter chosen and the way back and forth, and the results within it ask again for its new
+    /// query; one gone leaves them without it.
+    fn keep_filter_change(&mut self, change: &FilterChange, dialog: &Entity<FiltersDialog>, cx: &mut Context<Self>) {
+        let before = match change {
+            FilterChange::Edit { from, .. } => self.stored.settings().filter_query(from).map(str::to_owned),
+            _ => None,
+        };
+        self.update_settings(|s| change.apply(s), cx);
+        match change {
+            FilterChange::Edit { from, to } => {
+                if *from != to.name {
+                    self.rename_filter_in_tabs(from, Some(&to.name), cx);
+                }
+                if before.as_deref() != Some(to.query.as_str())
+                    && self.front.read(cx).state.search_filter.as_deref() == Some(to.name.as_str())
+                {
+                    self.front.update(cx, |front, _| front.state.reset_search());
+                }
+                self.changed(cx);
+            }
+            FilterChange::Delete(name) => {
+                self.rename_filter_in_tabs(name, None, cx);
+                self.changed(cx);
+            }
+            FilterChange::Add(_) | FilterChange::Move { .. } | FilterChange::ToggleDefault(_) => {}
+        }
+        let settings = self.stored.shared_settings();
+        dialog.update(cx, |dialog, cx| dialog.set_settings(settings, cx));
     }
 }
 
@@ -440,5 +185,49 @@ impl Colet {
             FilterCommand::Choose(name) => self.choose_filter(name, cx),
             FilterCommand::Edit => self.open_filters(window, cx),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // By name: the glob would bring gpui-kit's `test` over the standard one.
+    use super::FilterChange;
+    use crate::settings::{SavedSearch, SearchFilter, Settings};
+
+    fn filter(name: &str, query: &str) -> SearchFilter {
+        SearchFilter { name: name.into(), query: query.into() }
+    }
+
+    fn names(settings: &Settings) -> Vec<&str> {
+        settings.filters.iter().map(|f| f.name.as_str()).collect()
+    }
+
+    #[test]
+    fn a_filter_renamed_takes_what_named_it_along() {
+        let mut settings =
+            Settings { filters: vec![filter("画像", "ext:jpg")], default_filter: Some("画像".into()), ..Default::default() };
+        settings.saved_searches.push(SavedSearch { filter: Some("画像".into()), ..Default::default() });
+        FilterChange::Edit { from: "画像".into(), to: filter("写真", "ext:jpg;png") }.apply(&mut settings);
+        assert_eq!(settings.filters, [filter("写真", "ext:jpg;png")]);
+        assert_eq!(settings.default_filter.as_deref(), Some("写真"));
+        assert_eq!(settings.saved_searches[0].filter.as_deref(), Some("写真"));
+    }
+
+    #[test]
+    fn a_filter_deleted_takes_the_default_with_it_and_moving_past_an_end_does_nothing() {
+        let mut settings =
+            Settings { filters: vec![filter("a", "1"), filter("b", "2")], default_filter: Some("b".into()), ..Default::default() };
+        FilterChange::Move { name: "a".into(), by: -1 }.apply(&mut settings);
+        FilterChange::Move { name: "b".into(), by: 1 }.apply(&mut settings);
+        assert_eq!(names(&settings), ["a", "b"]);
+        FilterChange::Move { name: "a".into(), by: 1 }.apply(&mut settings);
+        assert_eq!(names(&settings), ["b", "a"]);
+        FilterChange::Delete("b".into()).apply(&mut settings);
+        assert_eq!(names(&settings), ["a"]);
+        assert_eq!(settings.default_filter, None);
+        FilterChange::ToggleDefault("a".into()).apply(&mut settings);
+        assert_eq!(settings.default_filter.as_deref(), Some("a"));
+        FilterChange::ToggleDefault("a".into()).apply(&mut settings);
+        assert_eq!(settings.default_filter, None);
     }
 }

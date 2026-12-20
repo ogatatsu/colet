@@ -7,7 +7,6 @@ use gpui_kit::*;
 use crate::words;
 use crate::{
     app::{Colet, TEXT},
-    dialogs::Dialog,
     menus::{Line, Popup, plain, shortcut_in},
 };
 
@@ -132,7 +131,7 @@ impl Colet {
     fn text_fields(&self, cx: &App) -> Vec<Entity<InputState>> {
         let mut fields = vec![self.search_field(cx), self.address.read(cx).field().clone()];
         fields.extend(self.front.read(cx).narrow_fields.values().map(|field| field.input.clone()));
-        fields.extend(self.overlays.dialog().into_iter().flat_map(Dialog::fields));
+        fields.extend(self.overlays.dialog().into_iter().flat_map(|dialog| dialog.fields(cx)));
         fields
     }
 

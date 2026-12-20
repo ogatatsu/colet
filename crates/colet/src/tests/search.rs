@@ -360,7 +360,9 @@ fn adds_edits_and_deletes_filters_with_what_names_them_following(cx: &mut TestAp
     let fake = Arc::new(Fake::default().with_results(vec![file(r"D:\cat.jpg")]));
     let ui = open(cx, fake.clone());
     let listing = |ui: &Ui, cx: &mut TestAppContext| {
-        ui.read(cx, |v| matches!(v.overlays.dialog(), Some(Dialog::Filters { edit: None, deleting: None })))
+        ui.read_app(cx, |v, app| {
+            matches!(v.overlays.dialog(), Some(Dialog::Filters(dialog)) if dialog.read(app).editing().is_none() && dialog.read(app).deleting().is_none())
+        })
     };
     ui.click(cx, "search-filter");
     ui.click(cx, "edit-filters");
@@ -404,8 +406,11 @@ fn adds_edits_and_deletes_filters_with_what_names_them_following(cx: &mut TestAp
     assert_eq!(names(&fake), ["動画", "写真"]);
     // Asked about first, with the saved searches that use it counted; gone, they go without it.
     ui.click(cx, filter_tool_id("filter-delete", "写真"));
-    assert_eq!(ui.read(cx, |v| v.filter_users("写真")), 1);
-    assert!(ui.read(cx, |v| matches!(v.overlays.dialog(), Some(Dialog::Filters { deleting: Some(name), .. }) if name == "写真")));
+    assert_eq!(ui.read(cx, |v| v.stored.settings().filter_users("写真")), 1);
+    assert!(ui.read_app(
+        cx,
+        |v, app| matches!(v.overlays.dialog(), Some(Dialog::Filters(dialog)) if dialog.read(app).deleting() == Some("写真"))
+    ));
     ui.click(cx, "delete-filter");
     assert_eq!(names(&fake), ["動画"]);
     assert_eq!(fake.settings.lock().unwrap().tabs[0].filter, None);

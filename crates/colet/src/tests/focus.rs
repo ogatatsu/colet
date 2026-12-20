@@ -51,7 +51,7 @@ fn a_dialog_opened_from_a_menu_gives_the_keys_back_to_where_the_menu_opened(cx: 
     ui.press(cx, "ctrl-f");
     ui.press(cx, "ctrl-shift-f");
     ui.click(cx, "edit-filters");
-    assert!(ui.read(cx, |v| matches!(v.overlays.dialog(), Some(Dialog::Filters { .. }))));
+    assert!(ui.read(cx, |v| matches!(v.overlays.dialog(), Some(Dialog::Filters(_)))));
     ui.click(cx, "close-filters");
     assert!(ui.read(cx, |v| !v.overlays.has_dialog()));
     assert!(ui.search_field_focused(cx));

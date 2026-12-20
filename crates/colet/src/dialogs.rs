@@ -17,7 +17,7 @@ use gpui_kit::*;
 use crate::{
     app::Colet,
     metrics::{self, Scale, scaled},
-    search_filters::FilterEdit,
+    search_filters::{FiltersDialog, FiltersLook},
     settings::{Favorite, SavedSearch},
     stops::Stop,
     theme::{ActivePalette, Palette},
@@ -34,9 +34,8 @@ pub enum Dialog {
     EditSearch(SearchEdit),
     /// A favorite's name and narrowing, found by those it had as the dialog opened; its folder stays.
     EditFavorite { original: Favorite, name: Entity<InputState>, narrow: Entity<InputState> },
-    /// The search filters, to add to, put in order, edit or delete: one at a time, in `edit`, or the one
-    /// asked about before it goes.
-    Filters { edit: Option<FilterEdit>, deleting: Option<String> },
+    /// The search filters, to add to, put in order, edit or delete: a dialog of their own.
+    Filters(Entity<FiltersDialog>),
     /// The theme, the display, and what shows.
     Preferences,
     /// The keys, listed.
@@ -58,13 +57,13 @@ pub struct SearchEdit {
 
 impl Dialog {
     /// Its text fields, in their order.
-    pub fn fields(&self) -> Vec<Entity<InputState>> {
+    pub fn fields(&self, cx: &App) -> Vec<Entity<InputState>> {
         match self {
             Dialog::Name { input, .. } => vec![input.clone()],
             Dialog::EditSearch(SearchEdit { name, query, narrow, .. }) => vec![name.clone(), query.clone(), narrow.clone()],
             Dialog::EditFavorite { name, narrow, .. } => vec![name.clone(), narrow.clone()],
-            Dialog::Filters { edit: Some(edit), .. } => vec![edit.name.clone(), edit.query.clone()],
-            Dialog::Filters { .. } | Dialog::Preferences | Dialog::Shortcuts | Dialog::Open { .. } => Vec::new(),
+            Dialog::Filters(dialog) => dialog.read(cx).fields(),
+            Dialog::Preferences | Dialog::Shortcuts | Dialog::Open { .. } => Vec::new(),
         }
     }
 }
@@ -227,6 +226,16 @@ impl Colet {
         self.overlays.forget_dialog_listeners();
     }
 
+    /// Esc: a dialog of pages steps back to its first, and on it, as any other dialog does, closes.
+    pub fn escape_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(Dialog::Filters(dialog)) = self.overlays.dialog()
+            && dialog.clone().update(cx, |dialog, cx| dialog.step_back(window, cx))
+        {
+            return;
+        }
+        self.close_dialog(window, cx);
+    }
+
     /// Makes `dialog` the one open, in place of any before it; the window's dialog follows once this update
     /// is done.
     pub(crate) fn show_dialog(&mut self, dialog: Dialog, cx: &mut Context<Self>) {
@@ -271,9 +280,10 @@ impl Colet {
             Dialog::Name { request, input, checking, .. } => self.name_dialog(request, input, checking.is_some(), window, cx),
             Dialog::EditFavorite { original, name, narrow } => self.favorite_dialog(original, name, narrow, window, cx),
             Dialog::EditSearch(edit) => self.search_dialog(edit, window, cx),
-            Dialog::Filters { edit: Some(edit), .. } => self.filter_edit_dialog(edit, window, cx),
-            Dialog::Filters { deleting: Some(name), .. } => self.filter_delete_dialog(name, cx),
-            Dialog::Filters { .. } => self.filters_dialog(window, cx),
+            Dialog::Filters(dialog) => {
+                let look = FiltersLook { text_menu: self.text_menu().map(|menu| menu.input.clone()) };
+                dialog.update(cx, |dialog, cx| dialog.parts(&look, window, cx))
+            }
             Dialog::Preferences => self.preferences_dialog(window, cx),
             Dialog::Shortcuts => self.shortcuts_dialog(cx),
             Dialog::Open { paths } => {
