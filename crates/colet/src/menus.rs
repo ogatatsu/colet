@@ -125,18 +125,32 @@ pub(crate) fn shortcut_in(context: &'static str, action: Box<dyn Action>) -> Opt
 
 /// The key bound to `action` in `context`, or bound everywhere, written as Windows writes keys
 /// ("Ctrl+Shift+C"); none while no key is. The first bound is the action's own: one bound after it does
-/// the same besides, as Shift+Delete does a text field's Delete. The context tells it from the same action
-/// bound elsewhere, as Backspace is bound to Delete in a time field.
+/// the same besides. So are the older keys Windows still has for a text field's edits (Shift+Delete for
+/// Cut, Ctrl+Insert for Copy, Shift+Insert for Paste), wherever GPUI Base binds them: Windows's own menus
+/// show Ctrl+X for Cut, and so does this. The context tells it from the same action bound elsewhere, as
+/// Backspace is bound to Delete in a time field.
 fn key_text(action: &dyn Action, context: &str, cx: &App) -> Option<SharedString> {
     let context = KeyContext::parse(context).ok()?;
     let keymap = cx.key_bindings();
     let keymap = keymap.borrow();
-    let binding = keymap
+    let bound: Vec<_> = keymap
         .bindings_for_action(action)
-        .find(|binding| binding.predicate().is_none_or(|predicate| predicate.eval(std::slice::from_ref(&context))))?;
-    let stroke = binding.keystrokes().first()?;
+        .filter(|binding| binding.predicate().is_none_or(|predicate| predicate.eval(std::slice::from_ref(&context))))
+        .filter_map(|binding| binding.keystrokes().first())
+        .collect();
+    let stroke = bound.iter().find(|stroke| !is_older_edit_key(stroke)).or(bound.first())?;
     let stroke = Keystroke { modifiers: *stroke.modifiers(), key: stroke.key().into(), key_char: None };
     Some(Kbd::format(&stroke).into())
+}
+
+/// Whether `stroke` is Shift+Delete, Ctrl+Insert or Shift+Insert, the older keys for Cut, Copy and Paste.
+fn is_older_edit_key(stroke: &KeybindingKeystroke) -> bool {
+    let only = |modifiers: Modifiers| *stroke.modifiers() == modifiers;
+    match stroke.key() {
+        "delete" => only(Modifiers::shift()),
+        "insert" => only(Modifiers::shift()) || only(Modifiers::control()),
+        _ => false,
+    }
 }
 
 /// A line with a glyph, the action whose key does the same, and why it is off, if it is.

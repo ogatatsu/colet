@@ -28,6 +28,9 @@ use crate::{
 /// The history's panel: its width, and the height it grows to before it scrolls.
 const PANEL_WIDTH: f32 = 440.;
 const PANEL_MAX_HEIGHT: f32 = 520.;
+/// The room the notices need above the panel to stand there rather than over it: about a notice of one
+/// line. With less, they are left where they stand, over it.
+const NOTICE_ROOM: f32 = 80.;
 /// Above and below each item listed under a step.
 const ITEM_PADDING_Y: f32 = 3.;
 /// Either side of the count of problems on the history's button.
@@ -277,6 +280,7 @@ impl Render for HistoryPanel {
             .shadow_lg()
             .occlude()
             .on_mouse_down_out(cx.listener(|_, _, _, cx| cx.emit(HistoryEvent::Dismiss)))
+            .child(canvas(lift_notices_over, |_, _, _, _| {}).absolute().size_full())
             .child(
                 div()
                     .px_3()
@@ -297,6 +301,22 @@ impl Render for HistoryPanel {
             } else {
                 div().id("history-list").flex_1().overflow_y_scroll().children(entries).into_any_element()
             })
+    }
+}
+
+/// Has the notices stand above `panel`, the history as it is laid out, with the room between them that
+/// they keep from the status bar, where the window leaves them [`NOTICE_ROOM`] there; or else where they
+/// stand when it is closed. Laid out, the panel is being drawn already: they move once this frame is, and only
+/// when where it stands changed.
+fn lift_notices_over(panel: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
+    let scale = metrics::Scale::of(window);
+    let lifted =
+        (panel.top() >= scale.px(NOTICE_ROOM)).then(|| window.viewport_size().height - panel.top() + scale.px(metrics::NOTICE_MARGIN));
+    if crate::theme::notices_bottom(lifted, cx) != crate::theme::notices_bottom_now(cx) {
+        window.defer(cx, move |window, cx| {
+            crate::theme::lift_notices(lifted, cx);
+            window.refresh();
+        });
     }
 }
 
@@ -374,6 +394,8 @@ impl Colet {
             self.operations.update(cx, |operations, cx| operations.mark_history_seen(cx));
         } else {
             self.history.update(cx, |history, _| history.closed());
+            // Back over the status bar, where the history had lifted them clear of it.
+            crate::theme::lift_notices(None, cx);
         }
         if !open && was_open {
             self.restore_keys(window, cx);

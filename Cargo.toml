@@ -11,9 +11,12 @@ publish = false
 # Built on GPUI Fast rather than upstream GPUI; imports stay `gpui_kit::*` either way.
 # Default features off, so upstream GPUI (`gpui-pre`), X11 and wasm's Web Worker threads stay out of the build.
 # Upstream GPUI's build script was what put the Windows manifest in the exe; Colet's own build script does now.
-gpui-kit = { version = "=0.13.0", default-features = false, features = ["gpui-fast", "component", "assets"] }
-# Kept on the version gpui's Windows backend uses, so Colet shares its copy
-# (gpui-base and gpui-component still pull in an older windows of their own).
+gpui-kit = { version = "=1.1.0", default-features = false, features = ["gpui-fast", "component", "assets"] }
+# Only to say the exe brings its own manifest: since 0.1.24 GPUI Fast's Windows backend embeds one too,
+# and two don't link. The version is the one gpui-kit's GPUI Fast is on.
+gpui-fast-platform = { version = "=0.1.24", default-features = false, features = ["windows-manifest-provided-by-host"] }
+# Kept on the version gpui's Windows backend uses, so Colet shares its copy (as gpui-base and
+# gpui-component do now).
 windows = "0.62"
 windows-core = "0.62"
 
@@ -23,10 +26,12 @@ windows-core = "0.62"
 # - a press whose release another program took is released, far outside the window and with
 #   `click_count` 0 (`handle_capture_changed_msg`);
 # - the frame outside the client area is hit-tested by the system without asking for window controls
-#   (`in_client_area`), and a left press on a resize border never reaches GPUI (`is_resize_border`).
+#   (`in_client_area`; where it meets the top, by the theme as upstream's band below it is since
+#   0.1.24), and a left press on a resize border never reaches GPUI (`is_resize_border`).
 # Ported from Arke's patches to the same backend (github.com/Koimsurai/Arke,
 # third_party/gpui-pre-windows, Apache-2.0 like the backend). The pointer leaving the window clearing
-# what it hovered was a patch here too, until 0.1.22 did it upstream (`fast/pointer_exit.rs`). On moving gpui-kit to a release with
+# what it hovered was a patch here too, until 0.1.22 did it upstream (`fast/pointer_exit.rs`); 0.1.24
+# still does none of the others. On moving gpui-kit to a release with
 # another gpui-fast-windows, copy that version in afresh and carry the patches over, or cargo warns the
 # patch went unused and drops it. The backend's own tests don't build here (a GPUI Fast fixture is missing).
 [patch.crates-io]

@@ -181,8 +181,9 @@ impl KeyMenuAnchor {
 /// The room between a button and the menu dropped from it.
 pub(crate) const MENU_GAP: f32 = 4.;
 
-/// The history lies over the notices, which gpui-kit draws over its dialogs, and under the menus, a menu
-/// opened from an item in it among them.
+/// The history lies under the menus, a menu opened from an item in it among them. gpui-kit draws the
+/// notices over everything, so they are lifted clear of it while it is open (see
+/// [`lift_notices`](crate::theme::lift_notices)).
 const HISTORY_PRIORITY: usize = gpui_kit::base::POPUP_PRIORITY - 1;
 
 /// Which side of its button a menu dropped from it lines up with.
@@ -221,7 +222,7 @@ pub fn keep_focus<E: InteractiveElement>(el: E) -> E {
 /// vowel mark (ー) upright, as Japanese set vertically has it, where the font has such a form. For the
 /// strips' names, which are set a letter to a line.
 pub(crate) fn written_down() -> FontFeatures {
-    FontFeatures(std::sync::Arc::new(vec![("vert".into(), 1)]))
+    FontFeatures::new([(FontFeatureTag::expect_valid(*b"vert"), 1)])
 }
 
 pub(crate) fn icon(name: &'static str, size: f32, color: Hsla) -> Svg {

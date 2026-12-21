@@ -4,7 +4,7 @@ use std::{rc::Rc, sync::LazyLock, time::Duration};
 
 use gpui_kit::base::input::{CursorBlink, InputEditorStyle, InputState};
 use gpui_kit::component::{ThemeConfig, ThemeConfigColors, ThemeMode};
-use gpui_kit::{App, Entity, Hsla, Rgba, Window, WindowAppearance, hsla, rgb, white};
+use gpui_kit::{App, Entity, Hsla, Pixels, Rgba, Window, WindowAppearance, hsla, rgb, white};
 
 use crate::settings::Theme;
 
@@ -284,11 +284,35 @@ pub fn set_zoom(zoom: u16, cx: &mut App) {
     let scale = f32::from(zoom) / 100.;
     gpui_kit::component::Theme::update(cx, |kit| {
         kit.font_size = gpui_kit::px(crate::metrics::BASE * scale);
-        // Clear of the status bar, by the history the notices tell of.
-        let margin = crate::metrics::NOTICE_MARGIN;
-        kit.notification.margins.bottom = gpui_kit::px((crate::metrics::STATUS_BAR_HEIGHT + margin) * scale);
-        kit.notification.margins.right = gpui_kit::px(margin * scale);
+        kit.notification.margins.bottom = notices_over_status_bar(scale);
+        kit.notification.margins.right = gpui_kit::px(crate::metrics::NOTICE_MARGIN * scale);
     });
+}
+
+/// How far over the window's bottom edge the notices stand at `scale`: clear of the status bar, by the
+/// history they tell of.
+fn notices_over_status_bar(scale: f32) -> Pixels {
+    gpui_kit::px((crate::metrics::STATUS_BAR_HEIGHT + crate::metrics::NOTICE_MARGIN) * scale)
+}
+
+/// Has the notices stand `bottom` over the window's bottom edge, clear of the history open there, as
+/// [`HistoryPanel`](crate::history::HistoryPanel) measures it: gpui-kit draws the notices over everything,
+/// and they would cover it. `None` sets them back over the status bar, at the zoom the theme is drawn at.
+/// A notice already up moves with them.
+pub fn lift_notices(bottom: Option<Pixels>, cx: &mut App) {
+    let bottom = notices_bottom(bottom, cx);
+    gpui_kit::component::Theme::update(cx, |kit| kit.notification.margins.bottom = bottom);
+}
+
+/// How far over the window's bottom edge [`lift_notices`] has the notices stand for `bottom`.
+pub fn notices_bottom(bottom: Option<Pixels>, cx: &App) -> Pixels {
+    let scale = gpui_kit::component::Theme::global(cx).font_size / gpui_kit::px(crate::metrics::BASE);
+    bottom.unwrap_or_else(|| notices_over_status_bar(scale))
+}
+
+/// How far over the window's bottom edge the notices stand now.
+pub fn notices_bottom_now(cx: &App) -> Pixels {
+    gpui_kit::component::Theme::global(cx).notification.margins.bottom
 }
 
 /// Has the component library draw in the colors `theme` gives the window.

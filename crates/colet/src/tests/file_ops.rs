@@ -415,6 +415,24 @@ fn clears_the_operations_over_from_the_history(cx: &mut TestAppContext) {
     assert!(ui.act(cx, |window, _| window.try_find("clear-history").is_none()));
 }
 
+/// gpui-kit draws the notices over everything; while the history is open they stand above it rather
+/// than over it, and go back over the status bar as it closes.
+#[gpui_kit::test]
+fn lifts_the_notices_clear_of_the_open_history(cx: &mut TestAppContext) {
+    let (_, ui) = in_work(cx);
+    ui.press(cx, "ctrl-c");
+    ui.press(cx, "ctrl-v");
+    let toast = ui.read(cx, |v| v.notices.last()) as usize;
+    let bottom = |ui: &Ui, cx: &mut TestAppContext| ui.act(cx, |window, _| window.find(("toast", toast)).bounds().bottom());
+    let over_status_bar = bottom(&ui, cx);
+    ui.click(cx, "history-button");
+    let panel_top = ui.act(cx, |window, _| window.find("clear-history").bounds().top());
+    assert!(bottom(&ui, cx) < panel_top, "{:?} under {panel_top:?}", bottom(&ui, cx));
+    ui.press(cx, "escape");
+    assert!(ui.read(cx, |v| !v.overlays.is_history_open()));
+    assert_eq!(bottom(&ui, cx), over_status_bar);
+}
+
 #[gpui_kit::test]
 fn never_sends_a_drive_at_home_to_the_bin(cx: &mut TestAppContext) {
     let fake = Arc::new(Fake { roots: vec![Entry::folder(r"D:\", "D:")], ..Fake::default().with_folders(&[(r"D:\", vec![])]) });

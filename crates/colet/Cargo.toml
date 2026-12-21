@@ -10,6 +10,7 @@ colet-state = { path = "../colet-state" }
 # Already in the tree through gpui: wakes the window to take in what changed off it.
 async-channel = "2"
 gpui-kit.workspace = true
+gpui-fast-platform.workspace = true
 image = { version = "0.25", default-features = false }
 raw-window-handle = "0.6"
 serde = { version = "1", features = ["derive"] }

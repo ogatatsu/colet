@@ -667,8 +667,8 @@ fn shows_the_keys_bound_to_the_file_menus_lines(cx: &mut TestAppContext) {
     );
 }
 
-/// A text field's menu shows the field's own keys, as GPUI Base binds them: Delete, not the Shift+Delete
-/// bound after it to the same.
+/// A text field's menu shows the field's own keys, as GPUI Base binds them, and as Windows's menus show
+/// them: Ctrl+X, not the Shift+Delete bound before it to the same.
 #[gpui_kit::test]
 fn shows_a_fields_own_keys_in_its_menu(cx: &mut TestAppContext) {
     let ui = open(cx, Arc::new(Fake::default().with_results(vec![])));
