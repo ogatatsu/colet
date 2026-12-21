@@ -457,6 +457,7 @@ impl Colet {
         }
         // The library draws in the theme kept before anything takes its colors from it.
         crate::theme::apply(window, this.stored.settings().theme, cx);
+        this.follow_motion(cx);
         cx.palette().style_input(&this.search_field(cx), cx);
         let address = this.address.read(cx).field().clone();
         cx.palette().style_input(&address, cx);
@@ -471,8 +472,10 @@ impl Colet {
         this._subscriptions.push(cx.on_focus_out(&address, window, |this, _, window, cx| this.follow_address(window, cx)));
         // Nor is it told of the keys leaving it in the click that brings the window back to the front. That click
         // lands before the next frame, so the keys are looked at again once it is drawn.
-        this._subscriptions.push(cx.observe_window_activation(window, |_, window, cx| {
+        this._subscriptions.push(cx.observe_window_activation(window, |this, window, cx| {
             if window.is_window_active() {
+                // Windows' animations turned on or off in its Settings, which the window comes back from.
+                this.follow_motion(cx);
                 cx.on_next_frame(window, |this, window, cx| {
                     if window.is_window_active() {
                         this.follow_address(window, cx);
@@ -527,9 +530,17 @@ impl Colet {
         }
     }
 
+    /// Keeps still what would slide or fade while Windows has its animations off, as read now: the columns'
+    /// slide, and the library's own spinners, dialogs and notices.
+    pub(crate) fn follow_motion(&self, cx: &mut App) {
+        cx.set_reduce_motion(!self.backend.windows_animates());
+    }
+
     /// Takes the colors the theme now gives, in the fields too, the dialog's among them.
     pub fn apply_theme(&mut self, window: &Window, cx: &mut Context<Self>) {
         crate::theme::apply(window, self.stored.settings().theme, cx);
+        // Read again with the theme, as the caret's blinking is, so a change made in Windows is taken up.
+        self.follow_motion(cx);
         let mut inputs = vec![self.search_field(cx), self.address.read(cx).field().clone()];
         inputs.extend(self.front.read(cx).narrow_fields.values().map(|field| field.input.clone()));
         inputs.extend(self.overlays.dialog().into_iter().flat_map(|dialog| dialog.fields(cx)));

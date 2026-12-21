@@ -125,3 +125,23 @@ fn a_frame_drawn_at_rest_asks_for_no_other(cx: &mut TestAppContext) {
     assert_eq!(asked(&ui, cx), 0);
     assert_eq!(asked(&ui, cx), 0);
 }
+
+#[gpui_kit::test]
+fn keeps_still_while_windows_has_its_animations_off_and_follows_it_turning_them_on_while_away(cx: &mut TestAppContext) {
+    let ui = open(cx, Arc::new(Fake::default()));
+    assert!(cx.read(|cx| cx.reduce_motion()));
+    // Turned on in Windows' Settings: read again as the window comes back to the front, not before.
+    ui.fake.animates.store(true, Ordering::Relaxed);
+    gpui_kit::VisualTestContext::from_window(ui.window, cx).deactivate_window();
+    ui.act(cx, |_, _| ());
+    assert!(cx.read(|cx| cx.reduce_motion()));
+    ui.act(cx, |window, _| window.activate_window());
+    settle(cx);
+    assert!(!cx.read(|cx| cx.reduce_motion()));
+}
+
+#[gpui_kit::test]
+fn moves_from_the_start_while_windows_has_its_animations_on(cx: &mut TestAppContext) {
+    let _ui = open(cx, Arc::new(Fake { animates: AtomicBool::new(true), ..Fake::default() }));
+    assert!(!cx.read(|cx| cx.reduce_motion()));
+}

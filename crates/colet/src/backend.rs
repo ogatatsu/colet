@@ -136,6 +136,9 @@ pub trait Shell: Send + Sync + 'static {
     /// elsewhere.
     fn windows_speaks(&self) -> Spoken;
 
+    /// Whether Windows has its animations on; off, Colet keeps still what would slide or fade.
+    fn windows_animates(&self) -> bool;
+
     /// Opens a file in the app Windows associates with it.
     fn open(&self, path: &Path, owner: Owner) -> windows_core::Result<()>;
 
@@ -330,6 +333,10 @@ impl FileOperations for Live {
 impl Shell for Live {
     fn windows_speaks(&self) -> Spoken {
         if colet_core::language::windows_is_japanese() { Spoken::Japanese } else { Spoken::English }
+    }
+
+    fn windows_animates(&self) -> bool {
+        colet_core::motion::windows_animates()
     }
 
     fn open(&self, path: &Path, owner: Owner) -> windows_core::Result<()> {

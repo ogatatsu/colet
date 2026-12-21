@@ -136,6 +136,8 @@ struct Fake {
     asked_changed: AtomicUsize,
     /// Windows shows itself in English, while set, and in Japanese otherwise.
     english_windows: AtomicBool,
+    /// Windows animates, while set. Off at first, so what opens shows at once, where a press finds it.
+    animates: AtomicBool,
 }
 
 impl Fake {
@@ -399,6 +401,10 @@ impl Shell for Fake {
         if self.english_windows.load(Ordering::Relaxed) { Spoken::English } else { Spoken::Japanese }
     }
 
+    fn windows_animates(&self) -> bool {
+        self.animates.load(Ordering::Relaxed)
+    }
+
     fn open(&self, path: &Path, _: Owner) -> windows_core::Result<()> {
         if self.unopenable.lock().unwrap().iter().any(|p| Path::new(p) == path) {
             return Err(windows_core::Error::from_hresult(windows::Win32::Foundation::ERROR_NO_ASSOCIATION.to_hresult()));
@@ -530,16 +536,17 @@ impl std::ops::Deref for Seen<'_> {
 struct Ui {
     window: AnyWindowHandle,
     view: Entity<Colet>,
+    /// What the window takes its listings and Windows' settings from.
+    fake: Arc<Fake>,
 }
 
 fn open(cx: &mut TestAppContext, fake: Arc<Fake>) -> Ui {
     cx.update(|cx| {
         gpui_kit::init(cx);
         crate::theme::init(cx);
-        // What opens shows at once, where a press finds it, as with Windows' animations off.
-        cx.set_reduce_motion(true);
         crate::app::bind_keys(cx);
     });
+    let backend = fake.clone();
     let opening = cx.update(|cx| {
         gpui_kit::open_window(
             WindowOptions {
@@ -548,8 +555,8 @@ fn open(cx: &mut TestAppContext, fake: Arc<Fake>) -> Ui {
             },
             cx,
             |window, cx| {
-                let (settings, sorts) = (fake.load_settings(), fake.load_sorts());
-                cx.new(|cx| Colet::new(fake, settings, sorts, window, cx))
+                let (settings, sorts) = (backend.load_settings(), backend.load_sorts());
+                cx.new(|cx| Colet::new(backend, settings, sorts, window, cx))
             },
         )
     });
@@ -558,13 +565,17 @@ fn open(cx: &mut TestAppContext, fake: Arc<Fake>) -> Ui {
     // In front, as a window just opened is: the focus listeners only hear of the keys in an active window.
     cx.update_window(window, |_, window, _| window.activate_window()).unwrap();
     settle(cx);
-    Ui { window, view }
+    Ui { window, view, fake }
 }
 
-/// Lets home's pane and the columns slide, as with Windows' animations on, for a test that watches them
-/// under way: opened, they stand where they are to be at once, wherever a press finds them.
-fn allow_motion(cx: &mut TestAppContext) {
-    cx.update(|cx| cx.set_reduce_motion(false));
+impl Ui {
+    /// Lets home's pane and the columns slide, Windows' animations turned on, for a test that watches them
+    /// under way: opened, with the fake's animations off, they stand where they are to be at once, wherever
+    /// a press finds them.
+    fn allow_motion(&self, cx: &mut TestAppContext) {
+        self.fake.animates.store(true, Ordering::Relaxed);
+        self.view.update(cx, |this, cx| this.follow_motion(cx));
+    }
 }
 
 /// Lets the timers that wait on typing, listings and changes run out, and draws.
