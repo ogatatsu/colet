@@ -25,6 +25,11 @@ windows = { workspace = true, features = [
 ] }
 windows-core.workspace = true
 
+[features]
+# gpui-kit's driver, to drive the running window and screenshot it (see SPEC.md, テスト). It starts only in
+# a debug build with GPUI_KIT_DRIVER set; nothing else changes with it.
+driver = ["gpui-kit/driver"]
+
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }
 tempfile = "3"

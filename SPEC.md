@@ -202,6 +202,8 @@ Colet は、Everything で検索し、フォルダーをカラムでたどる Wi
 - キー操作・フォーカス・クリック・レイアウトは、`gpui_kit::test` を使った画面のテスト（`tests/`）で確かめる。データは `Backend` トレイトを通して取るので、画面のテストは偽のデータ（`tests::Fake`）で動く。`Backend` は役割ごとのトレイト（`SearchEngine`・`Disk`・`Storage`・`FileOperations`・`Shell`）を束ねたもので、読み込み（`Loading`）・アドレス欄・操作履歴は使う役割のトレイトだけを受け取る
 - Everything を使うテストは、ロックをかけて1つずつ動かす
 - 不具合を直すときは、再現できるなら先にテストを書く
+- 動いている Colet の見た目は、gpui-kit のドライバーで確かめる。`driver` 機能を付けた debug ビルドを、環境変数 `GPUI_KIT_DRIVER` を `stdin`（標準入力から1行ずつ命令を読む）か `socket:<名前>`（名前付きパイプ `\\.\pipe\<名前>`）にして起動する（例：`$env:GPUI_KIT_DRIVER = "stdin"; cargo run -p colet --features driver`）。`click id:history-button`、`key escape`、`screenshot <パス>`、`quit` などの命令で、要素の ID かラベルを指して操作し、画面を撮る。ドライバーは release ビルドでは動かない
+- ドライバーが送るのは GPUI のイベントで、Windows のメッセージではない。ウィンドウのアクティブ化、他のプログラムに奪われた押下、枠の当たり判定（`vendor/gpui-fast-windows` のパッチ）は、ドライバーでは確かめられず、手で確かめる。debug ビルドなので、設定は `%APPDATA%\Colet-debug` のものを読み書きし、debug の Colet がすでに動いていれば、ドライバーで起動したほうはすぐに終了する
 
 ## ビルドのメモ
 
