@@ -326,3 +326,30 @@ fn a_choice_picked_with_the_mouse_leaves_the_keys_in_a_field(cx: &mut TestAppCon
     ui.click(cx, descending);
     assert!(in_name(&ui, cx));
 }
+
+#[gpui_kit::test]
+fn a_press_right_after_a_dialog_closes_finds_what_is_under_it(cx: &mut TestAppContext) {
+    let (_, ui) = in_work(cx);
+    // With Windows' animations on, a dialog would take a moment to fade out.
+    ui.allow_motion(cx);
+    ui.click(cx, row(r"D:\work\b.txt"));
+    let close_and_click = |cx: &mut TestAppContext, id: ElementId| {
+        ui.click(cx, "preferences");
+        ui.act(cx, |window, cx| window.press("escape", cx));
+        ui.act(cx, |_, _| ());
+        ui.act(cx, |window, cx| window.click(id, cx));
+    };
+    // A button leaves the keys where the dialog gave them back, and so does what it opened as it closes.
+    close_and_click(cx, "history-button".into());
+    assert!(ui.read(cx, |v| v.overlays.is_history_open()));
+    assert!(ui.columns_focused(cx));
+    settle(cx);
+    assert!(ui.columns_focused(cx));
+    ui.press(cx, "escape");
+    assert!(ui.columns_focused(cx));
+    // A field takes them, and keeps them.
+    close_and_click(cx, "search-box".into());
+    assert!(ui.search_field_focused(cx));
+    settle(cx);
+    assert!(ui.search_field_focused(cx));
+}

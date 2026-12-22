@@ -8,7 +8,7 @@ use gpui_kit::base::input::{Input, InputEvent, InputState};
 use gpui_kit::component::{
     Disableable, Selectable, WindowExt,
     button::{Button, ButtonVariants},
-    dialog::Dialog as DialogFrame,
+    dialog::{Dialog as DialogFrame, DialogEntrance},
 };
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -378,7 +378,10 @@ impl Colet {
     /// when the window is too low. Esc steps back as [`Colet::escape_dialog`] does; the dialog closes only as
     /// [`Overlays::dialog`](crate::overlays::Overlays::dialog) goes.
     pub fn dialog_frame(&mut self, dialog: DialogFrame, window: &mut Window, cx: &mut Context<Self>) -> DialogFrame {
-        let Some((title, content, buttons)) = self.dialog_parts(window, cx) else { return dialog };
+        // Closed, it is gone at once. Fading out it would lie over the whole window with nothing in it, and
+        // take the keys from a press meant for what is under it; the library then sends them on to the next
+        // button, whichever it is.
+        let Some((title, content, buttons)) = self.dialog_parts(window, cx) else { return dialog.entrance(DialogEntrance::None) };
         // Each ringed round as the fields are, Tab reaching it through a stop of its id; the rings lie over
         // the gaps between them.
         let buttons: Vec<Div> =
