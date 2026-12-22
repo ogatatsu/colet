@@ -88,6 +88,6 @@ impl Colet {
                 push("confirm-open", words::open(), true, true).on_click(cx.listener(|this, _, window, cx| this.confirm_open(window, cx))),
             ),
         ];
-        (words::open(), content, buttons)
+        (words::open().into(), content, buttons)
     }
 }

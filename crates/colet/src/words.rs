@@ -557,10 +557,6 @@ pub mod search {
         said("フィルターを編集…", "Edit filters…")
     }
 
-    pub fn delete_filter() -> &'static str {
-        said("フィルターを削除", "Delete filter")
-    }
-
     pub fn filter_name_placeholder() -> &'static str {
         said("画像", "Pictures")
     }
@@ -607,9 +603,13 @@ pub mod search {
 
     pub fn ask_delete_filter(name: impl Display) -> String {
         match spoken() {
-            Japanese => format!("「{name}」を削除しますか？"),
-            English => format!("Delete “{name}”?"),
+            Japanese => format!("フィルター「{name}」を削除しますか？"),
+            English => format!("Delete the filter “{name}”?"),
         }
+    }
+
+    pub fn delete_for_good() -> &'static str {
+        said("この操作は元に戻せません。", "This cannot be undone.")
     }
 
     /// The saved searches that use the filter about to be deleted.
@@ -621,6 +621,16 @@ pub mod search {
         }
     }
 
+    /// The button in a filter's row that makes it the default, named in full by [`make_default`].
+    pub fn make_default_short() -> &'static str {
+        said("既定にする", "Make default")
+    }
+
+    /// The same button of the default filter, named in full by [`undefault`].
+    pub fn undefault_short() -> &'static str {
+        said("既定を解除", "Clear default")
+    }
+
     pub fn make_default(name: impl Display) -> String {
         match spoken() {
             Japanese => format!("「{name}」を既定にする"),
@@ -630,8 +640,8 @@ pub mod search {
 
     pub fn undefault(name: impl Display) -> String {
         match spoken() {
-            Japanese => format!("「{name}」を既定から外す"),
-            English => format!("Stop making “{name}” the default"),
+            Japanese => format!("「{name}」の既定を解除"),
+            English => format!("Clear “{name}” as the default"),
         }
     }
 
@@ -1860,7 +1870,7 @@ mod tests {
     fn ends_a_sentence_once_and_never_doubles_it() {
         assert_eq!(sentence("クリップボードに書き込めません"), "クリップボードに書き込めません。");
         assert_eq!(sentence("アクセスが拒否されました。\r\n"), "アクセスが拒否されました。");
-        assert_eq!(sentence(search::ask_delete_filter("画像")), "「画像」を削除しますか？");
+        assert_eq!(sentence(search::ask_delete_filter("画像")), "フィルター「画像」を削除しますか？");
         assert_eq!(
             sentence(address::not_a_path("x")),
             "「x」は開けません。ドライブ（C:\\…）かサーバー（\\\\server）から始まるパスを入力してください。"

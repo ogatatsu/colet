@@ -91,7 +91,7 @@ pub(crate) type Buttons = Vec<(&'static str, Button)>;
 
 /// A dialog as its feature draws it: its title, what lies between the title and the buttons, and the
 /// buttons.
-pub(crate) type DialogParts = (&'static str, Div, Buttons);
+pub(crate) type DialogParts = (SharedString, Div, Buttons);
 
 /// What a dialog of its own, an entity a feature owns, tells Colet. `C` is the change it asks of what Colet
 /// keeps, as the settings.
@@ -397,7 +397,7 @@ impl Colet {
                 cx.propagate();
                 false
             })
-            .title(div().text_base().font_weight(FontWeight::SEMIBOLD).child(title))
+            .title(div().text_base().font_weight(FontWeight::SEMIBOLD).child(title.clone()))
             .child(
                 div()
                     .id("dialog-content")

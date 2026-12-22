@@ -129,7 +129,7 @@ impl PreferencesDialog {
             "close-preferences",
             push("close-preferences", words::close(), false, true).on_click(cx.listener(|_, _, _, cx| cx.emit(DialogEvent::Close))),
         )];
-        (words::settings(), content, buttons)
+        (words::settings().into(), content, buttons)
     }
 }
 

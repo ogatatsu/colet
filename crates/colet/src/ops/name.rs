@@ -236,6 +236,6 @@ impl NameDialog {
                     .on_click(cx.listener(|this, _, window, cx| this.submit(window, cx))),
             ),
         ];
-        (if matches!(kind, Kind::NewFolder) { words::new_folder() } else { words::rename() }, content, buttons)
+        (if matches!(kind, Kind::NewFolder) { words::new_folder() } else { words::rename() }.into(), content, buttons)
     }
 }

@@ -207,20 +207,21 @@ impl FiltersDialog {
                     .on_click(cx.listener(|this, _, window, cx| this.submit(window, cx))),
             ),
         ];
-        (if edit.original.is_none() { words::search::add_filter() } else { words::search::edit_filter() }, content, buttons)
+        (if edit.original.is_none() { words::search::add_filter() } else { words::search::edit_filter() }.into(), content, buttons)
     }
 
-    /// Whether the search filter `name` is to go.
+    /// Whether the search filter `name` is to go: asked in the title, what goes with it told under it.
     fn delete_page(&self, name: &str, cx: &mut Context<Self>) -> DialogParts {
         let p = cx.palette();
         let users = self.settings.filter_users(name);
         let content = div()
             .flex()
             .flex_col()
-            .gap_2()
+            .gap_1()
             .text_sm()
-            .child(words::search::ask_delete_filter(name))
-            .when(users > 0, |d| d.child(div().text_xs().text_color(p.text_muted).child(words::search::filter_users(users))));
+            .text_color(p.text_muted)
+            .when(users > 0, |d| d.child(words::search::filter_users(users)))
+            .child(words::search::delete_for_good());
         let buttons = vec![
             (
                 "cancel",
@@ -234,7 +235,7 @@ impl FiltersDialog {
                     .on_click(cx.listener(|this, _, window, cx| this.delete(window, cx))),
             ),
         ];
-        (words::search::delete_filter(), content, buttons)
+        (words::search::ask_delete_filter(name).into(), content, buttons)
     }
 
     /// One of the tools on the filter `name`, ringed: its id and its stop named after the filter, not its
@@ -259,12 +260,19 @@ impl FiltersDialog {
                     cx.listener(move |_: &mut Self, _: &ClickEvent, _, cx| cx.emit(DialogEvent::Keep(change(name.clone()))))
                 };
                 let is_default = default.as_deref() == Some(f.name.as_str());
-                let (default_glyph, default_label) = if is_default {
-                    ("circle-check", words::search::undefault(&f.name))
+                // In words, no glyph saying it: which filter it is of is said to a screen reader only, as the
+                // row tells it to the eye.
+                let (default_text, default_label) = if is_default {
+                    (words::search::undefault_short(), words::search::undefault(&f.name))
                 } else {
-                    ("circle", words::search::make_default(&f.name))
+                    (words::search::make_default_short(), words::search::make_default(&f.name))
                 };
-                let toggle_default = change(FilterChange::ToggleDefault);
+                let toggle_default = Button::new(filter_tool_id("filter-default", &name))
+                    .ghost()
+                    .small()
+                    .label(default_text)
+                    .accessibility_label(default_label)
+                    .on_click(change(FilterChange::ToggleDefault));
                 let up = change(|name| FilterChange::Move { name, by: -1 });
                 let down = change(|name| FilterChange::Move { name, by: 1 });
                 let (edit_name, delete_name) = (name.clone(), name.clone());
@@ -296,13 +304,7 @@ impl FiltersDialog {
                                 div().truncate().text_xs().text_color(p.text_muted).font_family(metrics::FONT_CODE).child(f.query.clone()),
                             ),
                     )
-                    .child(self.tool(
-                        FilterTool::Default,
-                        &name,
-                        tool(filter_tool_id("filter-default", &name), default_glyph, default_label, true).on_click(toggle_default),
-                        window,
-                        cx,
-                    ))
+                    .child(self.tool(FilterTool::Default, &name, toggle_default, window, cx))
                     .child(
                         self.tool(
                             FilterTool::Up,
@@ -365,7 +367,7 @@ impl FiltersDialog {
                 push("close-filters", words::close(), false, true).on_click(cx.listener(|_, _, _, cx| cx.emit(DialogEvent::Close))),
             ),
         ];
-        (words::search_filter(), content, buttons)
+        (words::search_filter().into(), content, buttons)
     }
 }
 

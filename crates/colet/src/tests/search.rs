@@ -1,5 +1,6 @@
 //! The search field, its results and the filters a search runs within.
 use super::*;
+use gpui_kit::test::TestQueryExt;
 
 #[gpui_kit::test]
 fn searches_only_for_what_is_typed_once_typing_pauses(cx: &mut TestAppContext) {
@@ -442,6 +443,8 @@ fn adds_edits_and_deletes_filters_with_what_names_them_following(cx: &mut TestAp
         cx,
         |v, app| matches!(v.overlays.dialog(), Some(Dialog::Filters(dialog)) if dialog.read(app).deleting() == Some("写真"))
     ));
+    // The title asks it, naming the filter.
+    assert!(ui.act(cx, |window, _| !window.find_all_by_label("フィルター「写真」を削除しますか？").is_empty()));
     ui.click(cx, "delete-filter");
     assert_eq!(names(&fake), ["動画"]);
     assert_eq!(fake.settings.lock().unwrap().tabs[0].filter, None);

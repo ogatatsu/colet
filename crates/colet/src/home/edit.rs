@@ -108,7 +108,7 @@ impl FavoriteDialog {
                     .on_click(cx.listener(|this, _, window, cx| this.submit(window, cx))),
             ),
         ];
-        (words::home::edit_favorite(), content, buttons)
+        (words::home::edit_favorite().into(), content, buttons)
     }
 }
 
@@ -278,7 +278,7 @@ impl SavedSearchDialog {
                     .on_click(cx.listener(|this, _, window, cx| this.submit(window, cx))),
             ),
         ];
-        (words::home::edit_search(), content, buttons)
+        (words::home::edit_search().into(), content, buttons)
     }
 }
 

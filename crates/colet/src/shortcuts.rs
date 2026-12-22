@@ -121,5 +121,5 @@ fn shortcuts_parts(
         )
         .child(div().absolute().inset_0().child(scrollbar(gpui_kit::base::Scrollbar::vertical(scroll), p, scale)));
     let buttons = vec![("close-shortcuts", push("close-shortcuts", words::close(), false, true).on_click(close))];
-    (words::shortcuts::keys(), content, buttons)
+    (words::shortcuts::keys().into(), content, buttons)
 }
