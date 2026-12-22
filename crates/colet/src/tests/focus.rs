@@ -216,7 +216,7 @@ impl Ui {
         self.act(cx, |window, _| window.try_find("focus-ring").map(|ring| ring.bounds()))
     }
 
-    fn bounds_of(&self, cx: &mut TestAppContext, id: impl Into<ElementId>) -> Bounds<gpui_kit::Pixels> {
+    pub(super) fn bounds_of(&self, cx: &mut TestAppContext, id: impl Into<ElementId>) -> Bounds<gpui_kit::Pixels> {
         let id = id.into();
         self.act(cx, |window, _| window.find(id).bounds())
     }

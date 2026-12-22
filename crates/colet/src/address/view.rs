@@ -193,7 +193,8 @@ impl Colet {
             .flex_1()
             .min_w(scaled(ADDRESS_MIN))
             .m(scaled(-RING_ROOM))
-            .text_xs()
+            // As large as the crumbs, so what is typed and the hint read as the trail does.
+            .text_sm()
             .child(
                 div()
                     .id("address")

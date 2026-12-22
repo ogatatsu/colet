@@ -68,8 +68,9 @@ pub(crate) fn field(
     radius: f32,
     menu: impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static,
 ) -> Div {
-    // The ring, two pixels in the focus color a pixel off the field.
-    crate::view::frame(p, focused, radius).child(
+    // The ring, two pixels in the focus color a pixel off the field; at the sides it lies over the dialog's
+    // padding, so the field stands under its label.
+    crate::view::frame(p, focused, radius).mx(scaled(-RING_ROOM)).child(
         div()
             .h(scaled(metrics::CONTROL_HEIGHT))
             .px_2p5()
@@ -255,6 +256,8 @@ pub(crate) fn radio_group<T: 'static>(
         .flex()
         .flex_wrap()
         .gap_0p5()
+        // Under its label, as a field is: the rings of the first and last lie over the dialog's padding.
+        .mx(scaled(-RING_ROOM))
         .role(Role::RadioGroup)
         .aria_label(label)
         .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {

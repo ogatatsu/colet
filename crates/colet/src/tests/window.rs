@@ -103,6 +103,20 @@ fn keeps_the_history_in_reach_in_the_status_bar_of_the_narrowest_window(cx: &mut
 }
 
 #[gpui_kit::test]
+#[gpui_kit::test]
+fn stands_the_choices_of_a_dialog_under_their_labels(cx: &mut TestAppContext) {
+    let ui = open(cx, Arc::new(Fake::default()));
+    ui.click(cx, "preferences");
+    // The labels start where the contents do.
+    let content = ui.bounds_of(cx, "dialog-content").left();
+    let choices = [
+        ui.bounds_of(cx, ("language", crate::settings::Language::ALL[0] as usize)).left(),
+        ui.bounds_of(cx, ("theme", crate::settings::Theme::ALL[0] as usize)).left(),
+        ui.bounds_of(cx, "show-hidden").left(),
+    ];
+    assert_eq!(choices, [content; 3]);
+}
+
 fn leaves_the_window_keys_alone_in_a_dialog(cx: &mut TestAppContext) {
     let (_, ui) = in_work(cx);
     ui.press(cx, "ctrl-shift-n");

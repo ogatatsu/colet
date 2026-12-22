@@ -48,7 +48,7 @@ impl Scale {
 }
 
 // Text takes GPUI's own steps, which are rems and so follow the zoom: `text_base()` for a dialog's title,
-// `text_sm()` for the window's own size (a dialog's message, a tab's title, a crumb, the status bar),
+// `text_sm()` for the window's own size (a dialog's message, a tab's title, the address, the status bar),
 // `text_xs()` for the rest (rows, headings, fields, buttons, a row's second line). What is secondary is
 // told by its color.
 
