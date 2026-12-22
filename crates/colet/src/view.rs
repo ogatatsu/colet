@@ -99,6 +99,15 @@ pub fn scrollbar(bar: gpui_kit::base::Scrollbar, p: crate::theme::Palette, scale
     })
 }
 
+/// How much sooner what [`gives_way`] does so than what is beside it: wholly, before that loses any to see.
+const GIVES_WAY: f32 = 1000.;
+
+/// `d` narrows before what lies in a row with it does, down to its least width.
+pub(crate) fn gives_way<E: Styled>(mut d: E) -> E {
+    d.style().flex_shrink = Some(GIVES_WAY);
+    d
+}
+
 /// How wide the edge a drag widens a column or home's pane from is.
 pub(crate) const RESIZER_WIDTH: f32 = 6.;
 /// How thick a scrollbar's track is.

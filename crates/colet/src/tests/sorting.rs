@@ -321,6 +321,15 @@ fn lines_the_sizes_up_on_the_right_and_the_dates_on_the_left(cx: &mut TestAppCon
 }
 
 #[gpui_kit::test]
+fn ends_the_rows_before_the_scrollbar(cx: &mut TestAppContext) {
+    let (_, ui) = in_work(cx);
+    let work = ui.read(cx, |v| v.front.state.columns[2].id);
+    let (column, row) = (ui.bounds_of(cx, ("column", work)), ui.bounds_of(cx, row(r"D:\work\a.txt")));
+    let track = column.right() - px(1. + crate::view::RESIZER_WIDTH / 2. + crate::view::SCROLLBAR_WIDTH);
+    assert_eq!(row.right(), track, "{row:?} {column:?}");
+}
+
+#[gpui_kit::test]
 fn gives_the_names_room_before_the_sizes_and_the_dates(cx: &mut TestAppContext) {
     let (_, ui) = in_work(cx);
     let work = ui.read(cx, |v| v.front.state.columns[2].id);

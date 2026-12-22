@@ -209,19 +209,24 @@ impl Front {
                     Some(before) => (*before == entry.path).then_some(true),
                     None => (i + 1 == items.len() && movable(&look.settings, &entry.path) == Some(*shelf)).then_some(false),
                 });
-                rows = rows.child(div().px_1().relative().child(self.row(look, 0, entry, marked, keys, cx)).when_some(line, |d, above| {
-                    d.child(
-                        div()
-                            .absolute()
-                            .left_1p5()
-                            .right_1p5()
-                            .h(scaled(LANDING_LINE))
-                            .rounded(cx.theme().radius_full())
-                            .bg(p.accent)
-                            .when(above, |l| l.top(scaled(-LANDING_LINE / 2.)))
-                            .when(!above, |l| l.bottom(scaled(-LANDING_LINE / 2.))),
-                    )
-                }));
+                rows = rows.child(
+                    div().pl_1().pr(scaled(SCROLLBAR_WIDTH)).relative().child(self.row(look, 0, entry, marked, keys, cx)).when_some(
+                        line,
+                        |d, above| {
+                            d.child(
+                                div()
+                                    .absolute()
+                                    .left_1p5()
+                                    .right(scaled(SCROLLBAR_WIDTH + 2.))
+                                    .h(scaled(LANDING_LINE))
+                                    .rounded(cx.theme().radius_full())
+                                    .bg(p.accent)
+                                    .when(above, |l| l.top(scaled(-LANDING_LINE / 2.)))
+                                    .when(!above, |l| l.bottom(scaled(-LANDING_LINE / 2.))),
+                            )
+                        },
+                    ),
+                );
             }
         }
         div()

@@ -1091,6 +1091,11 @@ pub mod status {
         }
     }
 
+    /// What a saved search picked in home is, in the place of an item's size.
+    pub fn saved_search() -> &'static str {
+        said("保存した検索", "Saved search")
+    }
+
     /// The item the keys are on: what it is, and when it was last changed.
     pub fn with_time(what: impl Display, when: impl Display) -> String {
         format!("{what} · {when}")

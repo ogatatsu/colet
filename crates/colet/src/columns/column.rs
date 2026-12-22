@@ -27,7 +27,7 @@ use crate::{
     view::*,
 };
 
-use super::{CELL_GAP, CHEVRON, MODIFIED_TRAIL, MODIFIED_WIDTH, SIZE_WIDTH};
+use super::{CELL_GAP, CHEVRON, LIST_END, MODIFIED_TRAIL, MODIFIED_WIDTH, SIZE_WIDTH};
 
 /// How many the column holds, in its heading: narrowed, how many show of how many in all. Nothing while it
 /// cannot be listed or has not been yet.
@@ -414,13 +414,15 @@ impl Front {
                 .on_click(self.tell(move |_: &ClickEvent| ColumnsEvent::SortBy { column: id, by }))
                 .test_support()
         };
-        // The row's room: the list's 4px, then the row's 8px and its 2px ring; inside, the gap between cells.
+        // The row's room: the list's 4px, or the scrollbar's on the right, then the row's 8px and its 2px
+        // ring, 4px of it reached over by the headings; inside, the gap between cells.
         // Each heading reaches 4px past its cells, over the gap, so its text stands where theirs does: at
         // their left, or for the sizes, at their right.
         div()
             .flex_none()
             .h_6()
-            .px_2p5()
+            .pl_2p5()
+            .pr(scaled(LIST_END + 6.))
             .flex()
             .items_center()
             .border_b_1()

@@ -35,6 +35,9 @@ pub(crate) const MODIFIED_TRAIL: f32 = 8.;
 pub(crate) const CELL_GAP: f32 = 8.;
 /// Round a column's rows, inside its list.
 const LIST_PADDING: f32 = 4.;
+/// Right of a column's rows, where its scrollbar runs, clear of the edge a drag widens it by: the rows end
+/// before it, scrolling or not, so none moves as the list outgrows the column.
+pub(crate) const LIST_END: f32 = RESIZER_WIDTH / 2. + SCROLLBAR_WIDTH;
 /// The chevron closing a folder's row, and the room a file's row keeps in its place.
 pub(crate) const CHEVRON: f32 = metrics::INLINE_GLYPH;
 /// The least a name keeps beside its date and size, which give way to it: some ten letters, or half as
@@ -42,7 +45,7 @@ pub(crate) const CHEVRON: f32 = metrics::INLINE_GLYPH;
 const NAME_MIN: f32 = 120.;
 /// What a row takes of its column but its name, date and size: the column's edge, the list's room and the
 /// row's ring and padding on either side, the icon and the chevron, and the gaps by the name.
-const ROW_REST: f32 = 1. + 2. * (LIST_PADDING + 2. + 8.) + metrics::ICON + CHEVRON + 2. * CELL_GAP;
+const ROW_REST: f32 = 1. + LIST_PADDING + LIST_END + 2. * (2. + 8.) + metrics::ICON + CHEVRON + 2. * CELL_GAP;
 
 /// Which of the date and the size the rows of a column show, and its headings with them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -567,9 +570,9 @@ impl Front {
                     .when_some(within, |d, filter| {
                         let fit = Fit::default();
                         d.child(
-                            div()
-                                .id(row_part_id(row.id, "within"))
-                                .flex_shrink_0()
+                            // The name comes first: the badge gives way to it, down to a letter or two.
+                            gives_way(div().id(row_part_id(row.id, "within")))
+                                .min_w_8()
                                 .max_w_24()
                                 .px_1p5()
                                 .rounded(scaled(row.radii.sm))
@@ -586,10 +589,8 @@ impl Front {
                     })
                     .when_some(narrow, |d, narrow| {
                         d.child(
-                            div()
-                                .id(row_part_id(row.id, "narrow"))
+                            gives_way(div().id(row_part_id(row.id, "narrow")))
                                 .min_w_6()
-                                .flex_shrink_1()
                                 .flex()
                                 .items_center()
                                 .gap_0p5()
@@ -684,6 +685,7 @@ impl Front {
         .when_some(in_sight, |list, in_sight| list.with_decoration(in_sight))
         .size_full()
         .p(scaled(LIST_PADDING))
+        .pr(scaled(LIST_END))
         // The last row scrolls clear of the columns' scrollbar laid over the bottom.
         .pb(scaled(LIST_PADDING + SCROLLBAR_WIDTH));
         // Shift and the wheel send the columns sideways; the rows under it stay put. A list has no

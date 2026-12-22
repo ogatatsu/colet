@@ -95,14 +95,14 @@ fn keeps_the_history_in_reach_in_the_status_bar_of_the_narrowest_window(cx: &mut
         cx.simulate_window_resize(ui.window, size(px(width), px(960.)));
         let bounds = ui.act(cx, |window, _| ["count", "detail", "engine", "history-button"].map(|id| window.find(id).bounds()));
         // In a row, none over the next, and all within the window.
-        assert!(bounds.windows(2).all(|b| b[0].right() <= b[1].left()), "{zoom}: {bounds:?}");
+        let gap = px(16. * f32::from(zoom) / 100. - 0.5);
+        assert!(bounds.windows(2).all(|b| b[0].right() + gap <= b[1].left()), "{zoom}: {bounds:?}");
         assert!(bounds[3].right() <= px(width), "{zoom}: {bounds:?}");
         // The engine keeps its dot.
         assert!(bounds[2].size.width >= px(8. * f32::from(zoom) / 100.), "{zoom}: {bounds:?}");
     }
 }
 
-#[gpui_kit::test]
 #[gpui_kit::test]
 fn stands_the_choices_of_a_dialog_under_their_labels(cx: &mut TestAppContext) {
     let ui = open(cx, Arc::new(Fake::default()));
@@ -117,6 +117,7 @@ fn stands_the_choices_of_a_dialog_under_their_labels(cx: &mut TestAppContext) {
     assert_eq!(choices, [content; 3]);
 }
 
+#[gpui_kit::test]
 fn leaves_the_window_keys_alone_in_a_dialog(cx: &mut TestAppContext) {
     let (_, ui) = in_work(cx);
     ui.press(cx, "ctrl-shift-n");

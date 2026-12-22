@@ -2,6 +2,32 @@
 use super::*;
 
 #[gpui_kit::test]
+fn says_a_saved_search_is_one_and_gives_its_name_room_before_its_filters(cx: &mut TestAppContext) {
+    let fake = Arc::new(Fake::default());
+    {
+        let mut settings = fake.settings.lock().unwrap();
+        settings.sidebar_width = crate::app::SIDEBAR_WIDTHS.0;
+        settings.filters = vec![SearchFilter { name: "画像と写真のファイル".into(), query: "ext:jpg".into() }];
+        settings.saved_searches = vec![SavedSearch {
+            name: "今週に変えたもののうち大事なもの".into(),
+            query: "dm:thisweek".into(),
+            filter: Some("画像と写真のファイル".into()),
+            narrow: None,
+            order: Order::default(),
+        }];
+    }
+    let ui = open(cx, fake);
+    let key = HomeKey::search("dm:thisweek", Some("画像と写真のファイル"), None, Order::default()).key();
+    let (home, badge) = (ui.bounds_of(cx, row(&key)), ui.bounds_of(cx, row_part(&key, "within")));
+    // The badge gives way to the least it goes, the name taking the rest.
+    assert_eq!(badge.size.width, px(32.), "{badge:?} {home:?}");
+    assert!(badge.right() <= home.right(), "{badge:?} {home:?}");
+    ui.click(cx, row(&key));
+    let detail = ui.act(cx, |window, _| window.find("detail").label().map(str::to_owned));
+    assert_eq!(detail.as_deref(), Some("保存した検索"));
+}
+
+#[gpui_kit::test]
 fn makes_a_folder_a_favorite_with_its_star_and_ctrl_d_and_lists_it_at_home(cx: &mut TestAppContext) {
     let fake = Arc::new(drive_d());
     let ui = open(cx, fake.clone());
