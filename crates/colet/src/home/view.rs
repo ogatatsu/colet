@@ -15,6 +15,7 @@ use crate::{
     columns::{ColumnsEvent, ColumnsLook, resizer},
     home::{HomeDrag, movable},
     metrics::{self, scaled},
+    name_line::name_line,
     tabs::Front,
     theme::ActivePalette,
     view::*,
@@ -155,7 +156,8 @@ impl Render for HomeGhost {
             .text_sm()
             .text_color(p.text)
             .child(picture)
-            .child(div().min_w_0().truncate().child(self.name.clone()))
+            // Cut short as its row is.
+            .child(div().min_w_0().child(name_line(&self.name, false, &[], p.accent)))
     }
 }
 

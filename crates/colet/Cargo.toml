@@ -16,6 +16,8 @@ raw-window-handle = "0.6"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 smallvec = "1"
+# Already in the tree through gpui: a name is cut short between letters as they are read.
+unicode-segmentation = "1"
 windows = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",

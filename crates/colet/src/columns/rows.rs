@@ -19,6 +19,7 @@ use crate::{
     folder_line::folder_line,
     home::{HomeDrag, HomeGhost, movable},
     metrics::{self, Scale, scaled},
+    name_line::name_line,
     scrolls::InSight,
     tabs::Front,
     theme::ActivePalette,
@@ -41,7 +42,7 @@ pub(crate) const LIST_END: f32 = RESIZER_WIDTH / 2. + SCROLLBAR_WIDTH;
 /// The chevron closing a folder's row, and the room a file's row keeps in its place.
 pub(crate) const CHEVRON: f32 = metrics::INLINE_GLYPH;
 /// The least a name keeps beside its date and size, which give way to it: some ten letters, or half as
-/// many full-width ones, before the "…".
+/// many full-width ones, round the "…".
 const NAME_MIN: f32 = 120.;
 /// What a row takes of its column but its name, date and size: the column's edge, the list's room and the
 /// row's ring and padding on either side, the icon and the chevron, and the gaps by the name.
@@ -564,7 +565,14 @@ impl Front {
                     .items_center()
                     .gap_2()
                     .when(kind == Kind::Search, |d| d.line_height(scaled(RESULT_NAME_LINE)))
-                    .child(div().relative().min_w_0().truncate().child(with_marks(&row.entry.name, marks, mark)).child(fits.name.note()))
+                    // Cut short inside, a file's extension kept: see `name_line`.
+                    .child(
+                        div()
+                            .relative()
+                            .min_w_0()
+                            .child(name_line(&row.entry.name, !row.entry.directory, marks, mark))
+                            .child(fits.name.note()),
+                    )
                     // A badge, tinted with the row's own ink so it shows on any of its fills; its own tip
                     // gives the filter it cuts short.
                     .when_some(within, |d, filter| {

@@ -23,6 +23,7 @@ mod least_size;
 mod loading;
 mod menus;
 mod metrics;
+mod name_line;
 mod narrow_fields;
 mod notices;
 mod ops;
