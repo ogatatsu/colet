@@ -68,8 +68,9 @@ pub struct Palette {
     /// Behind the chosen one of a radio group's choices, ringed in `accent`: off `raised`, which the others
     /// take, and off `raised_hover`, so it never reads as where the pointer is.
     pub chosen: Hsla,
+    /// What is wrong, told in text or a glyph.
     pub danger: Hsla,
-    /// Behind the count of problems on the history's button.
+    /// Behind the count of problems on the history's button, and the button that deletes.
     pub danger_fill: Hsla,
     /// The ring around what has the keys.
     pub focus: Hsla,
@@ -183,10 +184,17 @@ impl Palette {
         }
     }
 
+    /// Behind the button that deletes, under the pointer and pressed: each a step darker, so its white text
+    /// only reads the better.
+    fn danger_button_steps(self) -> [Hsla; 2] {
+        [0.05, 0.1].map(|by| Hsla { l: self.danger_fill.l - by, ..self.danger_fill })
+    }
+
     /// These roles as a theme for the component library, its other colors, hovers and presses among them,
     /// following from these as the library's own do.
     fn config(self, name: &'static str, mode: ThemeMode) -> ThemeConfig {
         let mut colors = ThemeConfigColors::default();
+        let [danger_hover, danger_pressed] = self.danger_button_steps();
         for (role, color) in [
             (&mut colors.background, self.bg),
             (&mut colors.foreground, self.text),
@@ -204,8 +212,14 @@ impl Palette {
             // A quiet button of the library's fills with it while its menu is open.
             (&mut colors.secondary_active, self.pressed),
             (&mut colors.secondary_foreground, self.text),
-            (&mut colors.danger, self.danger_fill),
-            (&mut colors.danger_foreground, self.on_accent),
+            // The library draws a notice's glyph in it, and so takes the red that reads as ink; the button
+            // that deletes is filled with the other, under white, rather than with a tint of this one.
+            (&mut colors.danger, self.danger),
+            (&mut colors.danger_foreground, self.raised),
+            (&mut colors.button_danger, self.danger_fill),
+            (&mut colors.button_danger_hover, danger_hover),
+            (&mut colors.button_danger_active, danger_pressed),
+            (&mut colors.button_danger_foreground, self.on_accent),
             (&mut colors.ring, self.focus),
             (&mut colors.selection, self.selection),
             (&mut colors.caret, self.text),
@@ -470,6 +484,11 @@ mod tests {
                 ("the close button's glyph under the pointer", palette.on_close, palette.close_hover),
                 ("the close button's glyph pressed", palette.on_close, palette.close_pressed),
                 ("a filter button's name, its menu open", palette.text, palette.pressed),
+                ("the deleting button", palette.on_accent, palette.danger_fill),
+                ("the deleting button under the pointer", palette.on_accent, palette.danger_button_steps()[0]),
+                ("the deleting button pressed", palette.on_accent, palette.danger_button_steps()[1]),
+                ("what is wrong, in a dialog, a notice or the history", palette.danger, palette.raised),
+                ("what is wrong, in the status bar", palette.danger, palette.bg),
             ] {
                 let ratio = contrast(ink, ground);
                 assert!(ratio >= 4.5, "{what}: {ratio}, dark: {dark}");
@@ -504,6 +523,10 @@ mod tests {
                 (&colors.scrollbar_thumb, palette.scrollbar),
                 (&colors.overlay, palette.shade),
                 (&colors.secondary_active, palette.pressed),
+                // A notice's glyph is ink; the deleting button, a fill under white.
+                (&colors.danger, palette.danger),
+                (&colors.button_danger, palette.danger_fill),
+                (&colors.button_danger_foreground, palette.on_accent),
             ] {
                 let given = gpui_kit::component::try_parse_color(given.as_deref().unwrap()).unwrap();
                 assert_eq!(hex(given), hex(role), "{mode:?}");
