@@ -467,6 +467,7 @@ impl Colet {
                 }
                 self.front
                     .update(cx, |front, cx| front.state.page(id, request, entries, total, offset, self.operations.read(cx).departed()));
+                self.front.update(cx, |front, _| front.placed(id, request));
                 // What the listing showed held in another case than the disk's, as a favorite kept from
                 // before a rename elsewhere, is kept in the disk's from now on.
                 for (from, to) in self.front.update(cx, |front, _| front.state.take_respelled()) {

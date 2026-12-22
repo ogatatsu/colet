@@ -67,6 +67,8 @@ mod window;
 #[derive(Default)]
 struct Fake {
     roots: Vec<Entry>,
+    /// Lists a folder by name, as the disk does, rather than as the test put its items.
+    by_name: AtomicBool,
     folders: Mutex<HashMap<String, Vec<Entry>>>,
     results: Mutex<Vec<Entry>>,
     /// Each search sent: its query and where its page starts.
@@ -237,7 +239,11 @@ impl Disk for Fake {
             path: colet_core::paths::moved(&e.path, Path::new(folder), path).unwrap_or_else(|| e.path.clone()),
             ..e.clone()
         };
-        Ok(entries.iter().map(under).collect())
+        let mut entries: Vec<Entry> = entries.iter().map(under).collect();
+        if self.by_name.load(Ordering::Relaxed) {
+            entries.sort_by(|a, b| a.name.cmp(&b.name));
+        }
+        Ok(entries)
     }
 
     fn path_kind(&self, path: &Path) -> PathKind {

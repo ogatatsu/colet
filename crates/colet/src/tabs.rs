@@ -148,10 +148,15 @@ impl Colet {
 
     /// Does `change` to the state of the tab `id`, in front or parked; nothing once it is closed.
     pub fn change_state_in(&mut self, id: TabId, cx: &mut App, change: impl FnOnce(&mut State)) {
+        self.change_front_in(id, cx, |front| change(&mut front.state));
+    }
+
+    /// As [`change_state_in`](Self::change_state_in), with where the tab is scrolled.
+    pub fn change_front_in(&mut self, id: TabId, cx: &mut App, change: impl FnOnce(&mut Front)) {
         if self.tabs.is_front(id) {
-            self.front.update(cx, |front, _| change(&mut front.state));
+            self.front.update(cx, |front, _| change(front));
         } else if let Some(parked) = self.tabs.parked_mut(id) {
-            change(&mut parked.front.state);
+            change(&mut parked.front);
         }
     }
 

@@ -161,13 +161,20 @@ impl Colet {
         if let Some(to) = &renamed {
             // Carry the selection over to the new name before the listing drops the old one, in the tab it
             // was renamed from; a tab closed since has no selection to carry.
-            self.change_state_in(tab, cx, |state| state.renamed(&paths[0], to));
+            self.change_front_in(tab, cx, |front| {
+                front.state.renamed(&paths[0], to);
+                front.await_place(to);
+            });
             // Home's favorites at it or inside it follow it, as the refresh below lists home again.
             self.follow_move(&paths[0], to, cx);
         }
         if kind == Kind::NewFolder && result.is_ok() {
             // The shell says where it made the folder, which a name clash may have changed.
-            self.change_state_in(tab, cx, |state| state.created(&destination, &made.unwrap_or_else(|| child(&destination, &name))));
+            let made = made.unwrap_or_else(|| child(&destination, &name));
+            self.change_front_in(tab, cx, |front| {
+                front.state.created(&destination, &made);
+                front.await_place(&made);
+            });
         }
         // Told where it went, the item already says so.
         let renamed = renamed.filter(|_| !told);

@@ -322,6 +322,63 @@ fn makes_a_folder_and_picks_it(cx: &mut TestAppContext) {
     assert_eq!(ui.read(cx, |v| v.front.state.columns.last().unwrap().path.to_str().unwrap().to_owned()), r"D:\work\新しいフォルダー");
 }
 
+/// `D:\work` listing more files than fit, by name as the disk lists them, the first of them picked.
+fn in_long_work(cx: &mut TestAppContext) -> (Arc<Fake>, Ui) {
+    let files: Vec<Entry> = (10..90).map(|n| file(&format!(r"D:\work\f{n}.txt"))).collect();
+    let fake = Arc::new(Fake {
+        roots: vec![Entry::folder(r"D:\", "D:")],
+        by_name: AtomicBool::new(true),
+        ..Fake::default().with_folders(&[(r"D:\", vec![folder(r"D:\work")]), (r"D:\work", files)])
+    });
+    let ui = open(cx, fake.clone());
+    ui.click(cx, row(r"D:\"));
+    ui.press(cx, "right");
+    ui.press(cx, "right");
+    assert_eq!(ui.selected(cx, 2), [r"D:\work\f10.txt"]);
+    (fake, ui)
+}
+
+/// The row of `path` is drawn whole within its column.
+fn in_sight(ui: &Ui, cx: &mut TestAppContext, path: &str) -> bool {
+    let column = ui.read(cx, |v| v.front.state.columns[2].id);
+    ui.act(cx, |window, _| {
+        let view = window.find(("column", column)).bounds();
+        window.try_find(row(path)).is_some_and(|r| r.bounds().top() >= view.top() && r.bounds().bottom() <= view.bottom())
+    })
+}
+
+#[gpui_kit::test]
+fn brings_a_new_folder_in_sight_where_the_listing_sorts_it_in(cx: &mut TestAppContext) {
+    let (_, ui) = in_long_work(cx);
+    ui.press(cx, "ctrl-shift-n");
+    let input = ui.name_dialog(cx).read_with(cx, |dialog, _| dialog.input().clone());
+    ui.act(cx, |window, cx| input.update(cx, |input, cx| input.set_value("f11", window, cx)));
+    ui.click(cx, "submit-name");
+    settle(cx);
+    assert_eq!(ui.selected(cx, 2), [r"D:\work\f11"]);
+    assert!(in_sight(&ui, cx, r"D:\work\f11"));
+}
+
+#[gpui_kit::test]
+fn brings_a_renamed_item_in_sight_where_the_listing_sorts_it_in(cx: &mut TestAppContext) {
+    let (fake, ui) = in_long_work(cx);
+    ui.press(cx, "f2");
+    let input = ui.name_dialog(cx).read_with(cx, |dialog, _| dialog.input().clone());
+    ui.act(cx, |window, cx| input.update(cx, |input, cx| input.set_value("f99.txt", window, cx)));
+    ui.click(cx, "submit-name");
+    settle(cx);
+    assert_eq!(ui.selected(cx, 2), [r"D:\work\f99.txt"]);
+    assert!(in_sight(&ui, cx, r"D:\work\f99.txt"));
+    // Once there, a later listing leaves the column where the user scrolls it.
+    let column = ui.read(cx, |v| v.front.state.columns[2].id);
+    ui.act(cx, |window, cx| window.scroll(("column", column), ScrollDelta::Pixels(point(px(0.), px(5000.))), cx));
+    assert!(!in_sight(&ui, cx, r"D:\work\f99.txt"));
+    fake.add(Path::new(r"D:\work"), file(r"D:\work\f50b.txt"));
+    ui.click(cx, "refresh");
+    settle(cx);
+    assert!(!in_sight(&ui, cx, r"D:\work\f99.txt"));
+}
+
 #[gpui_kit::test]
 fn sends_to_the_bin_the_item_picked_not_another_that_shows_alike(cx: &mut TestAppContext) {
     use std::os::windows::ffi::{OsStrExt, OsStringExt};

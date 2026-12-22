@@ -3,7 +3,7 @@
 use std::{
     cell::Cell,
     collections::{HashMap, HashSet},
-    path::PathBuf,
+    path::{Path, PathBuf},
     rc::Rc,
 };
 
@@ -26,6 +26,9 @@ pub struct RowScrolls {
     pub handles: HashMap<ColumnId, UniformListScrollHandle>,
     /// The row each column was last scrolled to bring in sight.
     pub(crate) scrolled_to: HashMap<ColumnId, PathBuf>,
+    /// The row Colet just made or renamed in a column, till a listing sorts it in: where it stands before
+    /// then is not where it stays, so it is brought in sight only after.
+    placing: HashMap<ColumnId, PathBuf>,
     /// How many rows of each column the last frame drew in sight or above them, as its list told.
     in_sight: HashMap<ColumnId, InSight>,
 }
@@ -83,6 +86,7 @@ impl RowScrolls {
     pub fn keep(&mut self, live: &HashSet<ColumnId>) {
         self.handles.retain(|id, _| live.contains(id));
         self.scrolled_to.retain(|id, _| live.contains(id));
+        self.placing.retain(|id, _| live.contains(id));
         self.in_sight.retain(|id, _| live.contains(id));
     }
 }
@@ -97,6 +101,25 @@ impl Front {
         }
     }
 
+    /// The item now at `path` was just made or renamed: where the keys are on it, it is brought in sight
+    /// once a listing sorts it in (see [`placed`](Self::placed)).
+    pub fn await_place(&mut self, path: &Path) {
+        for c in self.state.columns.iter().filter(|c| c.kind != Kind::Home && c.focused.as_deref() == Some(path)) {
+            self.scrolls.rows.placing.insert(c.id, path.to_owned());
+        }
+    }
+
+    /// The column `id` took the listing asked by `request`: the row that waited for its place has it.
+    pub fn placed(&mut self, id: ColumnId, request: u64) {
+        let Some(index) = self.state.index_of(id) else { return };
+        let c = &self.state.columns[index];
+        let rows = &mut self.scrolls.rows;
+        if c.request == request && rows.placing.get(&id).is_some_and(|path| c.entry(path).is_some()) {
+            rows.placing.remove(&id);
+            rows.moved(id);
+        }
+    }
+
     /// Each column has its scroll and its note of the rows in sight, for the frame to draw it with, and
     /// keeps its focused row in sight once it is listed; home's rows stand under the headings `settings`
     /// group them by. Called as each change to Colet settles, before it is drawn (see [`crate::app::Colet::settle`]).
@@ -105,6 +128,12 @@ impl Front {
         self.scrolls.rows.ready(ids);
         for c in &self.state.columns {
             let Some(path) = c.focused.as_ref().or(c.highlight.as_ref()) else { continue };
+            match self.scrolls.rows.placing.get(&c.id) {
+                Some(placing) if placing == path => continue,
+                // The keys went on to another row.
+                Some(_) => _ = self.scrolls.rows.placing.remove(&c.id),
+                None => {}
+            }
             if self.scrolls.rows.scrolled_to.get(&c.id) == Some(path) {
                 continue;
             }
