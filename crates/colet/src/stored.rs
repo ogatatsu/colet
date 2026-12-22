@@ -109,9 +109,11 @@ impl Stored {
 
 /// Where the window opens again: on the display holding the middle of where it was left, which the window
 /// must name or it opens on the primary one; otherwise centered on `primary`, as after that display was
-/// unplugged. Either way it is kept within the display it opens on, and no smaller than the window goes.
+/// unplugged. Either way it is kept within the display it opens on, and no smaller than the window goes at
+/// `zoom` percent.
 pub fn restore_bounds(
     placement: Placement,
+    zoom: u16,
     displays: &[(DisplayId, Bounds<Pixels>)],
     primary: Option<DisplayId>,
 ) -> (Option<DisplayId>, Bounds<Pixels>) {
@@ -120,7 +122,8 @@ pub fn restore_bounds(
     let Some(&(id, display)) = held.or_else(|| displays.iter().find(|(id, _)| Some(*id) == primary)).or(displays.first()) else {
         return (None, saved);
     };
-    let (min_width, min_height) = crate::app::MIN_WINDOW;
+    let least = |at_100: f32| at_100 * f32::from(zoom) / 100.;
+    let (min_width, min_height) = (least(crate::app::MIN_WINDOW.0), least(crate::app::MIN_WINDOW.1));
     let size =
         size(saved.size.width.max(px(min_width)).min(display.size.width), saved.size.height.max(px(min_height)).min(display.size.height));
     let origin = if held.is_some() {
@@ -230,23 +233,32 @@ mod tests {
         let bounds = |x: f32, y: f32, w: f32, h: f32| Bounds::new(point(px(x), px(y)), size(px(w), px(h)));
         // Left on the second display, it opens there as it was.
         assert_eq!(
-            restore_bounds(at(2000., 50., 800., 600.), &[primary, second], Some(primary.0)),
+            restore_bounds(at(2000., 50., 800., 600.), 100, &[primary, second], Some(primary.0)),
             (Some(second.0), bounds(2000., 50., 800., 600.))
         );
         // Larger than that display now is, it is kept within it.
         assert_eq!(
-            restore_bounds(at(2000., 0., 1600., 900.), &[primary, second], Some(primary.0)),
+            restore_bounds(at(2000., 0., 1600., 900.), 100, &[primary, second], Some(primary.0)),
             (Some(second.0), bounds(1920., 0., 1280., 720.))
         );
         // That display unplugged, it opens centered on the primary one with the size it had.
         assert_eq!(
-            restore_bounds(at(2000., 50., 800., 600.), &[primary], Some(primary.0)),
+            restore_bounds(at(2000., 50., 800., 600.), 100, &[primary], Some(primary.0)),
             (Some(primary.0), bounds(560., 240., 800., 600.))
         );
         // Left smaller than the window now goes, it opens at the least it goes, where it was.
         assert_eq!(
-            restore_bounds(at(100., 100., 400., 300.), &[primary], Some(primary.0)),
+            restore_bounds(at(100., 100., 400., 300.), 100, &[primary], Some(primary.0)),
             (Some(primary.0), bounds(100., 100., 720., 480.))
+        );
+        // The least it goes follows the zoom, still within the display.
+        assert_eq!(
+            restore_bounds(at(100., 100., 800., 600.), 150, &[primary], Some(primary.0)),
+            (Some(primary.0), bounds(100., 100., 1080., 720.))
+        );
+        assert_eq!(
+            restore_bounds(at(2000., 50., 800., 600.), 200, &[primary, second], Some(primary.0)),
+            (Some(second.0), bounds(1920., 0., 1280., 720.))
         );
     }
 }

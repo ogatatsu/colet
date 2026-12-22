@@ -5,8 +5,12 @@ use crate::words;
 
 /// The most the search engine's dot and name take of the bar: a longer name is cut short.
 const ENGINE_MAX: f32 = 200.;
+/// How much sooner the engine's name gives way than what is picked: wholly, before that loses any to see.
+const ENGINE_GIVES_WAY: f32 = 1000.;
 
 impl Colet {
+    /// The bar along the bottom. What does not fit gives way in turn: the place first, then the engine's
+    /// name down to its dot, then what is picked, cut short. The count and the history's button stay whole.
     pub(super) fn render_statusbar(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let p = cx.palette();
         let history = self.history_button(window, cx);
@@ -67,12 +71,19 @@ impl Colet {
             .when_some(count, |bar, count| {
                 bar.right(div().id("count").role(Role::Status).aria_label(count.clone()).flex_none().child(count).test_support())
             })
-            .right(div().flex_none().child(detail))
+            .when(!detail.is_empty(), |bar| {
+                bar.right(div().id("detail").min_w_0().flex_shrink_1().truncate().tip(detail.clone()).child(detail).test_support())
+            })
             .right(
                 div()
                     .id("engine")
-                    .flex_none()
+                    .min_w_2()
                     .max_w(scaled(ENGINE_MAX))
+                    .map(|mut d| {
+                        d.style().flex_shrink = Some(ENGINE_GIVES_WAY);
+                        d
+                    })
+                    .overflow_hidden()
                     .flex()
                     .items_center()
                     .gap_1p5()
@@ -80,15 +91,17 @@ impl Colet {
                     .tip(title)
                     .child(
                         div()
+                            .flex_none()
                             .size_2()
                             .rounded(cx.theme().radius_full())
                             .border_1()
                             .border_color(dot.unwrap_or(p.text_faint))
                             .when_some(dot, |d, c| d.bg(c)),
                     )
-                    .child(div().truncate().child(name)),
+                    .child(div().min_w_0().truncate().child(name))
+                    .test_support(),
             )
-            .right(history)
+            .right(div().flex_none().child(history))
             .into_any_element()
     }
 }

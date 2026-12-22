@@ -251,7 +251,8 @@ pub const FOLD_WIDTH: f32 = 28.;
 pub const MAIN_MIN: f32 = 480.;
 /// The window's size the first time it opens, centered on the screen.
 pub const FIRST_WINDOW: (f32, f32) = (1200., 780.);
-/// The smallest the window goes: home's pane at its usual width, and the rest.
+/// The smallest the window goes at 100%: home's pane at its usual width, and the rest. At another zoom it
+/// goes with it (see [`crate::least_size`]).
 pub const MIN_WINDOW: (f32, f32) = (240. + MAIN_MIN, 480.);
 /// The search field's width at first, and the bounds a drag keeps it in. In a narrow window it narrows to
 /// the least, the address beside it and the search filter's name giving way first.
@@ -501,6 +502,7 @@ impl Colet {
         this.sync_narrow_fields(window, cx);
         this.front.update(cx, |front, _| front.scroll_rows(this.stored.settings()));
         crate::theme::set_zoom(this.stored.settings().zoom, cx);
+        crate::least_size::follow_zoom(this.stored.settings().zoom, window, cx);
         this.focus_search(window, cx);
         this.sync(cx);
         // Once at start, to read the clipboard.

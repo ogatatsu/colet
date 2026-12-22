@@ -19,6 +19,7 @@ mod instance;
 mod kept_file;
 mod kept_path;
 mod lane;
+mod least_size;
 mod loading;
 mod menus;
 mod metrics;
@@ -116,7 +117,7 @@ fn main() {
             Some(w) => {
                 let displays: Vec<_> = cx.displays().iter().map(|d| (d.id(), d.bounds())).collect();
                 let primary = cx.primary_display().map(|d| d.id());
-                let (display, bounds) = stored::restore_bounds(w, &displays, primary);
+                let (display, bounds) = stored::restore_bounds(w, settings.value.zoom, &displays, primary);
                 (display, if w.maximized { WindowBounds::Maximized(bounds) } else { WindowBounds::Windowed(bounds) })
             }
             None => (None, WindowBounds::Windowed(Bounds::centered(None, size(px(app::FIRST_WINDOW.0), px(app::FIRST_WINDOW.1)), cx))),

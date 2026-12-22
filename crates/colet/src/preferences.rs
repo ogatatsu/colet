@@ -187,10 +187,14 @@ impl Colet {
     }
 
     /// Draws everything at `zoom` percent at once, and keeps it. The columns are brought to rest again
-    /// at their new widths as the window is next laid out.
+    /// at their new widths as the window is next laid out. The window grows to what it then takes.
     pub fn set_zoom(&mut self, zoom: u16, cx: &mut Context<Self>) {
         self.update_settings(|s| s.zoom = zoom, cx);
         crate::theme::set_zoom(zoom, cx);
+        let id = cx.entity_id();
+        cx.defer(move |cx| {
+            cx.with_window(id, |window, cx| crate::least_size::follow_zoom(zoom, window, cx));
+        });
         cx.notify();
     }
 }
