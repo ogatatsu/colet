@@ -12,6 +12,8 @@ pub struct Overlays {
     dialog_subscriptions: Vec<Subscription>,
     /// Takes the keys in a dialog with no field.
     dialog_focus: FocusHandle,
+    /// How far the keys' list is scrolled in its dialog.
+    shortcuts_scroll: ScrollHandle,
     /// The window's dialog is open for `dialog`.
     dialog_shown: bool,
     popup: Option<Popup>,
@@ -32,6 +34,7 @@ impl Overlays {
             dialog: None,
             dialog_subscriptions: Vec::new(),
             dialog_focus: cx.focus_handle(),
+            shortcuts_scroll: ScrollHandle::new(),
             dialog_shown: false,
             popup: None,
             menu: None,
@@ -84,6 +87,15 @@ impl Overlays {
 
     pub fn dialog_focus(&self) -> &FocusHandle {
         &self.dialog_focus
+    }
+
+    pub fn shortcuts_scroll(&self) -> &ScrollHandle {
+        &self.shortcuts_scroll
+    }
+
+    /// Has the keys' list open at its top.
+    pub fn reset_shortcuts_scroll(&mut self) {
+        self.shortcuts_scroll = ScrollHandle::new();
     }
 
     /// Whether the window's dialog is to open (`Some(true)`) or close (`Some(false)`) to follow the dialog;

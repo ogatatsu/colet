@@ -365,7 +365,7 @@ impl Colet {
             Dialog::EditSearch(dialog) => dialog.update(cx, |dialog, cx| dialog.parts(&look, window, cx)),
             Dialog::Filters(dialog) => dialog.update(cx, |dialog, cx| dialog.parts(&look, window, cx)),
             Dialog::Preferences(dialog) => dialog.update(cx, |dialog, cx| dialog.parts(window, cx)),
-            Dialog::Shortcuts => self.shortcuts_dialog(cx),
+            Dialog::Shortcuts => self.shortcuts_dialog(window, cx),
             Dialog::Open { paths } => {
                 let count = paths.len();
                 self.open_dialog(count, cx)
@@ -408,6 +408,7 @@ impl Colet {
                     .on_action(cx.listener(|this, _: &crate::app::OpenTextMenu, window, cx| this.open_focused_text_menu(window, cx)))
                     // And Ctrl+/, which closes the keys' list, and over any other dialog does nothing.
                     .on_action(cx.listener(|this, _: &crate::app::ToggleShortcuts, window, cx| this.toggle_shortcuts(window, cx)))
+                    .on_key_down(cx.listener(Self::scroll_shortcuts))
                     .child(content),
             )
             .footer(
@@ -416,8 +417,10 @@ impl Colet {
                     .items_center()
                     .justify_end()
                     .gap_2()
-                    // The buttons lie outside the contents: Ctrl+/ from one is heard here.
+                    // The buttons lie outside the contents: Ctrl+/ from one is heard here, and the keys that
+                    // scroll the keys' list.
                     .on_action(cx.listener(|this, _: &crate::app::ToggleShortcuts, window, cx| this.toggle_shortcuts(window, cx)))
+                    .on_key_down(cx.listener(Self::scroll_shortcuts))
                     .children(buttons),
             )
             // A field's menu, over the dialog it is in.

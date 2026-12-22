@@ -24,10 +24,37 @@ fn keeps_a_dialog_taller_than_the_window_within_it_its_buttons_in_reach(cx: &mut
     cx.simulate_window_resize(ui.window, size(px(1200.), px(500.)));
     // The keys' list, the longest of them.
     ui.click(cx, "shortcuts");
-    let (content, close) = ui.act(cx, |window, _| (window.find("dialog-content").bounds(), window.find("close-shortcuts").bounds()));
+    let (list, close) = ui.act(cx, |window, _| (window.find("shortcuts-list").bounds(), window.find("close-shortcuts").bounds()));
     assert!(close.top() >= px(0.) && close.bottom() <= px(500.), "{close:?}");
-    // What does not fit scrolls between the heading and the buttons: more than the room it has.
-    assert!(content.size.height > close.top() - content.top(), "{content:?} {close:?}");
+    // What does not fit scrolls between the heading and the buttons, the list's box and its scrollbar whole.
+    assert!(list.bottom() <= close.top(), "{list:?} {close:?}");
+    let scrolled = |cx: &mut TestAppContext| {
+        ui.read(cx, |v| {
+            let scroll = v.overlays.shortcuts_scroll();
+            (-scroll.offset().y, scroll.max_offset().y)
+        })
+    };
+    let (at, most) = scrolled(cx);
+    assert!(at == px(0.) && most > px(0.), "{at:?} of {most:?}");
+    // The keys scroll it, though they are on the button, and stop at its ends.
+    ui.press(cx, "down");
+    let line = scrolled(cx).0;
+    ui.press(cx, "pagedown");
+    let page = scrolled(cx).0;
+    assert!(px(0.) < line && line < page, "{line:?} {page:?}");
+    ui.press(cx, "end");
+    assert_eq!(scrolled(cx).0, most);
+    ui.press(cx, "pagedown");
+    assert_eq!(scrolled(cx).0, most);
+    ui.press(cx, "up");
+    assert!(scrolled(cx).0 < most);
+    ui.press(cx, "home");
+    assert_eq!(scrolled(cx).0, px(0.));
+    // Opened again, it stands at its top.
+    ui.press(cx, "end");
+    ui.press(cx, "ctrl-/");
+    ui.press(cx, "ctrl-/");
+    assert_eq!(scrolled(cx).0, px(0.));
     ui.click(cx, "close-shortcuts");
     assert!(ui.read(cx, |v| !v.overlays.has_dialog()));
 }
