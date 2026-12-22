@@ -82,7 +82,7 @@ pub struct Line {
     pub key: Option<Shortcut>,
     /// A word shown where a key would be, on a line no key does: the default filter's mark.
     pub note: Option<&'static str>,
-    /// Why it is off; empty when no word is needed.
+    /// Why it is off, empty when there is no reason to give; the line is only faded, the reason not drawn.
     pub off: Option<&'static str>,
     pub command: Command,
     /// A rule above it, starting a group.
@@ -153,7 +153,7 @@ fn is_older_edit_key(stroke: &KeybindingKeystroke) -> bool {
     }
 }
 
-/// A line with a glyph, the action whose key does the same, and why it is off, if it is.
+/// A line with a glyph, the action whose key does the same, and why it is off, if it is (see [`Line::off`]).
 pub(crate) fn line(
     id: &'static str,
     glyph: &'static str,
@@ -177,7 +177,7 @@ pub(crate) fn line(
     }
 }
 
-/// A line with no glyph, off without a word unless `on`.
+/// A line with no glyph, off for no given reason unless `on`.
 pub(crate) fn plain(id: &'static str, text: &'static str, key: Option<Shortcut>, on: bool, command: impl Into<Command>) -> Line {
     Line {
         id: id.into(),

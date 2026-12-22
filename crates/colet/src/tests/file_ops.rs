@@ -474,7 +474,7 @@ fn shows_a_folder_columns_own_folder_in_explorer_from_its_empty_space(cx: &mut T
     assert_eq!(explorer(&ui, cx), None);
     ui.click(cx, "menu-explorer");
     assert_eq!(*fake.opened.lock().unwrap(), [r"D:\work"]);
-    // The results stand in no folder: it is off, and says why.
+    // The results stand in no folder: it is off, for that reason.
     ui.press(cx, "ctrl-f");
     ui.input(cx, "a");
     assert_eq!(ui.read(cx, |v| v.front.state.columns[1].kind), colet_state::Kind::Search);

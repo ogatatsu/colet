@@ -1,10 +1,10 @@
-//! Why each action on the items picked is off, if it is, as its button and its menu item say; and what
+//! Why each action on the items picked is off, if it is, as a notice says when its key is pressed; and what
 //! the actions act on: the column the menu opened in, or the one worked in, and the items picked there.
 use super::*;
 use crate::file_menu::Menu;
 use crate::words;
 
-/// Why an action is off, as its button and menu item say; `None` while it is on.
+/// Why an action is off, as a notice says when its key is pressed; `None` while it is on.
 pub struct Reasons {
     pub copy: Option<&'static str>,
     pub cut: Option<&'static str>,
@@ -115,7 +115,7 @@ impl Colet {
         }
     }
 
-    /// Says why a shortcut did nothing, as the buttons and menu items say it.
+    /// Says why a shortcut did nothing, in a notice.
     pub(super) fn refuse(&mut self, title: &str, reason: &str, cx: &mut Context<Self>) {
         self.notify(words::reasons::refused(title, reason), Tone::Info, cx);
     }

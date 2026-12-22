@@ -345,7 +345,7 @@ const SENTENCE_ENDS: [char; 7] = ['。', '．', '.', '？', '?', '！', '!'];
 
 /// `text`, a sentence said on its own, as a notice, an error under a field or a column's reason for listing
 /// nothing is: ended with 。, or in English a period, unless it ends so already, as Windows's own words do
-/// and a notice of two sentences does. A label, a heading, a state or a reason on a menu's line is not
+/// and a notice of two sentences does. A label, a heading or a state is not
 /// a sentence said on its own, and stays as it is.
 pub fn sentence(text: impl Into<String>) -> String {
     let mut text = text.into();
@@ -1299,7 +1299,7 @@ pub mod ops {
     }
 }
 
-// ---- Why an action is off, as its button and menu item say ----
+// ---- Why an action is off, as a notice says when its key is pressed ----
 pub mod reasons {
     use super::{Display, English, Japanese, said, spoken};
 

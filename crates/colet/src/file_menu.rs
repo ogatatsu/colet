@@ -1,6 +1,6 @@
 //! The file menu: what can be done to the items picked in a column, or to the folder itself from empty
 //! space, opened by a right press or the menu key. Over home it offers what home does instead (see
-//! [`Colet::home_lines`]). Each line says why it is off when it is.
+//! [`Colet::home_lines`]). A line that is off is only faded, its reason not shown.
 use std::path::{Path, PathBuf};
 
 use colet_core::shell::IconSource;
@@ -136,7 +136,7 @@ impl Colet {
         }
         let entries = self.picked_entries(cx);
         let one = entries.len() == 1;
-        // From empty space nothing is picked, and the actions on items need no word.
+        // From empty space nothing is picked, and an action on items is off for no reason of its own.
         let some = !picked.is_empty();
         let quiet = |reason: Option<&'static str>| if some { reason } else { reason.map(|_| "") };
         // Several open as files in their apps, the folders among them passed over.
