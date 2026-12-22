@@ -445,7 +445,7 @@ pub mod window {
 
     pub fn quick_look_failed(error: impl Display) -> String {
         match spoken() {
-            Japanese => format!("QuickLook で表示できません: {error}"),
+            Japanese => format!("QuickLook で表示できません：{error}"),
             English => format!("QuickLook cannot show it: {error}"),
         }
     }
@@ -462,7 +462,7 @@ pub mod window {
     pub fn cannot_start_watching(error: &colet_core::watch::WatchError) -> String {
         let error = super::clause(error);
         match spoken() {
-            Japanese => format!("フォルダーの変更を監視できません: {error}。F5で更新できます。"),
+            Japanese => format!("フォルダーの変更を監視できません：{error}。F5で更新できます。"),
             English => format!("Cannot watch the folders for changes: {error}. Press F5 to refresh."),
         }
     }
@@ -578,7 +578,7 @@ pub mod search {
     pub fn filter_label(chosen: Option<&str>) -> String {
         let chosen = chosen.unwrap_or(super::none());
         match spoken() {
-            Japanese => format!("検索フィルター: {chosen}"),
+            Japanese => format!("検索フィルター：{chosen}"),
             English => format!("Search filter: {chosen}"),
         }
     }
@@ -659,7 +659,7 @@ pub mod search {
             )
             .into(),
             SearchError::TooOld { needed, found } => match spoken() {
-                Japanese => format!("Everything {needed}以降が必要です（接続先: {found}）。更新してから再試行してください。"),
+                Japanese => format!("Everything {needed}以降が必要です（接続先：{found}）。更新してから再試行してください。"),
                 English => format!("Everything {needed} or later is needed (connected to {found}). Update it, and try again."),
             },
             SearchError::NoSearchState => said("検索状態を作成できません", "Cannot set up a search").into(),
@@ -751,11 +751,11 @@ pub mod column {
     }
 
     pub fn clear_filter() -> &'static str {
-        said("フィルタをクリア", "Clear filter")
+        said("絞り込みを解除", "Clear filter")
     }
 
     pub fn clear_filter_key() -> &'static str {
-        said("フィルタをクリア（Esc）", "Clear filter (Esc)")
+        said("絞り込みを解除（Esc）", "Clear filter (Esc)")
     }
 
     pub fn save_search_key() -> &'static str {
@@ -819,7 +819,7 @@ pub mod column {
     /// The order's button: the column's own order, or the default it follows.
     pub fn sort_order(order: impl Display, own: bool) -> String {
         match spoken() {
-            Japanese => format!("並び順: {order}{}", if own { "" } else { "（既定）" }),
+            Japanese => format!("並び順：{order}{}", if own { "" } else { "（既定）" }),
             English => format!("Sort order: {order}{}", if own { "" } else { " (default)" }),
         }
     }
@@ -866,15 +866,15 @@ pub mod column {
             ListError::Stale => said("古いフォルダー要求です", "A newer listing took its place").into(),
             ListError::NotAbsolute => super::ops::not_absolute().into(),
             ListError::Shares(error) => match spoken() {
-                Japanese => format!("共有フォルダーを一覧できません: {error}"),
+                Japanese => format!("共有フォルダーを一覧できません：{error}"),
                 English => format!("Cannot list the shared folders: {error}"),
             },
             ListError::Open(error) => match spoken() {
-                Japanese => format!("フォルダーを開けません: {error}"),
+                Japanese => format!("フォルダーを開けません：{error}"),
                 English => format!("Cannot open the folder: {error}"),
             },
             ListError::BrokenOff(error) => match spoken() {
-                Japanese => format!("フォルダーを最後まで読めません: {error}"),
+                Japanese => format!("フォルダーを最後まで読めません：{error}"),
                 English => format!("Cannot read the folder to its end: {error}"),
             },
         }
@@ -1038,7 +1038,7 @@ pub mod status {
     }
 
     pub fn engine_unknown_tip() -> &'static str {
-        said("検索エンジン: Everything（検索すると接続します）", "Search engine: Everything (connects when you search)")
+        said("検索エンジン：Everything（検索すると接続します）", "Search engine: Everything (connects when you search)")
     }
 
     pub fn engine_connecting() -> &'static str {
@@ -1046,7 +1046,7 @@ pub mod status {
     }
 
     pub fn engine_connecting_tip() -> &'static str {
-        said("検索エンジン: Everythingに接続しています", "Search engine: connecting to Everything")
+        said("検索エンジン：Everythingに接続しています", "Search engine: connecting to Everything")
     }
 
     pub fn engine_failed() -> &'static str {
@@ -1055,7 +1055,7 @@ pub mod status {
 
     pub fn engine_connected(name: impl Display) -> String {
         match spoken() {
-            Japanese => format!("検索エンジン: {name}（接続済み）"),
+            Japanese => format!("検索エンジン：{name}（接続済み）"),
             English => format!("Search engine: {name} (connected)"),
         }
     }
@@ -1145,14 +1145,14 @@ pub mod ops {
 
     pub fn cannot_open(error: impl Display) -> String {
         match spoken() {
-            Japanese => format!("開けません: {error}"),
+            Japanese => format!("開けません：{error}"),
             English => format!("Cannot open it: {error}"),
         }
     }
 
     pub fn cannot_open_named(name: impl Display, error: impl Display) -> String {
         match spoken() {
-            Japanese => format!("「{name}」を開けません: {error}"),
+            Japanese => format!("「{name}」を開けません：{error}"),
             English => format!("Cannot open “{name}”: {error}"),
         }
     }
@@ -1161,7 +1161,7 @@ pub mod ops {
     pub fn cannot_open_many(count: usize, names: impl Display, more: impl Display, error: impl Display) -> String {
         let error = super::clause(error);
         match spoken() {
-            Japanese => format!("{count} 項目を開けません: {names}{more}（{error}）"),
+            Japanese => format!("{count} 項目を開けません：{names}{more}（{error}）"),
             English => {
                 let more = more.to_string();
                 let more = if more.is_empty() { more } else { format!(" {more}") };
@@ -1179,14 +1179,14 @@ pub mod ops {
 
     pub fn cannot_drag(error: impl Display) -> String {
         match spoken() {
-            Japanese => format!("ドラッグできません: {error}"),
+            Japanese => format!("ドラッグできません：{error}"),
             English => format!("Cannot drag: {error}"),
         }
     }
 
     pub fn cannot_watch_clipboard(error: impl Display) -> String {
         match spoken() {
-            Japanese => format!("クリップボードを監視できません: {error}"),
+            Japanese => format!("クリップボードを監視できません：{error}"),
             English => format!("Cannot watch the clipboard: {error}"),
         }
     }
@@ -1217,7 +1217,7 @@ pub mod ops {
 
     pub fn cannot_send(name: impl Display, error: impl Display) -> String {
         match spoken() {
-            Japanese => format!("「{name}」に送れません: {error}"),
+            Japanese => format!("「{name}」に送れません：{error}"),
             English => format!("Cannot send to “{name}”: {error}"),
         }
     }
@@ -1225,7 +1225,7 @@ pub mod ops {
     /// What went wrong with an operation, named by what it was.
     pub fn problem_of(title: impl Display, problem: impl Display) -> String {
         match spoken() {
-            Japanese => format!("「{title}」: {problem}"),
+            Japanese => format!("「{title}」：{problem}"),
             English => format!("“{title}”: {problem}"),
         }
     }
@@ -1722,7 +1722,7 @@ pub mod kept {
 
     pub fn cannot_save_because(what: impl Display, error: impl Display) -> String {
         match spoken() {
-            Japanese => format!("{what}を保存できません: {error}"),
+            Japanese => format!("{what}を保存できません：{error}"),
             English => format!("Cannot save {what}: {error}"),
         }
     }
@@ -1731,7 +1731,7 @@ pub mod kept {
     pub fn unreadable(what: impl Display, error: impl Display, file: impl Display) -> String {
         let error = super::clause(error);
         match spoken() {
-            Japanese => format!("{what}を読み込めません: {error}。元の{file}を残すため、変更は保存しません。"),
+            Japanese => format!("{what}を読み込めません：{error}。元の{file}を残すため、変更は保存しません。"),
             English => format!("Cannot read {what}: {error}. Changes are not saved, to keep {file} as it is."),
         }
     }
@@ -1854,12 +1854,12 @@ mod tests {
         let denied = "アクセスが拒否されました。";
         assert_eq!(
             kept::unreadable(kept::settings(), denied, kept::settings_file()),
-            "設定を読み込めません: アクセスが拒否されました。元の設定ファイルを残すため、変更は保存しません。"
+            "設定を読み込めません：アクセスが拒否されました。元の設定ファイルを残すため、変更は保存しません。"
         );
         assert_eq!(window::close_without_settings(denied), "アクセスが拒否されました。もう一度閉じると、設定を保存せずに終了します。");
         assert_eq!(
             ops::cannot_open_many(2, quoted_list(["a", "b"]), "", denied),
-            "2 項目を開けません: 「a」「b」（アクセスが拒否されました）"
+            "2 項目を開けません：「a」「b」（アクセスが拒否されました）"
         );
         assert_eq!(
             reasons::refused_with_hint(recycle(), reasons::not_at_home(), reasons::unsave_hint()),
