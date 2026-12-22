@@ -288,6 +288,37 @@ fn searches_within_the_filter_chosen_only_once_something_is_typed(cx: &mut TestA
 }
 
 #[gpui_kit::test]
+fn offers_to_search_without_the_filter_when_nothing_in_it_matches(cx: &mut TestAppContext) {
+    let fake = Arc::new(with_filters(Fake::default().with_results(vec![])));
+    let ui = open(cx, fake.clone());
+    let lift = |ui: &Ui, cx: &mut TestAppContext| {
+        let id = ui.read(cx, |v| v.front.state.columns[1].id);
+        ui.act(cx, |window, _| window.try_find(("lift-filter", id)).is_some()).then_some(("lift-filter", id))
+    };
+    // With no filter chosen there is none to lift.
+    ui.input(cx, "cat");
+    assert!(lift(&ui, cx).is_none());
+    ui.act(cx, |_, cx| ui.view.update(cx, |v, cx| v.choose_filter(Some("画像".into()), cx)));
+    settle(cx);
+    assert_eq!(last_query(&fake), "<ext:jpg;png> <cat>");
+    let button = lift(&ui, cx).expect("no button to lift the filter");
+    ui.click(cx, button);
+    // The same search, without it.
+    assert_eq!(last_query(&fake), "cat");
+    assert_eq!(ui.read_app(cx, |v, cx| v.chosen_filter(cx)), None);
+    assert_eq!(ui.field(cx), "cat");
+    assert!(lift(&ui, cx).is_none());
+    // By the keys, they go to the new results.
+    ui.act(cx, |_, cx| ui.view.update(cx, |v, cx| v.choose_filter(Some("画像".into()), cx)));
+    settle(cx);
+    let (_, id) = lift(&ui, cx).expect("no button to lift the filter");
+    ui.act(cx, |window, cx| ui.view.update(cx, |v, cx| v.stop(crate::stops::Stop::LiftFilter(id), cx).focus(window, cx)));
+    ui.press(cx, "enter");
+    assert_eq!(last_query(&fake), "cat");
+    assert!(ui.columns_focused(cx));
+}
+
+#[gpui_kit::test]
 fn chooses_a_filter_from_the_keys_and_hands_them_back_to_the_field(cx: &mut TestAppContext) {
     let fake = Arc::new(with_filters(Fake::default().with_results(vec![file(r"D:\a.jpg")])));
     let ui = open(cx, fake.clone());

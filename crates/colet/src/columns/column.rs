@@ -156,6 +156,14 @@ impl Front {
             return self.loading(cx).into_any_element();
         }
         if c.entries.is_empty() {
+            // The filter may be all that keeps the results empty: said, with a way out of it. Not when the
+            // search found some and the column's own narrowing hides them.
+            if kind == Kind::Search
+                && let Some(filter) = &self.state.search_filter
+                && c.narrow.as_ref().is_none_or(|narrow| narrow.whole == 0)
+            {
+                return self.none_within(look, id, filter, window, cx);
+            }
             let (name, text) = match kind {
                 Kind::Search if c.narrow.is_some() => ("funnel", words::no_match()),
                 Kind::Search => ("search", words::no_match()),
@@ -173,6 +181,17 @@ impl Front {
             return self.home_rows(look, marked, keys, cx);
         }
         self.column_rows(look, index, marked, keys, cx)
+    }
+
+    /// That nothing the search `id` lists is within `filter`, with a button to search without it.
+    fn none_within(&self, look: &ColumnsLook, id: ColumnId, filter: &str, window: &Window, cx: &App) -> AnyElement {
+        let lift = Button::new(("lift-filter", id))
+            .outline()
+            .icon(glyph("x"))
+            .label(words::search::lift_filter())
+            .on_click(self.tell(|event: &ClickEvent| ColumnsEvent::LiftFilter { by_keys: event.is_keyboard() }));
+        let lift = look.stops.ringed(lift, Stop::LiftFilter(id), RingAt::Round, window, cx).m(scaled(-RING_ROOM));
+        self.message("funnel", words::search::none_within(filter), cx).child(lift).into_any_element()
     }
 
     /// Why the column `id` could not be listed, with a button to try again.

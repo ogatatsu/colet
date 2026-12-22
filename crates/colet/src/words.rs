@@ -574,6 +574,19 @@ pub mod search {
         )
     }
 
+    /// The results empty while a filter is chosen.
+    pub fn none_within(filter: impl Display) -> String {
+        match spoken() {
+            Japanese => format!("フィルター「{filter}」の中に一致する項目はありません"),
+            English => format!("No items match within the filter “{filter}”"),
+        }
+    }
+
+    /// The button there that searches again without it.
+    pub fn lift_filter() -> &'static str {
+        said("フィルターを外して検索", "Search without filter")
+    }
+
     /// The filter's button, saying which is chosen.
     pub fn filter_label(chosen: Option<&str>) -> String {
         let chosen = chosen.unwrap_or(super::none());

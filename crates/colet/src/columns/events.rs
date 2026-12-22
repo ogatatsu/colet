@@ -36,6 +36,9 @@ pub enum ColumnsEvent {
     /// The column is to be listed again, as its error's button asks; by the keys, they go back to the
     /// columns.
     Retry { column: ColumnId, by_keys: bool },
+    /// The search is to be made again without its filter, as the button of results with nothing in it asks;
+    /// by the keys, they go to the results.
+    LiftFilter { by_keys: bool },
     /// The column's star was clicked: a folder is kept in home's favorites or taken out, and the results
     /// in its saved searches.
     Star { column: ColumnId, kind: Kind },
@@ -177,6 +180,13 @@ impl Colet {
                     self.come_back_to_active(window, cx);
                 }
                 self.load(*column, 0, false, cx);
+            }
+            ColumnsEvent::LiftFilter { by_keys } => {
+                self.choose_filter(None, cx);
+                // The button goes with the results it was in: the keys go to the new ones.
+                if *by_keys {
+                    self.come_back_to_active(window, cx);
+                }
             }
             ColumnsEvent::Star { column, kind } => {
                 if *kind == Kind::Search {

@@ -22,6 +22,8 @@ pub enum Stop {
     ColumnSort(ColumnId),
     /// A column's button to list it again after it could not be.
     Retry(ColumnId),
+    /// The results' button to search without the filter, nothing in it matching.
+    LiftFilter(ColumnId),
     /// A column's star, making it a favorite.
     Star(ColumnId),
     /// A column's button lifting its narrowing.
