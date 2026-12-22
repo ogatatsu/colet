@@ -250,7 +250,7 @@ impl Front {
                 .border_color(p.border_strong)
                 .rounded(scaled(radii.md))
                 // Accented while it has the keys, or narrows the rows from out of them.
-                .child(icon("funnel", metrics::INLINE_GLYPH, if focused || narrowed { p.accent } else { p.text_muted }))
+                .child(icon(NARROW_GLYPH, metrics::INLINE_GLYPH, if focused || narrowed { p.accent } else { p.text_muted }))
                 .child(div().flex_1().min_w_0().capture_any_mouse_down(self.right_press_menu(input)).child(Input::new(input)))
                 // ↓ picks a row it lets through, as a click does, going there; Esc clears it, then goes there too.
                 .capture_action(self.tell_alone(move |_: &input::MoveDown| ColumnsEvent::FieldDown(id)))

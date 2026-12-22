@@ -73,6 +73,7 @@ gpui_kit::assets::icon_assets!(
         Trash,
         Clock,
         Funnel,
+        ListFilter,
         ArrowUpDown,
         House,
         AppWindow,

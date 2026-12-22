@@ -140,8 +140,10 @@ pub fn search_filter() -> &'static str {
     said("検索フィルター", "Search filter")
 }
 
+/// What a column, a favorite or a saved search is narrowed to by name. English says "narrow" for it all
+/// through, as "filter" is the search filters'.
 pub fn narrowing() -> &'static str {
-    said("絞り込み", "Name filter")
+    said("絞り込み", "Narrow by name")
 }
 
 pub fn sort_order() -> &'static str {
@@ -760,15 +762,15 @@ pub mod column {
     }
 
     pub fn narrow_placeholder() -> &'static str {
-        said("絞り込む", "Filter")
+        said("絞り込む", "Narrow by name")
     }
 
     pub fn clear_filter() -> &'static str {
-        said("絞り込みを解除", "Clear filter")
+        said("絞り込みを解除", "Clear narrowing")
     }
 
     pub fn clear_filter_key() -> &'static str {
-        said("絞り込みを解除（Esc）", "Clear filter (Esc)")
+        said("絞り込みを解除（Esc）", "Clear narrowing (Esc)")
     }
 
     pub fn save_search_key() -> &'static str {
@@ -854,7 +856,7 @@ pub mod column {
     pub fn narrowed_to(narrow: impl Display) -> String {
         match spoken() {
             Japanese => format!("絞り込み：{narrow}"),
-            English => format!("Filtered: {narrow}"),
+            English => format!("Narrowed by: {narrow}"),
         }
     }
 
@@ -931,7 +933,7 @@ pub mod home {
     }
 
     pub fn favorite_exists() -> &'static str {
-        said("この絞り込みのお気に入りは既にあります", "A favorite with this filter already exists")
+        said("この絞り込みのお気に入りは既にあります", "A favorite narrowed this way already exists")
     }
 
     pub fn edit_favorite() -> &'static str {
@@ -1642,14 +1644,14 @@ pub mod shortcuts {
                     ],
                 ),
                 (
-                    "Searching and filtering",
+                    "Searching and narrowing",
                     &[
                         ("Ctrl+F", "Search"),
                         ("↓ / Enter", "Move from the search field to the results"),
                         ("Esc", "Clear search"),
                         ("Ctrl+Shift+F", "Pick a search filter"),
                         ("Ctrl+D", "Save search / Add folder to Favorites"),
-                        ("Letter keys", "Filter a column by name (Backspace erases a letter, Esc clears)"),
+                        ("Letter keys", "Narrow a column by name (Backspace erases a letter, Esc clears)"),
                     ],
                 ),
                 (

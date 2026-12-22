@@ -165,11 +165,11 @@ impl Front {
                 return self.none_within(look, id, filter, window, cx);
             }
             let (name, text) = match kind {
-                Kind::Search if c.narrow.is_some() => ("funnel", words::no_match()),
+                Kind::Search if c.narrow.is_some() => (NARROW_GLYPH, words::no_match()),
                 Kind::Search => ("search", words::no_match()),
-                Kind::Home if c.narrow.is_some() => ("funnel", words::no_match()),
+                Kind::Home if c.narrow.is_some() => (NARROW_GLYPH, words::no_match()),
                 Kind::Home => ("hard-drive", words::home::empty()),
-                Kind::Folder if c.shown_total() > 0 && c.is_narrowed() => ("funnel", words::no_match()),
+                Kind::Folder if c.shown_total() > 0 && c.is_narrowed() => (NARROW_GLYPH, words::no_match()),
                 Kind::Folder if c.total > 0 => ("eye-off", words::column::only_hidden()),
                 Kind::Folder => ("folder", words::column::empty_folder()),
             };

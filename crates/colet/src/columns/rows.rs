@@ -603,7 +603,7 @@ impl Front {
                                 .items_center()
                                 .gap_0p5()
                                 .tip(words::column::narrowed_to(&narrow))
-                                .child(icon("funnel", metrics::TINY_GLYPH, muted))
+                                .child(icon(NARROW_GLYPH, metrics::TINY_GLYPH, muted))
                                 .child(div().min_w_0().truncate().text_xs().text_color(muted).child(narrow)),
                         )
                     }),

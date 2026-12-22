@@ -78,6 +78,9 @@ impl Fit {
     }
 }
 
+/// The glyph of narrowing a column by name, apart from the search filters' funnel.
+pub(crate) const NARROW_GLYPH: &str = "list-filter";
+
 /// The icon named `name` among Colet's, for a button.
 pub fn glyph(name: &str) -> gpui_kit::component::Icon {
     gpui_kit::component::Icon::empty().path(format!("icons/{name}.svg"))

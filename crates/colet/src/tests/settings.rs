@@ -89,7 +89,7 @@ fn a_tab_behind_takes_the_language_picked_meanwhile_in_its_fields(cx: &mut TestA
     ui.act(cx, |window, cx| ui.view.update(cx, |v, cx| v.set_language(Language::English, window, cx)));
     ui.press(cx, "ctrl-tab");
     assert_eq!(ui.read(cx, |v| v.front.state.columns.len()), 3);
-    assert_eq!(placeholders(&ui, cx), HashSet::from(["Filter".to_owned()]));
+    assert_eq!(placeholders(&ui, cx), HashSet::from(["Narrow by name".to_owned()]));
 }
 
 #[gpui_kit::test]
