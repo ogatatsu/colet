@@ -238,7 +238,10 @@ impl Widths {
     }
 }
 
-/// At its least a column keeps some of a name beside a row's size and modified time.
+/// A column's width at first: a row's date and size and a good part of its name, two of them beside home in a
+/// window a thousand pixels wide.
+pub const COLUMN_WIDTH: f32 = 380.;
+/// At its least a column shows the names alone: see [`crate::columns::cells_shown`].
 pub const COLUMN_WIDTHS: (f32, f32) = (260., 960.);
 pub const SIDEBAR_WIDTHS: (f32, f32) = (160., 480.);
 /// The strip that brings out the folders folded away above a search result: room for two digits.

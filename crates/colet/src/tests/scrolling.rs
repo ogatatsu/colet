@@ -295,6 +295,8 @@ fn slides_a_column_on_screen_once_a_press_in_its_header_or_its_empty_room_is_let
 #[gpui_kit::test]
 fn keeps_the_last_column_at_the_right_edge_as_the_window_is_resized(cx: &mut TestAppContext) {
     let (fake, chain) = deep_chain();
+    // Two columns fit beside home at each size below.
+    fake.settings.lock().unwrap().column_width = 320.;
     let ui = open(cx, Arc::new(fake));
     ui.click_in(cx, "home", row(r"D:\"));
     for _ in 0..chain.len() {
@@ -675,6 +677,8 @@ fn narrows_home_in_a_window_the_size_chosen_leaves_too_narrow(cx: &mut TestAppCo
 #[gpui_kit::test]
 fn keeps_the_last_column_at_the_right_edge_as_the_size_changes(cx: &mut TestAppContext) {
     let (fake, chain) = deep_chain();
+    // Two columns fit beside home at each size below.
+    fake.settings.lock().unwrap().column_width = 320.;
     let ui = open(cx, Arc::new(fake));
     // Wide enough at 200% for the column worked in and the last beside it: narrower, the one worked in is
     // kept whole rather than the last flush.

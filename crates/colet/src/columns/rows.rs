@@ -1,7 +1,11 @@
 //! Rows of home and the folders; search results carry their folder on a second line.
 use std::{ops::Range, rc::Rc};
 
-use colet_core::{entry::Entry, paths::id_text, time};
+use colet_core::{
+    entry::{Entry, Sort},
+    paths::id_text,
+    time,
+};
 use colet_state::{ColumnId, HomeKey, Kind};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder;
@@ -10,6 +14,7 @@ use gpui_kit::*;
 use crate::words;
 use crate::{
     app::*,
+    column_order::Orders,
     columns::{ColumnsEvent, ColumnsLook, Telling},
     folder_line::folder_line,
     home::{HomeDrag, HomeGhost, movable},
@@ -32,6 +37,34 @@ pub(crate) const CELL_GAP: f32 = 8.;
 const LIST_PADDING: f32 = 4.;
 /// The chevron closing a folder's row, and the room a file's row keeps in its place.
 pub(crate) const CHEVRON: f32 = metrics::INLINE_GLYPH;
+/// The least a name keeps beside its date and size, which give way to it: some ten letters, or half as
+/// many full-width ones, before the "…".
+const NAME_MIN: f32 = 120.;
+/// What a row takes of its column but its name, date and size: the column's edge, the list's room and the
+/// row's ring and padding on either side, the icon and the chevron, and the gaps by the name.
+const ROW_REST: f32 = 1. + 2. * (LIST_PADDING + 2. + 8.) + metrics::ICON + CHEVRON + 2. * CELL_GAP;
+
+/// Which of the date and the size the rows of a column show, and its headings with them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct CellsShown {
+    pub modified: bool,
+    pub size: bool,
+}
+
+/// What a column `width` wide at 100%, sorted by `by`, shows beside the names, which keep [`NAME_MIN`]:
+/// the size gives way first, then the date; sorted by the size, the date goes first instead, so what the
+/// rows go by stays the longer.
+pub(crate) fn cells_shown(width: f32, by: Sort) -> CellsShown {
+    let room = width - ROW_REST - NAME_MIN;
+    let (modified, size) = (MODIFIED_WIDTH + MODIFIED_TRAIL + CELL_GAP, SIZE_WIDTH + CELL_GAP);
+    if room >= modified + size {
+        CellsShown { modified: true, size: true }
+    } else if by == Sort::Size {
+        CellsShown { modified: false, size: room >= size }
+    } else {
+        CellsShown { modified: room >= modified, size: false }
+    }
+}
 /// What the pointer is on for a row's icon to turn to its checkbox.
 const CHECK_GROUP: &str = "check";
 
@@ -437,7 +470,7 @@ impl Front {
                         .test_support(),
                 )
             })
-            .when(kind != Kind::Home, |r| r.children(Self::row_cells(&id, entry, lit, muted, p)))
+            .when(kind != Kind::Home, |r| r.children(Self::row_cells(&id, entry, self.cells_shown(look, index), lit, muted, p)))
             .when_some(tip, |r, tip| r.tooltip(tip))
             .on_click(self.tell(move |click: &ClickEvent| ColumnsEvent::RowClicked {
                 column,
@@ -581,11 +614,25 @@ impl Front {
             })
     }
 
-    /// The date and the size, each in a set width under its heading, so they read down the column as a
+    /// Which of the date and the size the column at `index` shows, as wide as it is and sorted as it is.
+    pub(super) fn cells_shown(&self, look: &ColumnsLook, index: usize) -> CellsShown {
+        let c = &self.state.columns[index];
+        let width = if c.kind == Kind::Search { look.search_width } else { look.column_width };
+        cells_shown(width, self.state.order_of(c, &look.sorts).by)
+    }
+
+    /// The date and the size, those of them `shown`, each in a set width under its heading, so they read down the column as a
     /// table's would; then the chevron. The date is flush left; the size, flush right, as Explorer has it,
     /// so sizes are compared by their length. A folder has no size of its own; like Explorer, it leaves the
     /// cell blank. A file keeps the chevron's room, so its size lines up with a folder's.
-    fn row_cells(id: &std::sync::Arc<ElementId>, entry: &Entry, lit: bool, muted: Hsla, p: crate::theme::Palette) -> [AnyElement; 3] {
+    fn row_cells(
+        id: &std::sync::Arc<ElementId>,
+        entry: &Entry,
+        shown: CellsShown,
+        lit: bool,
+        muted: Hsla,
+        p: crate::theme::Palette,
+    ) -> impl Iterator<Item = AnyElement> {
         let size = if entry.directory { String::new() } else { time::size(entry.size) };
         let modified = entry.modified.and_then(time::date_minute).unwrap_or_else(|| "—".into());
         let cell = |part: &'static str, width: f32, text: String, flush_right: bool| {
@@ -607,7 +654,9 @@ impl Front {
         } else {
             div().w(scaled(CHEVRON)).flex_none().into_any_element()
         };
-        [cell("modified", MODIFIED_WIDTH, modified, false), cell("size", SIZE_WIDTH, size, true), chevron]
+        let modified = shown.modified.then(|| cell("modified", MODIFIED_WIDTH, modified, false));
+        let size = shown.size.then(|| cell("size", SIZE_WIDTH, size, true));
+        modified.into_iter().chain(size).chain([chevron])
     }
 
     /// The rows of a folder or the results: only those in sight are drawn, and the results load their

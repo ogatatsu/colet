@@ -18,7 +18,7 @@ use colet_state::{HomeKey, narrowing};
 
 use crate::words::{self, Spoken};
 use crate::{
-    app::{COLUMN_WIDTHS, SEARCH_FIELD_WIDTH, SEARCH_FIELD_WIDTHS, SIDEBAR_WIDTHS},
+    app::{COLUMN_WIDTH, COLUMN_WIDTHS, SEARCH_FIELD_WIDTH, SEARCH_FIELD_WIDTHS, SIDEBAR_WIDTHS},
     kept_file::{self, Fields, File, Lenient, Loaded, SaveError, SaveFailure, kept_path, lenient},
 };
 
@@ -228,8 +228,8 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            column_width: 320.,
-            search_width: 320.,
+            column_width: COLUMN_WIDTH,
+            search_width: COLUMN_WIDTH,
             sidebar_width: 240.,
             search_field_width: SEARCH_FIELD_WIDTH,
             favorites: Vec::new(),
@@ -486,7 +486,7 @@ mod tests {
         assert!(problem.message.starts_with("設定ファイルの読めない項目を8件飛ばしました"), "{}", problem.message);
         let read = loaded.value;
         // A field that cannot be read takes its default, alone.
-        assert_eq!((read.column_width, read.sidebar_width, read.theme), (320., 300., Theme::System));
+        assert_eq!((read.column_width, read.sidebar_width, read.theme), (COLUMN_WIDTH, 300., Theme::System));
         // The favorite an older Colet wrote as a path alone is one that cannot be read.
         assert_eq!(read.favorites, [Favorite::new(r"D:\a")]);
         assert_eq!(read.saved_searches.iter().map(|s| s.query.as_str()).collect::<Vec<_>>(), ["cat"]);

@@ -377,6 +377,7 @@ impl Front {
         let id = c.id;
         let order = state.order_of(c, &look.sorts);
         let search = kind == Kind::Search;
+        let shown = self.cells_shown(look, index);
         let heading = |by: Sort, name: &'static str| {
             let chosen = order.by == by;
             let label = if chosen {
@@ -443,8 +444,10 @@ impl Front {
                     d.child(heading(Sort::Name, "sort-by-name").flex_1().min_w_0())
                 }
             })
-            .child(heading(Sort::Modified, "sort-by-modified").w(scaled(MODIFIED_WIDTH + MODIFIED_TRAIL + CELL_GAP)).flex_none())
-            .child(heading(Sort::Size, "sort-by-size").w(scaled(SIZE_WIDTH + CELL_GAP)).flex_none())
+            .when(shown.modified, |d| {
+                d.child(heading(Sort::Modified, "sort-by-modified").w(scaled(MODIFIED_WIDTH + MODIFIED_TRAIL + CELL_GAP)).flex_none())
+            })
+            .when(shown.size, |d| d.child(heading(Sort::Size, "sort-by-size").w(scaled(SIZE_WIDTH + CELL_GAP)).flex_none()))
             .child(div().w(scaled(CHEVRON + CELL_GAP)).flex_none())
             .into_any_element()
     }

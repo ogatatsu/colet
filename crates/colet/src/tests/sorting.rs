@@ -320,6 +320,38 @@ fn lines_the_sizes_up_on_the_right_and_the_dates_on_the_left(cx: &mut TestAppCon
     assert_eq!(large.right() - first.left(), px(span), "{first:?} {large:?}");
 }
 
+#[gpui_kit::test]
+fn gives_the_names_room_before_the_sizes_and_the_dates(cx: &mut TestAppContext) {
+    let (_, ui) = in_work(cx);
+    let work = ui.read(cx, |v| v.front.state.columns[2].id);
+    let shown = |ui: &Ui, cx: &mut TestAppContext, width: f32| {
+        ui.view.update(cx, |v, cx| {
+            v.widths.column = width;
+            cx.notify();
+        });
+        ui.act(cx, |window, _| {
+            // A row's cell and the heading over it come and go together.
+            ["modified", "size"].map(|part| {
+                let cell = window.try_find(row_part(r"D:\work\a.txt", part)).is_some();
+                let heading = if part == "size" { "sort-by-size" } else { "sort-by-modified" };
+                assert_eq!(window.try_find((heading, work)).is_some(), cell, "{part} at {width}");
+                cell
+            })
+        })
+    };
+    let (default, least) = (crate::app::COLUMN_WIDTH, crate::app::COLUMN_WIDTHS.0);
+    assert_eq!(shown(&ui, cx, default), [true, true]);
+    assert_eq!(shown(&ui, cx, 320.), [true, false]);
+    assert_eq!(shown(&ui, cx, least), [false, false]);
+    // The names' heading then reaches as far as the names.
+    let name = ui.act(cx, |window, _| window.find(("sort-by-name", work)).bounds().size.width);
+    assert!(name > px(160.), "{name:?}");
+    // What the rows go by gives way last.
+    shown(&ui, cx, default);
+    ui.click(cx, ("sort-by-size", work));
+    assert_eq!(shown(&ui, cx, 320.), [false, true]);
+}
+
 /// The name in the heading `heading` of the column `column`.
 fn heading_name(heading: &'static str, column: ColumnId) -> ElementId {
     ElementId::NamedChild(Arc::new(ElementId::from((heading, column))), "name".into())
