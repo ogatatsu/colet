@@ -1,5 +1,6 @@
 //! What a folder holds, and the drives home lists.
 use std::{
+    os::windows::fs::MetadataExt,
     path::{Path, PathBuf},
     sync::{
         Arc,
@@ -7,22 +8,26 @@ use std::{
     },
 };
 
-use windows::Win32::Storage::FileSystem::{
-    FILE_ATTRIBUTE_DIRECTORY, FIND_FIRST_EX_FLAGS, FindClose, FindExInfoBasic, FindExSearchNameMatch, FindFirstFileExW, GetDriveTypeW,
-    GetLogicalDrives, GetVolumeInformationW, WIN32_FIND_DATAW,
+use windows::Win32::{
+    Foundation::ERROR_ACCESS_DENIED,
+    Storage::FileSystem::{
+        FILE_ATTRIBUTE_DIRECTORY, FIND_FIRST_EX_FLAGS, FindClose, FindExInfoBasic, FindExSearchNameMatch, FindFirstFileExW, GetDriveTypeW,
+        GetLogicalDrives, GetVolumeInformationW, WIN32_FIND_DATAW,
+    },
 };
 
 use crate::{
     entry::{Entry, Hiding, Marks, Order, hiding, sort_entries},
     network,
-    paths::{ancestors, child, from_wide, is_server, shown},
+    paths::{ancestors, child, folder_name, from_wide, is_server, shown},
     shell::Owner,
     wide::Wide,
 };
 
 /// `path` as it is named on disk, each name in its own case, and whether it is a folder: a junction or
 /// link to one is, as listed, and is not followed. `None` when any part of the way is not there or cannot
-/// be reached. It touches the disk, once for each folder on the way. A share that refuses the user as they
+/// be reached. Inside a folder the user may not list, a name stays as typed: what it holds may still be open
+/// to them. It touches the disk, for each folder on the way. A share that refuses the user as they
 /// are signed in asks them to sign in over `owner`, as its listing does, unless `cancelled` is set first.
 pub fn locate(path: &Path, owner: Owner, cancelled: &AtomicBool) -> Option<(PathBuf, bool)> {
     let chain = ancestors(path);
@@ -41,7 +46,7 @@ pub fn locate(path: &Path, owner: Owner, cancelled: &AtomicBool) -> Option<(Path
         let name = Wide::new(part);
         // SAFETY: `name` is a NUL-ended wide string and `data` a place for what is found, both outliving the call;
         // the search handle is closed just below.
-        let handle = unsafe {
+        let search = unsafe {
             FindFirstFileExW(
                 name.get(),
                 FindExInfoBasic,
@@ -50,12 +55,23 @@ pub fn locate(path: &Path, owner: Owner, cancelled: &AtomicBool) -> Option<(Path
                 None,
                 FIND_FIRST_EX_FLAGS(0),
             )
-        }
-        .ok()?;
-        // SAFETY: `handle` is the search just opened, closed once.
-        unsafe { FindClose(handle) }.ok()?;
-        found = child(&found, from_wide(&data.cFileName));
-        directory = data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY.0 != 0;
+        };
+        let attributes = match search {
+            Ok(handle) => {
+                // SAFETY: `handle` is the search just opened, closed once.
+                unsafe { FindClose(handle) }.ok()?;
+                found = child(&found, from_wide(&data.cFileName));
+                data.dwFileAttributes
+            }
+            // The search lists the folder above, which may be refused while the item itself is not.
+            Err(e) if e.code() == ERROR_ACCESS_DENIED.to_hresult() => {
+                let attributes = std::fs::symlink_metadata(part).ok()?.file_attributes();
+                found = child(&found, folder_name(part));
+                attributes
+            }
+            Err(_) => return None,
+        };
+        directory = attributes & FILE_ATTRIBUTE_DIRECTORY.0 != 0;
     }
     Some((found, directory))
 }
@@ -283,6 +299,30 @@ mod tests {
         let (found, directory) = locate(&dir.path().join(r"LINK\inner.txt"), 0, &AtomicBool::new(false)).unwrap();
         assert!(found.to_string_lossy().ends_with(r"\link\Inner.TXT"), "{found:?}");
         assert!(!directory);
+    }
+
+    #[test]
+    fn locates_a_folder_open_to_the_user_inside_one_they_may_not_list() {
+        let dir = tempfile::tempdir().unwrap();
+        let closed = dir.path().join("Closed");
+        std::fs::create_dir_all(closed.join(r"Open\Deep")).unwrap();
+        std::fs::write(closed.join("file.txt"), "").unwrap();
+        let user = format!("{}:(RD)", std::env::var("USERNAME").unwrap());
+        let icacls = |args: &[&str]| {
+            assert!(std::process::Command::new("icacls").arg(&closed).args(args).output().unwrap().status.success());
+        };
+        icacls(&["/deny", &user]);
+        let refused = std::fs::read_dir(&closed).is_err();
+        let find = |path: &str| locate(&closed.join(path), 0, &AtomicBool::new(false));
+        let (open, deep, file, gone) = (find("Open"), find(r"Open\deep"), find("file.txt"), find("gone"));
+        // Given back before anything is asserted, so the folder can be deleted.
+        icacls(&["/remove:d", user.split(':').next().unwrap()]);
+        assert!(refused);
+        assert!(open.is_some_and(|(path, directory)| path.ends_with(r"Closed\Open") && directory));
+        // Past it, names are read from the disk again.
+        assert!(deep.is_some_and(|(path, directory)| path.to_string_lossy().ends_with(r"\Closed\Open\Deep") && directory));
+        assert!(file.is_some_and(|(_, directory)| !directory));
+        assert_eq!(gone, None);
     }
 
     #[test]
