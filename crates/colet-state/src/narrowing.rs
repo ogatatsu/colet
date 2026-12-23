@@ -1,5 +1,6 @@
 //! Narrowing a column to the names holding some words, and marking where they matched.
 use super::*;
+use crate::folding::{Compared, folded};
 
 /// The names a column is narrowed to, those holding `text`, and all it lists, kept aside. A folder column
 /// that leaves out the hidden items has one too, its `text` empty when nothing else narrows it.
@@ -34,13 +35,21 @@ impl Narrowing {
     }
 }
 
-/// The words of a filter, each lowered once, to look for in many names.
+/// The words of a filter, each folded once, to look for in many names. A word of marks alone, which are
+/// left out of what is compared, is none.
 #[derive(Clone, Debug, Default)]
-pub struct Needles(Vec<String>);
+pub struct Needles(Vec<Needle>);
+
+#[derive(Clone, Debug)]
+struct Needle {
+    letters: Vec<char>,
+    /// The same as bytes, when it is ASCII.
+    ascii: Option<Vec<u8>>,
+}
 
 impl Needles {
     pub fn new(text: &str) -> Self {
-        Self(narrow_words(text).iter().map(|word| word.to_lowercase()).collect())
+        Self(narrow_words(text).iter().filter_map(|word| Needle::new(word)).collect())
     }
 
     pub fn is_empty(&self) -> bool {
@@ -51,9 +60,15 @@ impl Needles {
     /// that meet as one. No words, nothing marked, are held by any name.
     pub fn holds(&self, name: &str) -> Option<Vec<Range<usize>>> {
         let mut ranges = Vec::new();
-        for word in &self.0 {
+        // An ASCII name is compared as it is, and folded only when another is.
+        let folded = (!self.is_empty() && !name.is_ascii()).then(|| Compared::new(name));
+        for needle in &self.0 {
             let start = ranges.len();
-            found_lowered(name, word, &mut ranges);
+            match (&folded, &needle.ascii) {
+                (Some(folded), _) => folded.find(&needle.letters, &mut ranges),
+                (None, Some(ascii)) => found_ascii(name.as_bytes(), ascii, &mut ranges),
+                (None, None) => {}
+            }
             if ranges.len() == start {
                 return None;
             }
@@ -70,62 +85,26 @@ impl Needles {
     }
 }
 
-/// Where `needle` stands in `name`, case aside, each time it does: byte ranges of `name`.
-#[cfg(test)]
-pub fn found(name: &str, needle: &str) -> Vec<Range<usize>> {
-    let mut ranges = Vec::new();
-    found_lowered(name, &needle.to_lowercase(), &mut ranges);
-    ranges
-}
-
-/// Where the already lowered `needle` stands in `name`, case aside, each time it does, added to `ranges`. Run over every name in a folder at each
-/// key typed, so it allocates nothing of its own.
-pub(super) fn found_lowered(name: &str, needle: &str, ranges: &mut Vec<Range<usize>>) {
-    if needle.is_empty() {
-        return;
-    }
-    // An ASCII name lowers byte for byte into ASCII, which only an ASCII word can match: the bytes are
-    // compared as they are.
-    if name.is_ascii() && needle.is_ascii() {
-        let (name, needle) = (name.as_bytes(), needle.as_bytes());
-        let mut i = 0;
-        while i + needle.len() <= name.len() {
-            if name[i..i + needle.len()].eq_ignore_ascii_case(needle) {
-                ranges.push(i..i + needle.len());
-                i += needle.len();
-            } else {
-                i += 1;
-            }
-        }
-        return;
-    }
-    let mut at = 0;
-    while let Some(c) = name[at..].chars().next() {
-        match lowered_match(&name[at..], needle) {
-            Some(len) => {
-                ranges.push(at..at + len);
-                at += len;
-            }
-            None => at += c.len_utf8(),
-        }
+impl Needle {
+    fn new(word: &str) -> Option<Self> {
+        let letters = folded(word);
+        let ascii = letters.iter().map(|&c| u8::try_from(c).ok().filter(u8::is_ascii)).collect();
+        (!letters.is_empty()).then_some(Self { letters, ascii })
     }
 }
 
-/// How long the start of `rest` is that lowers, a letter at a time, into exactly `needle`: a letter may
-/// lower into more than one, and one that runs past the needle's end does not match.
-pub(super) fn lowered_match(rest: &str, needle: &str) -> Option<usize> {
-    let mut wanted = needle.chars();
-    for (at, c) in rest.char_indices() {
-        for lower in c.to_lowercase() {
-            if wanted.next() != Some(lower) {
-                return None;
-            }
-        }
-        if wanted.as_str().is_empty() {
-            return Some(at + c.len_utf8());
+/// Where the already lowered `needle` stands in `name`, both ASCII, case aside, each time it does, added to
+/// `ranges`. Run over every name in a folder at each key typed, so it allocates nothing of its own.
+fn found_ascii(name: &[u8], needle: &[u8], ranges: &mut Vec<Range<usize>>) {
+    let mut i = 0;
+    while i + needle.len() <= name.len() {
+        if name[i..i + needle.len()].eq_ignore_ascii_case(needle) {
+            ranges.push(i..i + needle.len());
+            i += needle.len();
+        } else {
+            i += 1;
         }
     }
-    None
 }
 
 /// The words a filter's `text` asks a name to hold, apart at any space, half or full width, but in quotes,

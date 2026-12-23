@@ -775,14 +775,74 @@ fn names(s: &State, index: usize) -> Vec<&str> {
     s.columns[index].entries.iter().map(|e| e.path.to_str().unwrap()).collect()
 }
 
+/// Whether each of `words` is found in the names holding any other, both ways.
+fn taken_as_the_same(words: &[&str]) {
+    for name in words {
+        for word in words {
+            assert!(holds(&format!("x{name}y"), &format!("\"x{word}y\"")).is_some(), "{word:?} in {name:?}");
+        }
+    }
+}
+
+fn told_apart(a: &str, b: &str) {
+    assert_eq!(holds(a, &format!("\"{b}\"")), None, "{b:?} in {a:?}");
+    assert_eq!(holds(b, &format!("\"{a}\"")), None, "{a:?} in {b:?}");
+}
+
 #[test]
-fn finds_every_place_a_name_holds_the_text_case_aside() {
-    assert_eq!(found("ReadMe readme.TXT", "README"), [0..6, 7..13]);
-    assert_eq!(found("資料メモ.txt", "メモ"), [6..12]);
-    // A letter lowering into two is matched whole.
-    assert_eq!(found("\u{130}x", "\u{69}\u{307}x"), [0..3]);
-    assert!(found("abc", "").is_empty());
-    assert!(found("abc", "abcd").is_empty());
+fn takes_the_letters_everything_does_as_the_same() {
+    taken_as_the_same(&["abc", "ABC", "ａｂｃ", "ＡＢＣ", "ⓐⓑⓒ"]);
+    taken_as_the_same(&["カタカナ", "かたかな", "ｶﾀｶﾅ", "ガタガナ"]);
+    // Voiced or not, in one letter, in two, half-width, or with the mark on its own.
+    taken_as_the_same(&["が", "か", "ガ", "カ", "カ\u{3099}", "ｶﾞ", "カ゛", "ヵ"]);
+    taken_as_the_same(&["パン", "ハン", "バン", "ﾊﾟﾝ", "ぱん"]);
+    taken_as_the_same(&["アツヤユヨワ", "ァッャュョヮ", "ぁっゃゅょゎ"]);
+    taken_as_the_same(&["deja", "déjà", "DÉJÀ", "de\u{301}ja\u{300}"]);
+    taken_as_the_same(&["strasse", "straße", "STRAẞE"]);
+    taken_as_the_same(&["aeoeo", "æœø"]);
+    taken_as_the_same(&["file", "ﬁle"]);
+    taken_as_the_same(&["istanbul", "İstanbul", "ıstanbul"]);
+    taken_as_the_same(&["σισυφοσ", "Σίσυφος"]);
+    taken_as_the_same(&["123", "１２３", "①②③", "¹²³"]);
+    taken_as_the_same(&["a (b), c.", "ａ　（ｂ）、\u{A0}ｃ。"]);
+    taken_as_the_same(&["a-b", "a–b", "a—b", "a－b"]);
+    taken_as_the_same(&["ab", "a\u{200B}b", "a\u{AD}b"]);
+}
+
+#[test]
+fn tells_the_other_letters_apart() {
+    told_apart("国", "國");
+    told_apart("沢", "澤");
+    told_apart("㈱", "株");
+    told_apart("㌔", "キロ");
+    told_apart("Ⅳ", "iv");
+    told_apart("⑩", "10");
+    told_apart("ー", "-");
+    told_apart("\u{AC00}", "\u{1100}\u{1161}");
+    told_apart("spider-man", "spiderman");
+    told_apart("spider man", "spiderman");
+}
+
+#[test]
+fn marks_whole_letters_of_the_name_as_it_is_written() {
+    assert_eq!(holds("ReadMe readme.TXT", "README"), Some(vec![0..6, 7..13]));
+    assert_eq!(holds("資料メモ.txt", "めも"), Some(vec![6..12]));
+    // Found in part, a letter that folds into two is marked whole.
+    assert_eq!(holds("xæy", "ey"), Some(vec![1..4]));
+    assert_eq!(holds("ß", "s"), Some(vec![0..2]));
+    // The marks after a letter go with it, whichever of them were typed.
+    assert_eq!(holds("xｶﾞy", "カ"), Some(vec![1..7]));
+    assert_eq!(holds("cafe\u{301}s", "é"), Some(vec![3..6]));
+    // Two of a letter are found, not one across them.
+    assert_eq!(holds("aAaAa", "aa"), Some(vec![0..4]));
+    assert_eq!(holds("abc", "abcd"), None);
+}
+
+#[test]
+fn leaves_out_a_word_of_marks_alone() {
+    assert!(Needles::new("゛ \u{301}").is_empty());
+    assert_eq!(holds("abc", "゛"), Some(vec![]));
+    assert_eq!(holds("abc", "゛ b"), Some(vec![1..2]));
 }
 
 #[test]
@@ -1371,14 +1431,13 @@ fn marks(s: &State, index: usize, row: usize) -> Vec<Range<usize>> {
 }
 
 #[test]
-fn finds_a_word_in_any_case_without_lowering_names_whole() {
+fn finds_words_among_letters_of_any_kind() {
     let needles = Needles::new("re \"Ü\"");
     assert_eq!(needles.holds("Read_über.txt"), Some(vec![0..2, 5..7]));
+    assert_eq!(needles.holds("Read_uber.txt"), Some(vec![0..2, 5..6]));
     assert_eq!(needles.holds("Read.txt"), None);
-    // ASCII names are compared byte by byte, and still find each time, without overlap.
-    assert_eq!(found("aAaA", "aa"), [0..2, 2..4]);
-    // A letter that lowers past the word's end does not match.
-    assert!(found("\u{130}", "i").is_empty());
+    // A word that is ASCII in no form is in no ASCII name.
+    assert_eq!(holds("Read.txt", "読"), None);
 }
 
 #[test]

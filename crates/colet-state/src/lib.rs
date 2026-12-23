@@ -21,6 +21,7 @@ use colet_core::{
 
 mod changes;
 mod column;
+mod folding;
 mod hidden;
 mod home_key;
 mod listing;
@@ -34,8 +35,6 @@ mod selection;
 pub use column::{Column, ColumnId, Kind};
 pub use hidden::Showing;
 pub use home_key::HomeKey;
-#[cfg(test)]
-pub use narrowing::found;
 pub use narrowing::{Narrowing, Needles, holds, narrow_words, narrowing, room_for_a_word};
 use navigation::Location;
 pub use navigation::{Fold, Folded, Kept};
