@@ -561,6 +561,53 @@ fn closes_the_menus_from_the_buttons_that_opened_them(cx: &mut TestAppContext) {
     assert_eq!(ui.read(cx, |v| v.column_sort_open()), Some(work));
 }
 
+/// Every menu's lines are found by the first letters of their names, the ones Colet draws among them.
+#[gpui_kit::test]
+fn finds_a_menus_line_by_the_first_letters_of_its_name(cx: &mut TestAppContext) {
+    // The file menu's: the send targets, beside it.
+    let (fake, ui) = in_work(cx);
+    send_targets(&fake);
+    ui.press(cx, "shift-f10");
+    settle(cx);
+    for key in ["down", "down", "down", "down", "right", "u", "enter"] {
+        ui.press(cx, key);
+    }
+    settle(cx);
+    assert_eq!(*fake.sent.lock().unwrap(), [(r"C:\SendTo\USB.lnk".to_owned(), vec![r"D:\work\a.txt".to_owned()], false)]);
+
+    // The search filters', past the one in use; a letter none starts with stays where it is.
+    let fake = Fake::default().with_results(vec![]);
+    fake.settings.lock().unwrap().filters =
+        ["Pictures", "Movies"].map(|name| SearchFilter { name: name.into(), query: "ext:x".into() }).to_vec();
+    let fake = Arc::new(fake);
+    let ui = open(cx, fake.clone());
+    ui.press(cx, "ctrl-shift-f");
+    ui.press(cx, "m");
+    ui.press(cx, "enter");
+    let chosen = || fake.settings.lock().unwrap().tabs[0].filter.clone();
+    assert_eq!(chosen().as_deref(), Some("Movies"));
+    ui.press(cx, "ctrl-shift-f");
+    ui.press(cx, "z");
+    ui.press(cx, "enter");
+    assert_eq!(chosen().as_deref(), Some("Movies"));
+
+    // The trail's, whose lines are the folders folded off it.
+    let (fake, chain) = deep_chain();
+    let ui = open(cx, Arc::new(fake));
+    cx.simulate_window_resize(ui.window, size(px(560.), px(800.)));
+    ui.click_in(cx, "home", row(r"D:\"));
+    for _ in 0..chain.len() {
+        ui.press(cx, "right");
+    }
+    ui.press_and_release(cx, "crumb-fold");
+    let (name, column) = ui.read(cx, |v| v.crumbs.folded.last().map(|c| (c.name.to_string(), c.column))).expect("nothing folded");
+    for letter in name.chars() {
+        ui.press(cx, &letter.to_string());
+    }
+    ui.press(cx, "enter");
+    assert_eq!(ui.read(cx, |v| v.front.state.columns[v.front.state.active].id), column, "{name}");
+}
+
 /// Each menu dropped from a button stands just under it, lined up with the side it drops on, whatever the
 /// button's height.
 #[gpui_kit::test]

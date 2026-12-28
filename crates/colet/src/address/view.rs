@@ -326,7 +326,9 @@ impl Colet {
             .map(|crumb| {
                 let (id, label, path) = (crumb.column, crumb.name.clone(), crumb.path.clone());
                 let colet = colet.clone();
+                let name = label.clone();
                 PopupMenuItem::element(move |_, _| div().id(("crumb-item", id)).test_support().tip(path.clone()).child(label.clone()))
+                    .accessibility_label(name)
                     .icon(crate::view::glyph("folder"))
                     .checked(Some(id) == active)
                     .on_click(move |_, window, cx| {

@@ -329,6 +329,8 @@ impl Colet {
                 self.icons.of(source.clone(), cx);
             }
             let (colet, icons) = (colet.clone(), self.icons.clone());
+            // Drawn here, the line tells the library its name: it is read out by it, and lit by its first letters.
+            let name = text.clone();
             let item = PopupMenuItem::element(move |_, cx| {
                 let picture = picture.as_ref().map(|source| match icons.peek(source) {
                     Some(image) => img(image).size(crate::metrics::scaled(crate::metrics::ICON)).flex_none().into_any_element(),
@@ -356,6 +358,7 @@ impl Colet {
                         )
                     })
             })
+            .accessibility_label(name)
             .when_some(glyph, |item, glyph| item.icon(crate::view::glyph(glyph)))
             .disabled(off.is_some())
             .checked(chosen)
