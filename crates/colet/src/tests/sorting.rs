@@ -62,8 +62,14 @@ fn mixes_one_folders_items_apart_from_the_default_and_keeps_it_by_its_headings(c
 fn picks_a_columns_order_by_keys(cx: &mut TestAppContext) {
     let (fake, ui) = in_work(cx);
     let work = ui.read(cx, |v| v.front.state.columns[2].id);
+    // The menu opens with the order in use lit: Enter keeps it, loading nothing again.
+    let before = listings_of(&fake, r"D:\work");
     ui.click(cx, ("column-sort", work));
-    ui.press(cx, "down");
+    ui.press(cx, "enter");
+    assert_eq!(ui.read(cx, |v| v.column_sort_open()), None);
+    assert_eq!(listings_of(&fake, r"D:\work"), before);
+    // ↓ goes on from it.
+    ui.click(cx, ("column-sort", work));
     ui.press(cx, "down");
     ui.press(cx, "enter");
     assert_eq!(listed_in(&fake, r"D:\work"), Some(Order { by: Sort::Modified, descending: false, ..Order::default() }));

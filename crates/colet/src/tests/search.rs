@@ -326,8 +326,7 @@ fn chooses_a_filter_from_the_keys_and_hands_them_back_to_the_field(cx: &mut Test
     assert!(ui.search_field_focused(cx));
     ui.press(cx, "ctrl-shift-f");
     assert!(ui.read(cx, |v| v.filter_open()));
-    // ↓ lights the first line, none, then goes on down.
-    ui.press(cx, "down");
+    // The menu opens with the filter in use lit, none, and ↓ goes on down from it.
     ui.press(cx, "down");
     ui.press(cx, "down");
     ui.press(cx, "enter");
