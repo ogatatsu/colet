@@ -123,6 +123,77 @@ fn hands_what_an_ime_composes_in_the_rows_on_to_their_field(cx: &mut TestAppCont
     assert_eq!(ui.read(cx, |v| v.front.state.columns[1].entries.iter().map(|e| text(&e.path)).collect::<Vec<_>>()), [r"D:\写真"]);
 }
 
+/// Where Windows was last told that what is typed in the rows goes, as the frame drawn now leaves it.
+fn told(ui: &Ui, cx: &mut TestAppContext) -> Option<Bounds<gpui_kit::Pixels>> {
+    ui.act(cx, |_, _| ());
+    ui.read(cx, |v| v.ime_told.map(|(at, _)| at))
+}
+
+#[gpui_kit::test]
+fn tells_the_ime_the_field_typing_in_the_rows_goes_to_before_anything_is_typed(cx: &mut TestAppContext) {
+    let fake = Arc::new(Fake {
+        roots: vec![Entry::folder(r"D:\", "データ (D:)")],
+        ..Fake::default().with_folders(&[(r"D:\", vec![folder(r"D:\alpha"), folder(r"D:\beta")])])
+    });
+    let ui = open(cx, fake);
+    assert_eq!(told(&ui, cx), None, "the search field tells of itself");
+    ui.click(cx, row(r"D:\"));
+    let within = |ui: &Ui, cx: &mut TestAppContext, index: usize| {
+        let id = ui.read(cx, |v| v.front.state.columns[index].id);
+        let at = told(ui, cx).expect("the rows have the keys");
+        let field = ui.act(cx, |window, _| window.find(("filter", id)).bounds());
+        assert!(field.contains(&at.center()), "column {index}: {at:?} in {field:?}");
+        at
+    };
+    within(&ui, cx, 0);
+    // To the column beside home and back, with nothing typed.
+    ui.press(cx, "right");
+    let empty = within(&ui, cx, 1);
+    ui.press(cx, "left");
+    within(&ui, cx, 0);
+    ui.press(cx, "right");
+    // The keys in the field, it tells of itself; back in the rows, typing goes on after what it holds.
+    ui.input(cx, "al");
+    assert_eq!(told(&ui, cx), None);
+    ui.press(cx, "down");
+    assert!(ui.columns_focused(cx));
+    assert!(within(&ui, cx, 1).left() > empty.left());
+    // A text longer than the field: its end is cut off, and the edge stands for it.
+    ui.input(cx, &"al ".repeat(100));
+    ui.press(cx, "down");
+    assert!(ui.columns_focused(cx));
+    within(&ui, cx, 1);
+}
+
+#[gpui_kit::test]
+fn tells_the_ime_the_edge_nearest_a_column_scrolled_out_of_sight(cx: &mut TestAppContext) {
+    let (fake, chain) = deep_chain();
+    let ui = open(cx, Arc::new(fake));
+    ui.click_in(cx, "home", row(r"D:\"));
+    for _ in 0..chain.len() {
+        ui.press(cx, "right");
+    }
+    rest(&ui, cx);
+    let view = ui.act(cx, |window, _| window.find("columns-scroll").bounds());
+    let scroll_to = |ui: &Ui, cx: &mut TestAppContext, x| {
+        ui.read(cx, |v| v.front.scrolls.sideways.scroll.set_offset(point(x, px(0.))));
+        ui.view.update(cx, |_, cx| cx.notify());
+        told(ui, cx).expect("the rows have the keys")
+    };
+    // The last column worked in, scrolled away from to the first.
+    let at = scroll_to(&ui, cx, px(0.));
+    assert_eq!(at.right(), view.right());
+    for _ in 1..chain.len() {
+        ui.press(cx, "left");
+    }
+    rest(&ui, cx);
+    assert_eq!(ui.active(cx), 1);
+    // The first, scrolled away from to the last.
+    let end = ui.read(cx, |v| v.front.scrolls.sideways.scroll.max_offset().x);
+    let at = scroll_to(&ui, cx, -end);
+    assert_eq!(at.left(), view.left());
+}
+
 #[gpui_kit::test]
 fn keeps_what_a_filter_hides_picked_acting_only_on_what_shows(cx: &mut TestAppContext) {
     let (fake, ui) = in_work(cx);

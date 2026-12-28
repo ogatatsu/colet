@@ -474,6 +474,8 @@ impl Render for Colet {
                             .child(self.render_statusbar(window, cx)),
                     ),
             )
+            // After the columns and their fields, so it tells of where this frame drew them.
+            .child(self.tells_ime())
             // Over a dialog, a field's menu is drawn with it.
             .children(if !self.overlays.has_dialog() { self.render_menu(cx) } else { None })
             .when(self.overlays.is_history_open(), |d| d.child(deferred(self.history.clone()).with_priority(HISTORY_PRIORITY)))

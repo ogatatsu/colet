@@ -281,6 +281,49 @@ impl Front {
         put_in_field(&input, text, marked, window, cx);
         cx.emit(ColumnsEvent::TypedIn);
     }
+
+    /// Where what is typed in the rows goes, as last drawn: the end of the text in the column worked in's
+    /// own field. Out of sight, it is at the edge nearest it: the field's for a text longer than it, the
+    /// view's for a column the columns are scrolled away from, which typing brings back on screen.
+    pub(crate) fn typed_at(&self, window: &mut Window, cx: &mut App) -> Option<Bounds<Pixels>> {
+        let input = self.narrow_fields.input(self.state.active_id())?;
+        let (mut at, field) = input.update(cx, |input, cx| {
+            let end = input.value().encode_utf16().count();
+            Some((input.bounds_for_range(end..end, input.text_bounds()?, window, cx)?, input.input_bounds()))
+        })?;
+        let mut keep_in = |shown: Bounds<Pixels>| {
+            at.origin.x = at.origin.x.min(shown.right() - at.size.width).max(shown.left());
+        };
+        keep_in(field);
+        if self.state.active >= self.first_scrolling() {
+            keep_in(self.scrolls.sideways.scroll.bounds());
+        }
+        Some(at)
+    }
+}
+
+/// Where Windows was last told that what is typed in the rows goes, and the display's scale it was told at.
+pub(crate) type ImeTold = (Bounds<Pixels>, f32);
+
+impl Colet {
+    /// While the rows have the keys, Windows is told where what is typed goes each time that moves, as a
+    /// field tells it of its caret. It shows the IME's mode there as the window comes to the front, before
+    /// anything is typed and too soon to be told then: left untold, it shows it at the field that last had
+    /// the keys.
+    pub(crate) fn tells_ime(&self) -> impl IntoElement {
+        let tell = self.listener(|this, _: &(), window, cx| {
+            // The keys elsewhere, what has them tells of itself: back in the rows, they tell again.
+            let at = if this.keys_in_column(window) { this.front.clone().update(cx, |front, cx| front.typed_at(window, cx)) } else { None };
+            let at = at.map(|at| (at, window.scale_factor()));
+            if at != this.ime_told {
+                this.ime_told = at;
+                if at.is_some() {
+                    window.invalidate_character_coordinates();
+                }
+            }
+        });
+        canvas(|_, _, _| {}, move |_, _, window, cx| tell(&(), window, cx)).absolute().size_0()
+    }
 }
 
 /// `text` goes on in `input`, after what it holds as a word of its own, and the field takes the keys;
@@ -344,8 +387,7 @@ impl EntityInputHandler for Front {
         self.type_in(text, Some(caret), window, cx);
     }
 
-    // Where the IME shows what it composes: at the end of the field it goes on in, the column's own, not
-    // the one it was last shown at.
+    // Where the IME shows its panel and its mode: see [`Front::typed_at`].
     fn bounds_for_range(
         &mut self,
         _: Range<usize>,
@@ -353,11 +395,7 @@ impl EntityInputHandler for Front {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
-        let input = self.narrow_fields.get(&self.state.active_id())?.input.clone();
-        input.update(cx, |input, cx| {
-            let end = input.value().encode_utf16().count();
-            input.bounds_for_range(end..end, input.text_bounds()?, window, cx)
-        })
+        self.typed_at(window, cx)
     }
 
     fn character_index_for_point(&mut self, _: Point<Pixels>, _: &mut Window, _: &mut Context<Self>) -> Option<usize> {

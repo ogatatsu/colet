@@ -58,8 +58,14 @@ impl Front {
         self.scrolls.sideways.drawn(column)
     }
 
+    /// The index of the first scrolling column: past home, the results beside it and the folders folded away.
+    pub(crate) fn first_scrolling(&self) -> usize {
+        let beside_home = if self.state.results_beside_home() { 2 } else { 1 };
+        beside_home + self.state.folded_away()
+    }
+
     pub fn on_screen(&self, column: f32) -> OnScreen {
-        let first = if self.state.results_beside_home() { 2 } else { 1 } + self.state.folded_away();
+        let first = self.first_scrolling();
         let count = self.state.columns.len().saturating_sub(first);
         // As this frame lays it out: the strip of folders gone, the view the last frame laid out would
         // still end short of the columns' and shade the right edge for a frame.
@@ -162,7 +168,7 @@ impl Front {
 
     /// The scrolling columns' places, and which of them is active: `None` for home or the results beside it.
     pub(crate) fn scrolling(&self, column: f32) -> (Vec<Cell>, Option<usize>) {
-        let first = if self.state.results_beside_home() { 2 } else { 1 } + self.state.folded_away();
+        let first = self.first_scrolling();
         let count = self.state.columns.len().saturating_sub(first);
         let width = self.column_drawn(column);
         let cells = (0..count).map(|i| Cell { start: i as f32 * width, width }).collect();

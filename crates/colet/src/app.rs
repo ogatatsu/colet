@@ -332,6 +332,8 @@ pub struct Colet {
     pub crumbs: Trail,
     /// Where the menu key's menu drops from, as the last frame drew it.
     pub key_menu: crate::view::KeyMenuAnchor,
+    /// Where Windows was last told that what is typed in the rows goes; none while the keys are elsewhere.
+    pub(crate) ime_told: Option<crate::columns::ImeTold>,
     /// The file operations, the history and the clipboard: their own entity, which Colet starts and ends
     /// operations on and hears from.
     pub operations: Entity<Operations>,
@@ -449,6 +451,7 @@ impl Colet {
             crumbs: Trail::default(),
             overlays: Overlays::new(cx),
             key_menu: Default::default(),
+            ime_told: None,
             operations,
             history,
             quick_looked: None,

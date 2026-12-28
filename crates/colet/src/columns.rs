@@ -22,7 +22,7 @@ mod scrolling;
 
 pub(crate) use column::{count_said, resizer};
 pub(crate) use events::{ColumnsEvent, Telling};
-pub(crate) use keys::put_in_field;
+pub(crate) use keys::{ImeTold, put_in_field};
 pub(crate) use look::ColumnsLook;
 pub(crate) use rows::{CELL_GAP, CHEVRON, LIST_END, MODIFIED_TRAIL, MODIFIED_WIDTH, PAGE_AHEAD, SIZE_WIDTH, row_height};
 #[cfg(test)]
