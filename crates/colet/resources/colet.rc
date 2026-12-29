@@ -5,3 +5,29 @@
 // which Colet leaves out, would bring it otherwise.
 #define RT_MANIFEST 24
 1 RT_MANIFEST "colet.manifest"
+
+// The version, as the exe's properties show it. The build script reads it from Cargo.toml, and the
+// installer reads it from here.
+1 VERSIONINFO
+FILEVERSION COLET_NUMBERS
+PRODUCTVERSION COLET_NUMBERS
+FILEOS 0x40004
+FILETYPE 0x1
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "FileDescription", "Colet"
+            VALUE "FileVersion", COLET_VERSION
+            VALUE "InternalName", "colet"
+            VALUE "OriginalFilename", "colet.exe"
+            VALUE "ProductName", "Colet"
+            VALUE "ProductVersion", COLET_VERSION
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END
